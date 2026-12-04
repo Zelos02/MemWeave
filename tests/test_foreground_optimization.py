@@ -39,7 +39,7 @@ def test_tool_drafts_reset_and_only_final_chunks_are_committed(tmp_path):
                 yield LLMDelta(text="答复。")
                 yield LLMDelta(usage=TokenUsage(prompt_tokens=20, output_tokens=4))
 
-    with TestClient(create_app(settings_for(tmp_path, output_tokens=24), llm=ToolThenAnswer())) as client:
+    with TestClient(create_app(settings_for(tmp_path, output_tokens=24, readonly_max_tool_rounds=3), llm=ToolThenAnswer())) as client:
         events = stream_events(client, "回查历史")
         assert events[1:-2] == [
             ("delta", {"text": "x" * 24}),
@@ -83,7 +83,7 @@ def test_tool_calls_preserve_prompt_prefix_until_optional_history_must_trim(tmp_
             else:
                 yield LLMDelta(text="Final answer.")
 
-    settings = settings_for(tmp_path, max_tokens=4200, output_tokens=64)
+    settings = settings_for(tmp_path, max_tokens=4200, output_tokens=64, readonly_max_tool_rounds=3)
     app = create_app(settings, llm=CaptureLLM())
 
     async def tool_result(scope, user, tool_call, profile, active_slots):

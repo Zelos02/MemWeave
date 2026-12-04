@@ -54,6 +54,8 @@ class Settings:
     local_followup: bool = False
     enable_entity_graph: bool = True
     enable_temporal_index: bool = True
+    enable_confident_direct_answer: bool = True
+    readonly_max_tool_rounds: int = 1
     api_key: str = field(default="", repr=False)
     allowed_tenants: tuple[str, ...] = ()
 
@@ -71,6 +73,8 @@ class Settings:
             raise ValueError("Invalid consolidation batch size or idle interval")
         if not 1 <= self.retrieval_limit <= 30:
             raise ValueError("MEMWEAVE_RETRIEVAL_LIMIT must be between 1 and 30")
+        if not 1 <= self.readonly_max_tool_rounds <= 7:
+            raise ValueError("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS must be between 1 and 7")
         if any((self.rerank.base_url, self.rerank.api_key, self.rerank.model)):
             self.rerank.require("RERANK")
 
@@ -120,6 +124,8 @@ class Settings:
             local_followup=flag("MEMWEAVE_LOCAL_FOLLOWUP", "false"),
             enable_entity_graph=flag("MEMWEAVE_ENABLE_ENTITY_GRAPH", "true"),
             enable_temporal_index=flag("MEMWEAVE_ENABLE_TEMPORAL_INDEX", "true"),
+            enable_confident_direct_answer=flag("MEMWEAVE_CONFIDENT_DIRECT_ANSWER", "true"),
+            readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
             api_key=lookup("MEMWEAVE_API_KEY"),
             allowed_tenants=tuple(tenant for part in lookup("MEMWEAVE_ALLOWED_TENANTS").split(",") if (tenant := part.strip())),
         )

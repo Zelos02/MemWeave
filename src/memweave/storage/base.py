@@ -41,6 +41,13 @@ class InvalidSourceTurn(ValueError):
     """The supplied turn and sequence do not belong to the write scope."""
 
 
+# Keep database trimming equivalent to str.strip() regardless of server collation.
+TURN_WHITESPACE = (
+    "\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+)
+
+
 _Target = TypeVar("_Target", Memory, Turn)
 
 
@@ -221,6 +228,20 @@ class StorageRepository(Protocol):
         self, scope: Scope, turn_ids: Sequence[str], *, as_of: datetime | None = None,
     ) -> dict[str, Turn]:
         """Map visible target IDs to their preceding nonempty turn in the same session."""
+        ...
+
+    def get_adjacent_turns(
+        self, scope: Scope, turn_ids: Sequence[str], *, window: int = 1,
+        window_before: int | None = None, window_after: int | None = None,
+        before_seq: int | None = None, as_of: datetime | None = None,
+    ) -> dict[str, list[Turn]]:
+        """Map visible targets to neighboring nonempty turns in their session.
+
+        Each side uses window unless its own limit is set. Nonpositive limits omit that side.
+        The sequence and timestamp bounds apply to targets and neighbors. Each visible
+        target has a list in turn sequence order, including an empty list if it is isolated.
+        An empty window on both sides yields an empty mapping.
+        """
         ...
 
     def has_prior_turns(

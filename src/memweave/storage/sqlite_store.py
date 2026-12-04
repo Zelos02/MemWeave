@@ -39,7 +39,7 @@ from memweave.schemas import (
     Turn,
 )
 from memweave.storage.base import (
-    SEEDED_ENTITY_NEIGHBOR_LIMIT, InvalidSourceTurn, MemoryProjection, MemoryWriteResult, ProjectedTargets,
+    SEEDED_ENTITY_NEIGHBOR_LIMIT, TURN_WHITESPACE, InvalidSourceTurn, MemoryProjection, MemoryWriteResult, ProjectedTargets,
     TurnProjection, VisibleTargets, job_profile_id, new_job_id, rank_temporal_rows, temporal_span_rows,
     unique_entity_mentions,
 )
@@ -744,6 +744,56 @@ class SQLiteRepository:
                 (json.dumps(list(turn_ids)), *cutoff, *parameters),
             ).fetchall()
         return {row["target_id"]: _load_turn(row) for row in rows}
+
+    def get_adjacent_turns(
+        self, scope: Scope, turn_ids: Sequence[str], *, window: int = 1,
+        window_before: int | None = None, window_after: int | None = None,
+        before_seq: int | None = None, as_of: datetime | None = None,
+    ) -> dict[str, list[Turn]]:
+        preceding_limit = max(0, window if window_before is None else window_before)
+        following_limit = max(0, window if window_after is None else window_after)
+        if not turn_ids or preceding_limit == following_limit == 0:
+            return {}
+        where, parameters = _turn_filter(scope, before_seq, as_of)
+        neighbor_where = """n.tenant_id = t.tenant_id AND n.user_id = t.user_id
+            AND n.project_id = t.project_id AND n.task_id = t.task_id
+            AND n.session_id = t.session_id AND trim(n.content, ?) <> ''"""
+        neighbor_parameters: list[str | int] = [TURN_WHITESPACE]
+        if before_seq is not None:
+            neighbor_where += " AND n.turn_seq < ?"
+            neighbor_parameters.append(before_seq)
+        if as_of is not None:
+            neighbor_where += " AND n.created_at <= ?"
+            neighbor_parameters.append(_timestamp(as_of))
+
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT t.turn_id AS target_id, p.* FROM json_each(?) ids
+                    JOIN turns t ON t.turn_id = ids.value
+                    LEFT JOIN turns p ON p.turn_seq IN (
+                        SELECT turn_seq FROM (
+                            SELECT n.turn_seq FROM turns n
+                            WHERE {neighbor_where} AND n.turn_seq < t.turn_seq
+                            ORDER BY n.turn_seq DESC LIMIT ?
+                        )
+                        UNION ALL
+                        SELECT turn_seq FROM (
+                            SELECT n.turn_seq FROM turns n
+                            WHERE {neighbor_where} AND n.turn_seq > t.turn_seq
+                            ORDER BY n.turn_seq ASC LIMIT ?
+                        )
+                    ) WHERE {where}
+                    ORDER BY t.turn_seq, p.turn_seq""",
+                (json.dumps(list(dict.fromkeys(turn_ids))), *neighbor_parameters, preceding_limit,
+                 *neighbor_parameters, following_limit, *parameters),
+            ).fetchall()
+
+        adjacent: dict[str, list[Turn]] = defaultdict(list)
+        for row in rows:
+            neighbors = adjacent[row["target_id"]]
+            if row["turn_id"] is not None:
+                neighbors.append(_load_turn(row))
+        return dict(adjacent)
 
     def has_prior_turns(
         self, scope: Scope, *, before_seq: int | None = None, as_of: datetime | None = None,

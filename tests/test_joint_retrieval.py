@@ -5,7 +5,7 @@ import pytest
 
 from memweave.api.app import create_app
 from memweave.config import Settings
-from memweave.core.memory import MemoryService
+from memweave.core.memory import CHANNEL_LIMIT, DENSE_TURN_RESERVE, RERANK_LIMIT, MemoryService
 from memweave.llm import LLMDelta
 from memweave.schemas import MemoryWrite, Scope, TurnVectorHit, VectorHit
 from memweave.storage.sqlite_store import SQLiteRepository
@@ -152,6 +152,165 @@ class RankedTurns:
         return [TurnVectorHit(turn_id=turn.turn_id, score=0.5) for turn in self.turns]
 
 
+def _write_fact(repo, scope, turn, slot, content, expected_version=0):
+    return repo.write_memory(scope, MemoryWrite(
+        source_turn_id=turn.turn_id, source_turn_seq=turn.turn_seq, expected_version=expected_version,
+        slot_key=slot, content=content, value=content, visibility="task", memory_type="fact",
+    )).memory
+
+
+def test_eligible_dense_turns_survive_both_channels_before_reranking(tmp_path):
+    repo = SQLiteRepository(tmp_path / "dense-reserve.db")
+    repo.initialize()
+    noise = [repo.append_user_turn(SCOPE, f"Beacon directory {index}", 5) for index in range(CHANNEL_LIMIT)]
+    pure = [repo.append_user_turn(SCOPE, f"Independent evidence {index}", 5) for index in range(DENSE_TURN_RESERVE)]
+    for index in range(CHANNEL_LIMIT):
+        source = repo.append_user_turn(SCOPE, f"Authority note {index}", 5)
+        _write_fact(repo, SCOPE, source, f"beacon-{index}", f"Beacon reference {index}")
+    foreign = repo.append_user_turn(SCOPE.model_copy(update={"task_id": "another-task"}), "Private fact", 5)
+
+    class Reranker:
+        async def rerank(self, query, documents):
+            self.documents = documents
+            return [0.95 if text.startswith("Independent evidence") else 0.2 for text in documents]
+
+    reranker = Reranker()
+    service = MemoryService(repo, RankedTurns([foreign, *pure, *noise]), SpyEmbedding(), reranker)
+    trace = []
+    candidates, selected, _, _ = asyncio.run(service.search_joint(
+        SCOPE, "beacon", mode="current", as_of=None, before_seq=None, exclude_turn_ids=set(),
+        limit=DENSE_TURN_RESERVE, has_memories=True, has_history=True, trace=trace,
+    ))
+
+    assert len(reranker.documents) == RERANK_LIMIT
+    assert all(turn.content in reranker.documents for turn in pure)
+    assert selected == pure
+    assert [item.dense_rank for item in candidates[:DENSE_TURN_RESERVE]] == list(range(1, DENSE_TURN_RESERVE + 1))
+    assert {item.turn_id for item in trace if item.stage == "dense_reservation"} == {turn.turn_id for turn in pure}
+    assert not any(item.turn_id == foreign.turn_id for item in trace)
+    assert not any(item.drop_reason == "channel_limit" and item.turn_id in {turn.turn_id for turn in pure}
+                   for item in trace)
+    assert any(item.drop_reason == "channel_limit" and item.turn_id in {turn.turn_id for turn in noise}
+               for item in trace)
+
+
+def test_adjacent_expansion_uses_one_post_rerank_read_and_all_visibility_bounds(tmp_path, monkeypatch):
+    repo = SQLiteRepository(tmp_path / "post-rerank-neighbors.db")
+    repo.initialize()
+    other = SCOPE.model_copy(update={"session_id": "separate"})
+    obsolete = repo.append_user_turn(SCOPE, "Former bridge route", 5)
+    _write_fact(repo, SCOPE, obsolete, "bridge", "Former bridge route")
+    memory_source = repo.append_user_turn(SCOPE, "Recorded consultation", 5)
+    _write_fact(repo, SCOPE, memory_source, "brief", "Survey summary")
+    good = repo.append_user_turn(SCOPE, "It was nine degrees", 5)
+    _write_fact(repo, SCOPE, good, "bridge", "Revised bridge route", expected_version=1)
+    foreign = repo.append_user_turn(SCOPE.model_copy(update={"task_id": "foreign"}), "Foreign adjacent", 5)
+    working = repo.append_user_turn(other, "Working-window pair", 5)
+    raw = repo.append_user_turn(other, "Direct candidate", 5)
+    future = repo.append_user_turn(other, "Future explanation", 5)
+
+    class Reranker:
+        def __init__(self):
+            self.calls = []
+
+        async def rerank(self, query, documents):
+            self.calls.append(documents)
+            return [0.9 if "Survey summary" in text or text == raw.content else 0.15 for text in documents]
+
+    reranker = Reranker()
+    adjacency_calls = []
+    read = repo.get_adjacent_turns
+
+    def read_adjacent(scope, turn_ids, **kwargs):
+        adjacency_calls.append((turn_ids, kwargs))
+        assert len(adjacency_calls) == len(reranker.calls)
+        return read(scope, turn_ids, **kwargs)
+
+    monkeypatch.setattr(repo, "get_adjacent_turns", read_adjacent)
+    service = MemoryService(repo, RankedTurns([raw]), SpyEmbedding(), reranker)
+
+    async def run(mode, *, before_seq=None, as_of=None):
+        adjacent, trace = {}, []
+        await service.search_joint(
+            SCOPE, "survey summary", mode=mode, as_of=as_of, before_seq=before_seq,
+            exclude_turn_ids={working.turn_id}, limit=8, has_memories=True, has_history=True,
+            adjacent_turns=adjacent, trace=trace,
+        )
+        (anchors, horizon) = adjacency_calls[-1]
+        assert set(anchors) == {memory_source.turn_id, raw.turn_id}
+        assert horizon == {"before_seq": before_seq, "as_of": as_of}
+        assert all(turn.content not in reranker.calls[-1] for turn in (good, working, future, foreign))
+        return adjacent, [event for event in trace if event.stage == "adjacent_turn"]
+
+    current, trace = asyncio.run(run("current", before_seq=future.turn_seq))
+    assert current == {memory_source.turn_id: [good]}
+    assert {(event.turn_id, event.drop_reason) for event in trace} == {
+        (obsolete.turn_id, "inactive_superseded_guard"), (good.turn_id, None),
+        (working.turn_id, "working_window_source"),
+    }
+    past, trace = asyncio.run(run("as_of", as_of=raw.created_at))
+    assert past == {memory_source.turn_id: [obsolete, good]}
+    assert {(event.turn_id, event.drop_reason) for event in trace} == {
+        (obsolete.turn_id, None), (good.turn_id, None), (working.turn_id, "working_window_source"),
+    }
+    service.reranker = None
+    no_scores = {}
+    asyncio.run(service.search_joint(
+        SCOPE, "survey summary", mode="current", as_of=None, before_seq=None, exclude_turn_ids=set(),
+        limit=8, has_memories=True, has_history=True, adjacent_turns=no_scores,
+    ))
+    assert no_scores == {} and len(adjacency_calls) == 2
+
+
+@pytest.mark.parametrize(("top_text", "expands"), [
+    ("We did it yesterday.", True), ("It was wonderful.", True),
+    ("A complete factual observation.", False), ("I started training. It was wonderful.", False),
+])
+def test_only_top_backreference_expands_two_predecessors_with_guards(tmp_path, top_text, expands):
+    repo = SQLiteRepository(tmp_path / "backreference.db")
+    repo.initialize()
+    other = SCOPE.model_copy(update={"session_id": "other"})
+    older = repo.append_user_turn(SCOPE, "An older trail photograph", 5)
+    _write_fact(repo, SCOPE, older, "picture", older.content)
+    prior = repo.append_user_turn(SCOPE, "Was the picture recent?", 5)
+    repo.append_user_turn(other, "A lower-ranked scene", 5)
+    other_prior = repo.append_user_turn(other, "A lower-ranked precursor", 5)
+    lower = repo.append_user_turn(other, "That happened yesterday.", 5)
+    top = repo.append_user_turn(SCOPE, top_text, 5)
+    future = repo.append_user_turn(SCOPE, "Later confirmation", 5)
+    replacement = repo.append_user_turn(other, "The corrected photograph", 5)
+    _write_fact(repo, other, replacement, "picture", replacement.content, expected_version=1)
+
+    class Reranker:
+        async def rerank(self, query, documents):
+            assert set(documents) == {top.content, lower.content}
+            return [0.95 if document == top.content else 0.80 for document in documents]
+
+    service = MemoryService(repo, RankedTurns([top, lower]), SpyEmbedding(), Reranker())
+
+    async def retrieve(mode, *, as_of=None, excluded=None):
+        adjacent, trace, extra = {}, [], set()
+        await service.search_joint(
+            SCOPE, "lookup", mode=mode, as_of=as_of, before_seq=future.turn_seq,
+            exclude_turn_ids=excluded or set(), limit=5, has_memories=True, has_history=True,
+            adjacent_turns=adjacent, backreference_turn_ids=extra, trace=trace,
+        )
+        return adjacent, [event for event in trace if event.stage == "adjacent_backreference"], extra
+
+    current, events, extra = asyncio.run(retrieve("current"))
+    assert current == {top.turn_id: [prior], lower.turn_id: [other_prior]}
+    assert not extra
+    historical, history_events, history_extra = asyncio.run(retrieve("as_of", as_of=top.created_at, excluded={prior.turn_id}))
+    if not expands:
+        assert historical == {lower.turn_id: [other_prior]}
+        assert not events and not history_events and not history_extra
+    else:
+        assert [(event.turn_id, event.drop_reason) for event in events] == [(older.turn_id, "inactive_superseded_guard")]
+        assert historical == {top.turn_id: [older], lower.turn_id: [other_prior]}
+        assert [(event.turn_id, event.drop_reason) for event in history_events] == [(older.turn_id, None)]
+        assert history_extra == {older.turn_id}
+
+
 def test_joint_retrieval_overlaps_both_lexical_searches_with_a_single_query_embedding(tmp_path):
     memory_fts, turn_fts, provider = Event(), Event(), Event()
 
@@ -212,6 +371,83 @@ def test_joint_retrieval_defers_excess_session_hits_until_other_sessions_get_slo
         assert selected == dominant
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("dominant_scores", "expected"), [
+    ([0.90, 0.85, 0.76, 0.48, 0.48], [0, 1, 2, 3, 5, 4]),
+    ([0.90, 0.85, 0.479, 0.47, 0.46], [0, 1, 5, 2, 3, 4]),
+], ids=["keep-four-at-threshold", "defer-low-scores"])
+def test_joint_retrieval_preserves_high_rerank_head_when_diversifying(tmp_path, dominant_scores, expected):
+    repo = SQLiteRepository(tmp_path / "scored-diversity.db")
+    repo.initialize()
+    turns = [repo.append_user_turn(SCOPE, f"Dominant passage {index}", 5) for index in range(5)]
+    other = SCOPE.model_copy(update={"session_id": "separate"})
+    turns.append(repo.append_user_turn(other, "Independent passage", 5))
+    scores = {turn.content: score for turn, score in zip(turns, [*dominant_scores, 0.45], strict=True)}
+
+    class Reranker:
+        async def rerank(self, query, documents):
+            return [scores[document] for document in documents]
+
+    service = MemoryService(repo, RankedTurns(turns), SpyEmbedding(), Reranker())
+    candidates, selected, _, _ = asyncio.run(service.search_joint(
+        SCOPE, "request", mode="current", as_of=None, before_seq=None, exclude_turn_ids=set(),
+        limit=len(turns), has_memories=False, has_history=True,
+    ))
+
+    assert [item.turn_id for item in candidates] == [turns[index].turn_id for index in expected]
+    assert selected == [turns[index] for index in expected]
+
+
+@pytest.mark.parametrize(("text", "score", "dense_rank", "higher_ranks", "promoted"), [
+    ("What are your summer plans?", 0.60, 2, 5, True),
+    ("What are your summer plans?", 0.599, 2, 5, False),
+    ("What are your summer plans?", 0.70, 3, 5, False),
+    ("What will you do next?", 0.70, 2, 5, False),
+    ("Describe your summer plans.", 0.70, 2, 5, False),
+    ("What are your summer plans?", 0.70, 2, 8, False),
+], ids=["rank-four", "low-score", "weak-dense", "no-lexical-match", "statement", "outside-shortlist"])
+def test_adjacent_question_anchor_promotion_keeps_rerank_pool(tmp_path, text, score, dense_rank, higher_ranks, promoted):
+    repo = SQLiteRepository(tmp_path / "question-anchor.db")
+    repo.initialize()
+    question = repo.append_user_turn(SCOPE, text, 5)
+    reply = repo.append_user_turn(SCOPE, "I will visit the adoption agency.", 6)
+    primary = [repo.append_user_turn(SCOPE.model_copy(update={"session_id": f"other-{i}"}), f"Passage {i}", 3)
+               for i in range(higher_ranks)]
+    scores = {turn.content: 0.95 - 0.03 * i for i, turn in enumerate(primary)}
+    scores[question.content] = score
+    vectors = RankedTurns([*primary[:dense_rank - 1], question, *primary[dense_rank - 1:]])
+
+    class Reranker:
+        def __init__(self):
+            self.calls = []
+
+        async def rerank(self, query, documents):
+            self.calls.append(documents)
+            return [scores[document] for document in documents]
+
+    reranker = Reranker()
+    service = MemoryService(repo, vectors, SpyEmbedding(), reranker)
+    options = dict(mode="current", as_of=None, before_seq=None, exclude_turn_ids=set(),
+                   limit=higher_ranks + 1, has_memories=False, has_history=True)
+    adjacent, trace = {}, []
+
+    async def run():
+        _, original, _, _ = await service.search_joint(SCOPE, "summer plans", **options)
+        _, selected, _, _ = await service.search_joint(SCOPE, "summer plans", adjacent_turns=adjacent,
+                                                       trace=trace, **options)
+        return original, selected
+
+    original, selected = asyncio.run(run())
+    assert original == [*primary, question]
+    assert reranker.calls[0] == reranker.calls[1] and reply.content not in reranker.calls[1]
+    promotions = [(item.turn_id, item.rank) for item in trace if item.stage == "adjacent_question_anchor"]
+    if promoted:
+        assert selected == [*primary[:3], question, *primary[3:]]
+        assert adjacent == {question.turn_id: [reply]}
+        assert promotions == [(question.turn_id, 4)]
+    else:
+        assert selected == original and adjacent == {} and not promotions
 
 
 @pytest.mark.parametrize(("scores", "expected"), [

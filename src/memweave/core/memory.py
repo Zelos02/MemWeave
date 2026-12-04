@@ -30,7 +30,8 @@ from .temporal import (
 
 logger = logging.getLogger(__name__)
 MAX_FRESHNESS_BONUS = 0.002
-RERANK_LIMIT = 20
+RERANK_LIMIT = 30
+MEMORY_RERANK_LIMIT = 20
 GRAPH_BOOST_WEIGHT = 0.25
 GRAPH_EXTRA_RERANK_SLOTS = 6
 TEMPORAL_CHANNEL_LIMIT = 15
@@ -38,9 +39,22 @@ TEMPORAL_BOOST_WEIGHT = 0.25
 TEMPORAL_EXTRA_RERANK_SLOTS = 6
 _HAN_LETTER = re.compile(rf"[{_HAN}]").fullmatch
 MIN_ARCHIVAL_KEEP = 3
-CHANNEL_LIMIT = 15
+CHANNEL_LIMIT = 25
+DENSE_TURN_RESERVE = 6
+ADJACENT_ANCHOR_LIMIT = 4
+ADJACENT_MIN_RERANK_SCORE = 0.48
+ADJACENT_QUESTION_MIN_SCORE = 0.60
+ADJACENT_QUESTION_CHANNEL_RANK = 2
+ADJACENT_QUESTION_SCAN_LIMIT = 8
+_ADJACENT_BACKREFERENCE = re.compile(
+    r"\b(?:yesterday|last\s+night|the\s+day\s+before|earlier)\b|昨天|前一天|"
+    r"^(?:it|that|this|they)\s",
+    re.IGNORECASE,
+)
 EMBEDDING_BATCH_SIZE = 10
 SESSION_FIRST_PASS_LIMIT = 2
+SESSION_RERANK_KEEP = 4
+SESSION_RERANK_MIN_SCORE = 0.48
 
 
 def _rrf(evidence: dict[str, Evidence], lexical: list[str], dense: list[str], dense_scores: dict[str, float]):
@@ -91,11 +105,14 @@ def _diversify_sessions(ranked: list[Evidence], sources: dict[str, Turn]) -> lis
     if len({sources[item.turn_id].session_id for item in ranked if item.turn_id in sources}) < 2:
         return ranked
     preferred, deferred, session_counts = [], [], {}
-    for item in ranked:
+    for rank, item in enumerate(ranked, start=1):
         source = sources.get(item.turn_id)
         if source is not None:
             count = session_counts.get(source.session_id, 0)
-            if count >= SESSION_FIRST_PASS_LIMIT:
+            score = item.rerank_score
+            keep = (rank <= SESSION_RERANK_KEEP and score is not None and isfinite(score)
+                    and score >= SESSION_RERANK_MIN_SCORE)
+            if count >= SESSION_FIRST_PASS_LIMIT and not keep:
                 deferred.append(item)
                 continue
             session_counts[source.session_id] = count + 1
@@ -103,16 +120,56 @@ def _diversify_sessions(ranked: list[Evidence], sources: dict[str, Turn]) -> lis
     return [*preferred, *deferred]
 
 
+def _promote_question_anchor(
+    ranked: list[Evidence], raw: dict[str, Turn], trace: list[EvidenceTrace] | None,
+) -> list[Evidence]:
+    """Keep one strongly matched original question close enough to expand its reply."""
+    for index in range(ADJACENT_ANCHOR_LIMIT, min(len(ranked), ADJACENT_QUESTION_SCAN_LIMIT)):
+        item = ranked[index]
+        source = raw.get(item.turn_id) if item.kind == "turn" else None
+        score = item.rerank_score
+        if (source is not None and source.content.rstrip().endswith(("?", "？"))
+                and score is not None and isfinite(score) and score >= ADJACENT_QUESTION_MIN_SCORE
+                and item.fts_rank is not None and item.fts_rank <= ADJACENT_QUESTION_CHANNEL_RANK
+                and item.dense_rank is not None and item.dense_rank <= ADJACENT_QUESTION_CHANNEL_RANK):
+            slot = ADJACENT_ANCHOR_LIMIT - 1
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="adjacent_question_anchor", disposition="observed", rank=slot + 1,
+                                           turn_id=item.turn_id, rerank_score=score))
+            return [*ranked[:slot], item, *ranked[slot:index], *ranked[index + 1:]]
+    return ranked
+
+
 def _target(item: Evidence) -> Target:
     return ("memory", item.memory_id) if item.kind == "memory" else ("turn", item.turn_id)
+
+
+def _protected_dense_turn(item: Evidence) -> bool:
+    return (item.kind == "turn" and item.fts_rank is None
+            and item.dense_rank is not None and item.dense_rank <= DENSE_TURN_RESERVE)
+
+
+def _head_with_dense_reserve(ranked: list[Evidence], limit: int) -> list[Evidence]:
+    """Keep the strongest eligible Dense-only turns inside the existing limit."""
+    reserved = sum(_protected_dense_turn(item) for item in ranked)
+    room = limit - reserved
+    head = []
+    for item in ranked:
+        if _protected_dense_turn(item):
+            head.append(item)
+        elif room > 0:
+            head.append(item)
+            room -= 1
+    return head
 
 
 def _merge_graph_rank(
     ranked: list[Evidence], graph_hits: list[Evidence], normalized: dict[Target, float],
 ) -> tuple[list[Evidence], list[Evidence]]:
     """Return the local fusion order and the non-displacing provider pool."""
+    provider_pool = _head_with_dense_reserve(ranked, RERANK_LIMIT)
     if not graph_hits:
-        return ranked, ranked[:RERANK_LIMIT]
+        return ranked, provider_pool
     graph = {_target(hit): hit for hit in graph_hits}
     combined = {_target(item): item for item in ranked}
     baseline = list(combined)
@@ -120,14 +177,14 @@ def _merge_graph_rank(
     graph_scores = {key: item.graph_score or 0.0 for key, item in graph.items()}
     graph_max = max(graph_scores.values())
     if graph_max <= 0:
-        return ranked, ranked[:RERANK_LIMIT]
+        return ranked, provider_pool
 
     def fusion(target: Target) -> float:
         return normalized.get(target, 0.0) + GRAPH_BOOST_WEIGHT * graph_scores.get(target, 0.0) / graph_max
 
     nominations = sorted((key for key in graph if graph_scores[key] > 0),
                          key=graph_scores.__getitem__, reverse=True)
-    provider_head = baseline[:RERANK_LIMIT]
+    provider_head = [_target(item) for item in provider_pool]
     provider_targets = set(provider_head)
     extra = [key for key in nominations if key not in provider_targets][:GRAPH_EXTRA_RERANK_SLOTS]
 
@@ -337,8 +394,10 @@ class MemoryService:
         exclude_turn_ids: set[str], limit: int, has_memories: bool, has_history: bool,
         trace: list[EvidenceTrace] | None = None,
         temporal_query: TemporalQuery | None = None,
+        adjacent_turns: dict[str, list[Turn]] | None = None,
+        backreference_turn_ids: set[str] | None = None,
     ) -> tuple[list[Evidence], list[Memory | Turn], dict[str, Turn], dict[str, Turn]]:
-        """Retrieve the joint ranking and L3 shortlist. Trace ranks are one-based within each stage."""
+        """Retrieve the joint ranking and L3 shortlist, optionally collecting neighbor turns by source ID."""
         if self.enable_temporal_index:
             if temporal_query is None:
                 temporal_query = route_query(query).temporal_query
@@ -369,15 +428,18 @@ class MemoryService:
         memory_scores = _memory_scores(memories, mode)
         memories.sort(key=lambda item: memory_scores[item.memory_id], reverse=True)
         turns.sort(key=lambda item: item.rrf_score, reverse=True)
+        turn_head = _head_with_dense_reserve(turns, CHANNEL_LIMIT)
         if trace is not None:
             for rank, item in enumerate(memories[CHANNEL_LIMIT:], start=CHANNEL_LIMIT + 1):
                 _record_candidate(trace, item, "memory_channel", "channel_limit", rank=rank,
                                   source_visible=can_cite_source(authorized[item.memory_id], scope))
-            for rank, item in enumerate(turns[CHANNEL_LIMIT:], start=CHANNEL_LIMIT + 1):
-                _record_candidate(trace, item, "turn_channel", "channel_limit", rank=rank)
+            admitted_turn_ids = {item.turn_id for item in turn_head}
+            for rank, item in enumerate(turns, start=1):
+                if item.turn_id not in admitted_turn_ids:
+                    _record_candidate(trace, item, "turn_channel", "channel_limit", rank=rank)
         use_auxiliary = self.enable_entity_graph or temporal_query is not None
         known = {_target(item): item for item in [*memories, *turns]} if use_auxiliary else {}
-        memories, turns = memories[:CHANNEL_LIMIT], turns[:CHANNEL_LIMIT]
+        memories, turns = memories[:CHANNEL_LIMIT], turn_head
         local_memory = memory_scores[memories[0].memory_id] if memories else 1.0
         local_turn = turns[0].rrf_score if turns else 1.0
         # Normalize within a channel so a semantic-only hit can compete with the other channel's hybrid scores.
@@ -385,7 +447,7 @@ class MemoryService:
             return memory_scores[item.memory_id] / local_memory if item.kind == "memory" else item.rrf_score / local_turn
 
         ranked = sorted([*memories, *turns], key=normalized, reverse=True)
-        rerank_pool = ranked[:RERANK_LIMIT]
+        rerank_pool = _head_with_dense_reserve(ranked, RERANK_LIMIT)
         graph_result = temporal_result = None
         joint_auxiliary = self.enable_entity_graph and temporal_query is not None
         graph_trace = [] if joint_auxiliary and trace is not None else trace
@@ -440,6 +502,9 @@ class MemoryService:
                 _record_candidate(trace, item, "pre_rerank", None, rank=rank,
                                   source_visible=item.kind != "memory" or can_cite_source(authorized[item.memory_id], scope),
                                   graph_path=graph_paths.get(_target(item)))
+                if _protected_dense_turn(item):
+                    trace.append(EvidenceTrace(stage="dense_reservation", disposition="observed",
+                                               turn_id=item.turn_id, rank=item.dense_rank))
         source_candidates = [*ranked, *rerank_pool] if use_auxiliary and self.reranker is not None else ranked
         source_ids = list(dict.fromkeys(
             item.turn_id for item in source_candidates
@@ -457,7 +522,7 @@ class MemoryService:
             ranked = await self._rerank(query, ranked, [
                 memory_rerank_text(authorized[item.memory_id], sources_by_id.get(item.turn_id))
                 if item.kind == "memory" else item.content for item in rerank_pool
-            ], pool=rerank_pool if use_auxiliary else None)
+            ], pool=rerank_pool)
             top1_score = max(
                 (item.rerank_score for item in ranked
                  if item.rerank_score is not None and isfinite(item.rerank_score)),
@@ -480,12 +545,14 @@ class MemoryService:
         # A memory can outrank its identical raw source. Only raw representatives expand into a pair.
         pairs = {item.turn_id: pairs[item.turn_id] for item in distinct if item.kind == "turn" and item.turn_id in pairs}
         ranked = _diversify_sessions(_merge_turn_pairs(distinct, pairs), sources_by_id | raw)
+        if adjacent_turns is not None and limit >= ADJACENT_ANCHOR_LIMIT:
+            ranked = _promote_question_anchor(ranked, raw, trace)
         head = ranked[:limit]
         if trace is not None:
             for rank, item in enumerate(ranked[limit:], start=limit + 1):
                 _record_candidate(trace, item, "shortlist", "retrieval_limit", rank=rank)
         if top1_score > 0:
-            cutoff = max(0.15, top1_score * 0.25)
+            cutoff = max(0.20, top1_score * 0.35) if adjacent_turns is not None else max(0.15, top1_score * 0.25)
             pruned_head = []
             for rank, item in enumerate(head, start=1):
                 if rank <= MIN_ARCHIVAL_KEEP or item.rerank_score is None or item.rerank_score >= cutoff:
@@ -497,7 +564,78 @@ class MemoryService:
         if trace is not None:
             for rank, item in enumerate(head, start=1):
                 _record_candidate(trace, item, "selected_for_assembly", None, rank=rank)
+        if adjacent_turns is not None:
+            anchors = self._adjacent_anchors(head, sources_by_id | raw)
+            if anchors:
+                top = anchors.get(head[0].turn_id)
+                backreference = (top.turn_id if top is not None and _ADJACENT_BACKREFERENCE.search(
+                    _RECORDED_HEADER.sub("", top.content, count=1).lstrip()
+                ) else None)
+                neighbors, extra = await asyncio.to_thread(
+                    self._read_adjacent_turns, scope, mode, as_of, before_seq, exclude_turn_ids, anchors, trace,
+                    backreference=backreference,
+                )
+                adjacent_turns.update(neighbors)
+                if backreference_turn_ids is not None and extra is not None:
+                    backreference_turn_ids.add(extra)
         return ranked, selected, sources_by_id, {item.turn_id: pairs[item.turn_id] for item in head if item.turn_id in pairs}
+
+    @staticmethod
+    def _adjacent_anchors(head: list[Evidence], visible: dict[str, Turn]) -> dict[str, Turn]:
+        anchors = {}
+        for item in head:
+            if item.turn_id not in visible:
+                continue
+            scored = (item, item.paired_candidate) if item.paired_candidate is not None else (item,)
+            if any(candidate.rerank_score is not None and isfinite(candidate.rerank_score)
+                   and candidate.rerank_score >= ADJACENT_MIN_RERANK_SCORE for candidate in scored):
+                anchors[item.turn_id] = visible[item.turn_id]
+                if len(anchors) == ADJACENT_ANCHOR_LIMIT:
+                    break
+        return anchors
+
+    def _read_adjacent_turns(
+        self, scope: Scope, mode: QueryMode, as_of: datetime | None, before_seq: int | None,
+        excluded: set[str], anchors: dict[str, Turn], trace: list[EvidenceTrace] | None, *,
+        backreference: str | None = None,
+    ) -> tuple[dict[str, list[Turn]], str | None]:
+        adjacent = self.repo.get_adjacent_turns(scope, list(anchors), before_seq=before_seq, as_of=as_of)
+        extra = None
+        if backreference in adjacent:
+            previous = self.repo.get_adjacent_turns(scope, [backreference], window_before=2, window_after=0,
+                                                   before_seq=before_seq, as_of=as_of).get(backreference, [])
+            if len(previous) == 2 and not any(previous[0].turn_id == turn.turn_id
+                                               for turns in adjacent.values() for turn in turns):
+                extra = previous[0].turn_id
+                adjacent[backreference] = [previous[0], *adjacent[backreference]]
+        visible = {
+            anchor_id: [turn for turn in turns
+                        if can_cite_source(turn, scope) and turn.session_id == anchors[anchor_id].session_id
+                        and turn.turn_id != anchor_id and turn.content.strip()
+                        and (before_seq is None or turn.turn_seq < before_seq)
+                        and (as_of is None or turn.created_at <= as_of)]
+            for anchor_id, turns in adjacent.items() if anchor_id in anchors
+        }
+        inactive = set()
+        if mode == "current" and visible:
+            turn_ids = dict.fromkeys([*visible, *(turn.turn_id for turns in visible.values() for turn in turns)])
+            inactive = self.repo.inactive_source_turn_ids(scope, list(turn_ids))
+        result = {}
+        for anchor_id, turns in visible.items():
+            for turn in turns:
+                if turn.turn_id in inactive or anchor_id in inactive:
+                    reason = "inactive_superseded_guard"
+                elif turn.turn_id in excluded:
+                    reason = "working_window_source"
+                else:
+                    reason = None
+                    result.setdefault(anchor_id, []).append(turn)
+                if trace is not None:
+                    stage = "adjacent_backreference" if anchor_id == backreference and turn.turn_id == extra else "adjacent_turn"
+                    trace.append(EvidenceTrace(stage=stage, paired_turn_id=anchor_id, turn_id=turn.turn_id,
+                                               drop_reason=reason, disposition="omitted" if reason else "observed"))
+        included_extra = extra if any(turn.turn_id == extra for turn in result.get(backreference, [])) else None
+        return result, included_extra
 
     def _parallel_joint_reads(self) -> bool:
         return True
@@ -830,13 +968,13 @@ class MemoryService:
         self, query: str, scored: list[Evidence], documents: list[str] | None = None,
         *, pool: list[Evidence] | None = None,
     ) -> list[Evidence]:
-        head = scored[:RERANK_LIMIT] if pool is None else pool
+        head = scored[:MEMORY_RERANK_LIMIT] if pool is None else pool
         try:
             scores = await self.reranker.rerank(query, documents if documents is not None else [item.content for item in head])
             ranked = [item.model_copy(update={"rerank_score": score}) for item, score in zip(head, scores, strict=True)]
             ranked.sort(key=lambda item: item.rerank_score, reverse=True)
             if pool is None:
-                return [*ranked, *scored[RERANK_LIMIT:]]
+                return [*ranked, *scored[MEMORY_RERANK_LIMIT:]]
             reranked_targets = {_target(item) for item in head}
             return [*ranked, *(item for item in scored if _target(item) not in reranked_targets)]
         except Exception as exc:

@@ -82,7 +82,8 @@ def test_raw_search_tool_is_task_scoped_and_returns_citable_source(tmp_path):
         done = chat(client, "Find the meridian original.", {**SCOPE, "session_id": "resumed"})
 
     messages, tools = llm.requests[-1]
-    assert "search_turns" in {tool["function"]["name"] for tool in tools}
+    assert "search_turns" in {tool["function"]["name"] for tool in llm.requests[-2][1]}
+    assert tools == []
     sources = json.loads(messages[-1]["content"])["sources"]
     assert sources == [{key: seed[key] for key in ("turn_id", "turn_seq", "role", "content", "created_at")}]
     info = done["telemetry"]

@@ -5,6 +5,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+from memweave import __version__
+
 from test_phase1 import ROOT, call, chat, live_server
 
 MCP_META = "io.modelcontextprotocol/"
@@ -93,6 +95,7 @@ def test_phase4_mcp_agent_handoff_with_verbatim_source(tmp_path, monkeypatch):
         })["result"]
         assert hello["protocolVersion"] == "2025-11-25"
         assert hello["capabilities"] == {"tools": {}}
+        assert hello["serverInfo"] == {"name": "memweave", "version": __version__}
         request("notifications/initialized", notify=True)
         tools = request("tools/list")["result"]["tools"]
         assert {tool["name"] for tool in tools} == TOOLS
@@ -160,7 +163,7 @@ def test_phase4_modern_mcp_discovery_and_invalid_arguments(tmp_path):
         result = request("server/discover", modern)["result"]
         assert result["resultType"] == "complete" and MODERN_VERSION in result["supportedVersions"]
         assert result["capabilities"] == {"tools": {}}
-        assert result["_meta"][f"{MCP_META}serverInfo"]["name"] == "memweave"
+        assert result["_meta"][f"{MCP_META}serverInfo"] == {"name": "memweave", "version": __version__}
         assert request("ping", modern)["result"]["resultType"] == "complete"
         unsupported = request("tools/list", {"_meta": {
             **modern["_meta"], f"{MCP_META}protocolVersion": "1900-01-01",

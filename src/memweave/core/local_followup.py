@@ -13,7 +13,10 @@ from memweave.schemas import EvidenceTrace, LocalFollowupTelemetry, Scope, Turn
 from memweave.storage.base import StorageRepository
 
 logger = logging.getLogger(__name__)
-VERBATIM_REQUEST = re.compile(r"原话|逐字|哪句|原文|turn_id|\b(?:quote|verbatim)\b", re.IGNORECASE)
+VERBATIM_REQUEST = re.compile(
+    r"原话|逐字|哪句|原文|原句|一字不差|turn_id|\b(?:quote|verbatim|exact\s+(?:wording|words)|word[- ]for[- ]word)\b",
+    re.IGNORECASE,
+)
 _REPLAY_PREFIX = re.compile(r"\A\[Recorded session date:[^\]\r\n]*\]\s*")
 _ENTITY_QUESTION = re.compile(
     r"\b(?:where|what\s+(?:(?:is|was)\s+)?(?:the name|my hometown|your hometown)|"

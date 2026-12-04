@@ -26,6 +26,12 @@ L3_TOP_EVIDENCE_SOFT_PERCENT = 65
 L3_CORE_EXTENSION_RESERVE = 128
 L3_RAW_TURN_CAP = 360
 L3_PAIRED_ASSISTANT_CAP = 240
+L3_COMPACT_CAP = 780
+L3_COMPACT_TAIL_CAP = 600
+L3_NEIGHBOR_RESERVE = 155
+L3_NEIGHBOR_TURN_CAP = 140
+L3_PRIMARY_UNTRUNCATE_SLACK = 80
+L3_BRIDGE_SLACK = 100
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -189,11 +195,13 @@ def turn_evidence(turn: Turn, layer: str, content: str | None = None) -> Evidenc
 def _record_archive_trace(
     trace: list[EvidenceTrace] | None, entry: Memory | Turn, user: Turn, *,
     drop_reason: str | None = None, truncated: bool = False,
+    stage: str = "assembly", anchor_id: str | None = None,
 ) -> None:
     if trace is None:
         return
     turn_id = entry.source_turn_id if isinstance(entry, Memory) else entry.turn_id
     trace.append(EvidenceTrace(
+        stage=stage, paired_turn_id=anchor_id,
         drop_reason=drop_reason, disposition="truncated" if truncated else "omitted" if drop_reason else "selected",
         turn_id=turn_id if can_cite_source(entry, user) else None,
         memory_id=entry.memory_id if isinstance(entry, Memory) else None,
@@ -250,6 +258,7 @@ class Prompt:
     working: list[Message] = field(default_factory=list)
     summary: list[Message] = field(default_factory=list)
     archival: list[Message] = field(default_factory=list)
+    capped_core: dict[str, int] = field(default_factory=dict)
 
     def messages(self) -> list[Message]:
         return [system(self.instructions), *self.core, *self.summary, *self.archival, *self.working, self.current]
@@ -353,20 +362,22 @@ class Assembler:
 
     def extend_ranked_core(
         self, prompt: Prompt, user: Turn, blocks: list[CoreBlock], memories: list[Memory], query: str, *,
-        allow_writes: bool,
+        allow_writes: bool, compact_archive: bool = False,
     ) -> None:
         if not self._large_core(blocks):
             return
         info = prompt.telemetry
         original = [item for item in info.injected if item.layer == "L0"]
-        if len(original) != L0_LARGE_BASE_SLOTS:
-            return
         core_used = info.layers["L0"]
+        archive_spare = self._soft_archive_budget(info) - info.layers["L3"]
+        if compact_archive:
+            archive_spare = min(archive_spare, L3_COMPACT_CAP - info.layers["L3"])
         spare = min(
-            self._soft_archive_budget(info) - info.layers["L3"] - L3_CORE_EXTENSION_RESERVE,
             info.history_budget - sum(info.layers.values()),
             info.quotas["L0"] - core_used,
         )
+        if len(original) >= L0_LARGE_BASE_SLOTS:
+            spare = min(spare, archive_spare - L3_CORE_EXTENSION_RESERVE)
         if spare <= 0:
             return
 
@@ -375,15 +386,16 @@ class Assembler:
         existing_memory_ids = {item.memory_id for item in original}
         duplicates = {item.memory_id for item in info.injected if item.memory_id} - existing_memory_ids
         scratch_info = info.model_copy(update={"layers": {**info.layers, "L0": 0}, "injected": [], "evidence_trace": None})
-        scratch = replace(prompt, telemetry=scratch_info, core=[])
+        scratch = replace(prompt, telemetry=scratch_info, core=[], capped_core={})
         self._select_core(scratch, user, blocks, memories, core_used + spare, query=query,
                           allow_writes=allow_writes, max_slots=L0_LARGE_MAX_SLOTS, excluded_memory_ids=duplicates)
+        prompt.capped_core = scratch.capped_core
         if len(scratch_info.injected) <= len(original) or any(item not in scratch_info.injected for item in original):
             return
 
         prompt.core[:] = scratch.core
         info.layers["L0"] = scratch_info.layers["L0"]
-        start = next(index for index, item in enumerate(info.injected) if item.layer == "L0")
+        start = next((index for index, item in enumerate(info.injected) if item.layer == "L0"), len(info.injected))
         non_core = [item for item in info.injected if item.layer != "L0"]
         info.injected[:] = [*non_core[:start], *scratch_info.injected, *non_core[start:]]
         if info.evidence_trace is not None:
@@ -458,14 +470,31 @@ class Assembler:
     def add_archival(
         self, prompt: Prompt, user: Turn, entries: list[Memory | Turn], sources: dict[str, Turn],
         *, pairs: dict[str, Turn] | None = None, allow_full_budget: bool = False,
+        adjacent_turns: dict[str, list[Turn]] | None = None, compact: bool = False, stage: str = "assembly",
+        backreference_turn_ids: set[str] | None = None,
     ) -> None:
         info = prompt.telemetry
         trace = info.evidence_trace
+        backreference_turn_ids = backreference_turn_ids or set()
         free_room = info.history_budget - sum(info.layers.values())
+        borrowed_slack = 0
         if not allow_full_budget:
             base_soft = self._soft_archive_budget(info)
             top_soft = max(info.quotas["L3"], info.history_budget * L3_TOP_EVIDENCE_SOFT_PERCENT // 100)
+            if compact:
+                first_sources = {
+                    entry.turn_id if isinstance(entry, Turn) else entry.source_turn_id
+                    for entry in entries[:L3_TOP_EVIDENCE_LIMIT]
+                } | {item.turn_id for item in info.injected if item.layer == "L1"}
+                needs_neighbors = adjacent_turns and any(
+                    neighbor.turn_id not in first_sources and neighbor.turn_id not in backreference_turn_ids
+                    for turns in adjacent_turns.values() for neighbor in turns
+                )
+                primary_budget = L3_COMPACT_CAP - (L3_NEIGHBOR_RESERVE if needs_neighbors else 0)
+                base_soft = min(base_soft, L3_COMPACT_TAIL_CAP, primary_budget)
+                top_soft = min(top_soft, primary_budget)
         single_cap = min(info.history_budget * 35 // 100, L3_RAW_TURN_CAP)
+        archive_start, evidence_start = len(prompt.archival), len(info.injected)
         pairs = pairs or {}
         visible_turns = {item.turn_id for item in info.injected if item.kind == "turn" and item.layer in {"L1", "L3"}}
         for index, entry in enumerate(entries):
@@ -476,7 +505,7 @@ class Assembler:
             if room <= 0:
                 if trace is not None:
                     for remaining_entry in entries[index:]:
-                        _record_archive_trace(trace, remaining_entry, user, drop_reason="l3_budget_cap")
+                        _record_archive_trace(trace, remaining_entry, user, drop_reason="l3_budget_cap", stage=stage)
                         if isinstance(remaining_entry, Turn) and (paired_turn := pairs.get(remaining_entry.turn_id)):
                             _record_archive_trace(trace, paired_turn, user, drop_reason="l3_budget_cap")
                 break
@@ -494,20 +523,31 @@ class Assembler:
                         continue
                 preceding = pairs.get(entry.turn_id)
                 prefix = None
+                primary = None
+                primary_cap = min(single_cap, L3_PAIRED_ASSISTANT_CAP) if preceding else single_cap
+                if compact:
+                    full_cap = min(free_room, primary_cap, room + L3_PRIMARY_UNTRUNCATE_SLACK)
+                    primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
+                    if primary is None:
+                        primary = self._pick_archival_turn(entry, user, room, primary_cap, False, trace, prompt.language)
+                    else:
+                        borrowed_slack += max(0, primary[2] - room)
+                        _record_archive_trace(trace, entry, user, stage=stage)
                 if preceding:
                     if not can_cite_source(preceding, user):
                         _record_archive_trace(trace, preceding, user, drop_reason="scope_guard")
                     elif preceding.turn_id in visible_turns:
                         _record_archive_trace(trace, preceding, user, drop_reason="deduped_source")
                     else:
+                        prefix_room = room - (primary[2] if primary else 0)
                         prefix = self._pick_archival_turn(
-                            preceding, user, room, single_cap, allow_full_budget, trace, prompt.language,
+                            preceding, user, prefix_room, single_cap, allow_full_budget, trace, prompt.language,
                         )
-                remaining = room - (prefix[2] if prefix else 0)
-                primary_cap = min(single_cap, L3_PAIRED_ASSISTANT_CAP) if preceding else single_cap
-                primary = self._pick_archival_turn(
-                    entry, user, remaining, primary_cap, allow_full_budget, trace, prompt.language,
-                )
+                if not compact:
+                    remaining = room - (prefix[2] if prefix else 0)
+                    primary = self._pick_archival_turn(
+                        entry, user, remaining, primary_cap, allow_full_budget, trace, prompt.language,
+                    )
                 items = (item for item in (prefix, primary) if item is not None)
             else:
                 data = entry.model_dump(mode="json", include={
@@ -523,9 +563,9 @@ class Assembler:
                 message = system(_heading("归档记忆", prompt.language) + "\n" + json_text(data))
                 cost = self.count.message(message)
                 if cost > room:
-                    _record_archive_trace(trace, entry, user, drop_reason="l3_budget_cap")
+                    _record_archive_trace(trace, entry, user, drop_reason="l3_budget_cap", stage=stage)
                     continue
-                _record_archive_trace(trace, entry, user)
+                _record_archive_trace(trace, entry, user, stage=stage)
                 evidence = memory_evidence(entry, scope=user)
                 items = ((message, evidence, cost, False),)
             for message, evidence, cost, truncated in items:
@@ -537,19 +577,149 @@ class Assembler:
                 info.layers["L3"] += cost
                 info.injected.append(evidence)
                 free_room -= cost
+        if adjacent_turns:
+            anchors = {item.source_turn_id: sources.get(item.source_turn_id) for item in entries if isinstance(item, Memory)}
+            anchors.update({item.turn_id: item for item in entries if isinstance(item, Turn)})
+            self._add_adjacent_archive(prompt, user, adjacent_turns, anchors, archive_start, evidence_start,
+                                       compact=compact, backreference_turn_ids=backreference_turn_ids,
+                                       borrowed_slack=borrowed_slack)
+
+    def _add_adjacent_archive(
+        self, prompt: Prompt, user: Turn, adjacent_turns: dict[str, list[Turn]], anchors: dict[str, Turn | None],
+        archive_start: int, evidence_start: int, *, compact: bool, backreference_turn_ids: set[str], borrowed_slack: int,
+    ) -> None:
+        info = prompt.telemetry
+        limit = self._soft_archive_budget(info)
+        if compact:
+            limit = min(limit, L3_COMPACT_CAP + borrowed_slack)
+        room = min(info.history_budget - sum(info.layers.values()), limit - info.layers["L3"])
+        present = {item.turn_id for item in info.injected if item.layer in {"L1", "L3"} and item.turn_id}
+        groups = {}
+        for index, item in enumerate(info.injected[evidence_start:]):
+            if item.turn_id in adjacent_turns:
+                groups.setdefault(item.turn_id, index)
+        insertions = {}
+        neighbor_batches = [(anchor_id, sorted(neighbors, key=lambda turn: turn.turn_seq))
+                            for anchor_id, neighbors in adjacent_turns.items()]
+
+        def drop_reason(anchor: Turn | None, neighbor: Turn, anchor_id: str) -> str | None:
+            if (anchor is None or not can_cite_source(anchor, user) or not can_cite_source(neighbor, user)
+                    or neighbor.session_id != anchor.session_id):
+                return "scope_guard"
+            if neighbor.turn_id in present:
+                return "deduped_source"
+            if anchor_id not in groups:
+                return "anchor_not_injected"
+            return None
+
+        def append_neighbor(anchor: Turn, packed: tuple[Message, Evidence, int, bool]) -> None:
+            nonlocal room
+            message, evidence, cost, truncated = packed
+            room -= cost
+            info.layers["L3"] += cost
+            present.add(evidence.turn_id)
+            if truncated:
+                info.truncated_turn_ids.append(evidence.turn_id)
+            index = groups[anchor.turn_id] + (evidence.source_turn_seq > anchor.turn_seq)
+            insertions.setdefault(index, []).append((message, evidence))
+
+        prioritized = set()
+        if backreference_turn_ids:
+            full_quotes = {item.turn_id for item in info.injected if item.kind == "turn" and item.layer in {"L1", "L3"}
+                           and item.turn_id not in info.truncated_turn_ids}
+            for anchor_id, neighbors in neighbor_batches:
+                anchor = anchors.get(anchor_id)
+                for antecedent in (item for item in neighbors if item.turn_id in backreference_turn_ids):
+                    reason = drop_reason(anchor, antecedent, anchor_id)
+                    if reason is None:
+                        bridge = next((item for item in reversed(neighbors)
+                                       if antecedent.turn_seq < item.turn_seq < anchor.turn_seq), None)
+                        bridge_reason = drop_reason(anchor, bridge, anchor_id) if bridge is not None else None
+                        if (bridge is None or (bridge_reason is not None and
+                                              (bridge_reason != "deduped_source" or bridge.turn_id not in full_quotes))):
+                            reason = "bridge_not_available"
+                        else:
+                            needed = (antecedent, bridge) if bridge_reason is None else (antecedent,)
+                            pair_room = room
+                            if compact and len(needed) == 2:
+                                history_room = info.history_budget - sum(info.layers.values())
+                                pair_room = min(history_room, room + L3_BRIDGE_SLACK)
+                            cap = min(pair_room, L3_NEIGHBOR_TURN_CAP)
+                            packed = [self._archival_turn(item, cap, allow_truncate=False, language=prompt.language)
+                                      for item in needed] if cap > 0 else []
+                            if not packed or any(item is None for item in packed) or sum(item[2] for item in packed) > pair_room:
+                                reason = "l3_budget_cap"
+                            else:
+                                for turn, item in zip(needed, packed, strict=True):
+                                    stage = "backreference_assembly" if turn is antecedent else "adjacent_assembly"
+                                    _record_archive_trace(info.evidence_trace, turn, user, stage=stage, anchor_id=anchor_id)
+                                    append_neighbor(anchor, item)
+                                    prioritized.add((anchor_id, turn.turn_id))
+                    if reason is not None:
+                        _record_archive_trace(info.evidence_trace, antecedent, user, stage="backreference_assembly",
+                                              anchor_id=anchor_id, drop_reason=reason)
+        for anchor_id, neighbors in neighbor_batches:
+            anchor = anchors.get(anchor_id)
+            for neighbor in neighbors:
+                if neighbor.turn_id in backreference_turn_ids or (anchor_id, neighbor.turn_id) in prioritized:
+                    continue
+                reason = drop_reason(anchor, neighbor, anchor_id)
+                if reason:
+                    _record_archive_trace(info.evidence_trace, neighbor, user, stage="adjacent_assembly",
+                                          anchor_id=anchor_id, drop_reason=reason)
+                    continue
+                packed = self._pick_archival_turn(
+                    neighbor, user, room, L3_NEIGHBOR_TURN_CAP, False, info.evidence_trace, prompt.language,
+                    stage="adjacent_assembly", anchor_id=anchor_id,
+                )
+                if packed is not None:
+                    append_neighbor(anchor, packed)
+        for index, items in sorted(insertions.items(), reverse=True):
+            prompt.archival[archive_start + index:archive_start + index] = [message for message, _ in items]
+            info.injected[evidence_start + index:evidence_start + index] = [evidence for _, evidence in items]
+
+    def add_core_overflow(
+        self, prompt: Prompt, user: Turn, memories: list[Memory], sources: dict[str, Turn], *,
+        compact: bool, before_seq: int | None = None,
+    ) -> None:
+        info = prompt.telemetry
+        occupied = {item.memory_id for item in info.injected if item.memory_id}
+        visible_turns = {item.turn_id for item in info.injected if item.turn_id}
+        slots = {item.slot_key for item in info.injected if item.slot_key}
+        eligible = [
+            memory for memory in memories
+            if prompt.capped_core.get(memory.memory_id, 0) >= 3 and memory.status == "active"
+            and (before_seq is None or memory.source_turn_seq < before_seq)
+            and memory.memory_id not in occupied and memory.slot_key not in slots
+            and memory.source_turn_id not in visible_turns
+        ]
+        eligible.sort(key=lambda memory: prompt.capped_core[memory.memory_id], reverse=True)
+        selected = []
+        for memory in eligible:
+            if memory.slot_key in slots or memory.source_turn_id in visible_turns:
+                continue
+            selected.append(memory)
+            slots.add(memory.slot_key)
+            visible_turns.add(memory.source_turn_id)
+            if len(selected) == 2:
+                break
+        if selected:
+            self.add_archival(prompt, user, selected, sources, compact=compact, stage="core_overflow")
 
     def _pick_archival_turn(
         self, turn: Turn, user: Turn, room: int, single_cap: int, allow_full_budget: bool,
-        trace: list[EvidenceTrace] | None, language: PromptLanguage,
+        trace: list[EvidenceTrace] | None, language: PromptLanguage, *,
+        stage: str = "assembly", anchor_id: str | None = None,
     ) -> tuple[Message, Evidence, int, bool] | None:
         cap = room if allow_full_budget else min(room, single_cap)
-        archived = self._archival_turn(turn, cap, allow_truncate=not allow_full_budget, language=language)
+        archived = self._archival_turn(turn, cap, allow_truncate=not allow_full_budget, language=language) if cap > 0 else None
         if trace is not None:
             if archived is not None and not archived[3]:
-                _record_archive_trace(trace, turn, user)
+                _record_archive_trace(trace, turn, user, stage=stage, anchor_id=anchor_id)
             else:
                 reason = "l3_budget_cap" if cap == room else "single_turn_cap"
-                _record_archive_trace(trace, turn, user, drop_reason=reason, truncated=archived is not None)
+                _record_archive_trace(trace, turn, user, drop_reason=reason, truncated=archived is not None,
+                                      stage=stage, anchor_id=anchor_id)
         return archived
 
     def _replace_short_archive(self, prompt: Prompt, turn: Turn, user: Turn, room: int) -> int | None:
@@ -684,10 +854,11 @@ class Assembler:
             return None
 
         if self._large_core(blocks):
+            prompt.capped_core.clear()
             blocks = self._rank_core(blocks, user, query, info.candidates, quota, source_for, heading=heading,
                                      allow_writes=allow_writes, trace=info.evidence_trace,
                                      max_slots=L0_LARGE_BASE_SLOTS if max_slots is None else max_slots,
-                                     excluded_memory_ids=excluded_memory_ids)
+                                     excluded_memory_ids=excluded_memory_ids, capped_core=prompt.capped_core)
         for block in blocks:
             selected = {}
             evidence = []
@@ -730,7 +901,7 @@ class Assembler:
         self, blocks: list[CoreBlock], user: Turn, query: str, candidates: list[Evidence], quota: int,
         source_for: Callable[[CoreBlock, str], Memory | None], *,
         heading: str, allow_writes: bool, max_slots: int, trace: list[EvidenceTrace] | None = None,
-        excluded_memory_ids: set[str] | None = None,
+        excluded_memory_ids: set[str] | None = None, capped_core: dict[str, int] | None = None,
     ) -> list[CoreBlock]:
         memory_ranks, source_ranks = {}, {}
         for rank, item in enumerate(candidates):
@@ -784,10 +955,11 @@ class Assembler:
             selected[block.block_id] = block.model_copy(update={"content_json": proposal})
             slots += 1
             if slots >= max_slots:
-                if trace is not None:
-                    for _, _, skipped_block, skipped_slot, _ in ranked[index + 1:]:
-                        _record_core_trace(trace, skipped_slot, source_for(skipped_block, skipped_slot), user,
-                                           "l0_slot_cap")
+                for _, score, skipped_block, skipped_slot, _ in ranked[index + 1:]:
+                    memory = source_for(skipped_block, skipped_slot)
+                    _record_core_trace(trace, skipped_slot, memory, user, "l0_slot_cap")
+                    if capped_core is not None and memory is not None and score < 0:
+                        capped_core[memory.memory_id] = -score
                 break
         return list(selected.values())
 

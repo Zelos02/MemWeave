@@ -383,6 +383,9 @@ class AssemblyTelemetry(BaseModel):
     injected: list[Evidence] = Field(default_factory=list)
     evidence_trace: list[EvidenceTrace] | None = None
     local_followup: LocalFollowupTelemetry | None = None
+    direct_answer_reason: Literal["confident", "low_evidence"] | None = None
+    compact_read_tools: bool = False
+    tool_rounds: int = 0
     multihop_tool_calls: int = 0
     new_evidence_turn_ids: list[str] = Field(default_factory=list)
     added_tool_tokens: int = 0

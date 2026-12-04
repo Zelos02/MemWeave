@@ -1,0 +1,1427 @@
+{
+  "schema_version": 1,
+  "seed": 20261204,
+  "selected_count": 100,
+  "previously_evaluated_count": 14,
+  "new_count": 86,
+  "source": {
+    "path": "data/benchmarks/locomo10.json",
+    "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4"
+  },
+  "historical_overlap_sources": [
+    {
+      "path": "eval/phase4_locomo_live_v3_2.json",
+      "sha256": "0ef43ac76ba186b0a44717c932ba1548e6fb4d6703bfa975704ef702c618d38a"
+    },
+    {
+      "path": "eval/v4_holdout_manifest.json",
+      "sha256": "acfab9fa07a6e9c7de4aac4770927491610d8d744e572c93c679f35f1883730a"
+    }
+  ],
+  "historical_question_ids": {
+    "conv-26": [
+      "conv-26:0",
+      "conv-26:2",
+      "conv-26:3",
+      "conv-26:82",
+      "conv-26:152",
+      "conv-26:1",
+      "conv-26:14",
+      "conv-26:4",
+      "conv-26:83",
+      "conv-26:153",
+      "conv-26:5",
+      "conv-26:22",
+      "conv-26:7",
+      "conv-26:84",
+      "conv-26:154",
+      "conv-26:6",
+      "conv-26:27",
+      "conv-26:11",
+      "conv-26:85",
+      "conv-26:155"
+    ],
+    "conv-41": [
+      "conv-41:170",
+      "conv-41:176",
+      "conv-41:167",
+      "conv-41:29",
+      "conv-41:37",
+      "conv-41:30",
+      "conv-41:17",
+      "conv-41:50",
+      "conv-41:8",
+      "conv-41:88",
+      "conv-41:99",
+      "conv-41:135",
+      "conv-41:1",
+      "conv-41:63",
+      "conv-41:20"
+    ]
+  },
+  "selection": {
+    "target_per_corpus": 50,
+    "target_per_category": 10,
+    "ordering": "Ascending SHA-256 of canonical UTF-8 JSON [seed, namespace, identifier], then identifier.",
+    "redistribution": "Cycle through the seeded category order, skipping exhausted categories.",
+    "execution_order": "Independently seeded within each corpus; category does not determine batch position.",
+    "historical_overlap": "Flagged only; prior evaluation does not affect quota, order, or selection.",
+    "sha256_method": "Canonical compact JSON, sorted keys, UTF-8, no ASCII escaping, excluding manifest_sha256."
+  },
+  "corpora": {
+    "conv-26": {
+      "available_count": 199,
+      "selected_count": 50,
+      "previously_evaluated_count": 9,
+      "new_count": 41,
+      "available_by_category": {
+        "1": 32,
+        "2": 37,
+        "3": 13,
+        "4": 70,
+        "5": 47
+      },
+      "selected_by_category": {
+        "1": 10,
+        "2": 10,
+        "3": 10,
+        "4": 10,
+        "5": 10
+      },
+      "redistribution_order": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    "conv-41": {
+      "available_count": 193,
+      "selected_count": 50,
+      "previously_evaluated_count": 5,
+      "new_count": 45,
+      "available_by_category": {
+        "1": 31,
+        "2": 27,
+        "3": 8,
+        "4": 86,
+        "5": 41
+      },
+      "selected_by_category": {
+        "1": 11,
+        "2": 10,
+        "3": 8,
+        "4": 10,
+        "5": 11
+      },
+      "redistribution_order": [
+        5,
+        1,
+        3,
+        2,
+        4
+      ]
+    }
+  },
+  "questions": [
+    {
+      "question_id": "conv-26:22",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Caroline likely have Dr. Seuss books on her bookshelf?",
+      "answer": "Yes, since she collects classic children's books",
+      "evidence_ids": [
+        "D6:9"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:2",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What fields would Caroline be likely to pursue in her educaton?",
+      "answer": "Psychology, counseling certification",
+      "evidence_ids": [
+        "D1:9",
+        "D1:11"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:107",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What is Melanie's reason for getting into running?",
+      "answer": "To de-stress and clear her mind",
+      "evidence_ids": [
+        "D7:21"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:27",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Caroline pursue writing as a career option?",
+      "answer": "LIkely no; though she likes reading, she wants to be a counselor",
+      "evidence_ids": [
+        "D7:5",
+        "D7:9"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:134",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What advice does Caroline give for getting started with adoption?",
+      "answer": "Do research, find an adoption agency or lawyer, gather necessary documents, and prepare emotionally.",
+      "evidence_ids": [
+        "D17:7"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:190",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What was the poetry reading that Melanie attended about?",
+      "answer": "It was a transgender poetry reading where transgender people shared their stories.",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:70",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What transgender-specific events has Caroline attended?",
+      "answer": "Poetry reading, conference",
+      "evidence_ids": [
+        "D17:19",
+        "D15:13"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:49",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Caroline and Melanie go to a pride fesetival together?",
+      "answer": 2022,
+      "evidence_ids": [
+        "D12:15"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:142",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "How do Melanie and Caroline describe their journey through life together?",
+      "answer": "An ongoing adventure of learning and growing.",
+      "evidence_ids": [
+        "D17:25"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:41",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Caroline join a new activist group?",
+      "answer": "The Tuesday before 20 July 2023",
+      "evidence_ids": [
+        "D10:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:123",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What pet does Caroline have?",
+      "answer": "guinea pig",
+      "evidence_ids": [
+        "D13:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:35",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Melanie go camping in July?",
+      "answer": "two weekends before 17 July 2023",
+      "evidence_ids": [
+        "D9:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:182",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What did Melanie find in her neighborhood during her walk?",
+      "answer": "a rainbow sidewalk",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:99",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What motivated Caroline to pursue counseling?",
+      "answer": "her own journey and the support she received, and how counseling improved her life",
+      "evidence_ids": [
+        "D4:15"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:180",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What activity did Melanie used to do with her dad?",
+      "answer": "Horseback riding",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:126",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What activity did Caroline used to do with her dad?",
+      "answer": "Horseback riding",
+      "evidence_ids": [
+        "D13:7"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:14",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Caroline still want to pursue counseling as a career if she hadn't received support growing up?",
+      "answer": "Likely no",
+      "evidence_ids": [
+        "D4:15",
+        "D3:5"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:79",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Caroline pass the adoption interview?",
+      "answer": "The Friday before 22 October 2023",
+      "evidence_ids": [
+        "D19:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:153",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What are Melanie's plans for the summer with respect to adoption?",
+      "answer": "researching adoption agencies",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:4",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What is Caroline's identity?",
+      "answer": "Transgender woman",
+      "evidence_ids": [
+        "D1:5"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:80",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Melanie buy the figurines?",
+      "answer": "21 October 2023",
+      "evidence_ids": [
+        "D19:2"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:88",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What is Caroline excited about in the adoption process?",
+      "answer": "creating a family for kids who need one",
+      "evidence_ids": [
+        "D2:14"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:140",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What did the posters at the poetry reading say?",
+      "answer": "\"Trans Lives Matter\"",
+      "evidence_ids": [
+        "D17:19"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:53",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Caroline apply to adoption agencies?",
+      "answer": "The week of 23 August 2023",
+      "evidence_ids": [
+        "D13:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:176",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "How did Caroline feel while watching the meteor shower?",
+      "answer": "in awe of the universe",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:69",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What personality traits might Melanie say Caroline has?",
+      "answer": "Thoughtful, authentic, driven",
+      "evidence_ids": [
+        "D16:18",
+        "D13:16",
+        "D7:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:66",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What does Melanie do with her family on hikes?",
+      "answer": "Roast marshmallows, tell stories",
+      "evidence_ids": [
+        "D16:4",
+        "D10:12"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:165",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What motivated Melanie to pursue counseling?",
+      "answer": "her own journey and the support she received, and how counseling improved her life",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:101",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "Did Melanie make the black and white bowl in the photo?",
+      "answer": "Yes",
+      "evidence_ids": [
+        "D5:8"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:30",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Melanie be considered a member of the LGBTQ community?",
+      "answer": "Likely no, she does not refer to herself as part of it",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:59",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Caroline be considered religious?",
+      "answer": "Somewhat, but not extremely religious",
+      "evidence_ids": [
+        "D14:19",
+        "D12:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:24",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What does Melanie do to destress?",
+      "answer": "Running, pottery",
+      "evidence_ids": [
+        "D7:22",
+        "D5:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:44",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When is Melanie's daughter's birthday?",
+      "answer": "13 August",
+      "evidence_ids": [
+        "D11:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:64",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Melanie likely enjoy the song \"The Four Seasons\" by Vivaldi?",
+      "answer": "Yes; it's classical music",
+      "evidence_ids": [
+        "D15:28"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:197",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What did Caroline do after the road trip to relax?",
+      "answer": "Went on a nature walk or hike",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:76",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "When did Melanie go on a hike after the roadtrip?",
+      "answer": "19 October 2023",
+      "evidence_ids": [
+        "D18:17"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:152",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What did Caroline realize after her charity race?",
+      "answer": "self-care is important",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:52",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What are Melanie's pets' names?",
+      "answer": "Oliver, Luna, Bailey",
+      "evidence_ids": [
+        "D13:4",
+        "D7:18"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:50",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What would Caroline's political leaning likely be?",
+      "answer": "Liberal",
+      "evidence_ids": [
+        "D12:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:55",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What subject have Caroline and Melanie both painted?",
+      "answer": "Sunsets",
+      "evidence_ids": [
+        "D14:5",
+        "D8:6"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:63",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When is Caroline's youth center putting on a talent show?",
+      "answer": "September 2023",
+      "evidence_ids": [
+        "D15:11"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:159",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "What was grandma's gift to Melanie?",
+      "answer": "necklace",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:46",
+      "corpus_id": "conv-26",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would Melanie be considered an ally to the transgender community?",
+      "answer": "Yes, she is supportive",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:85",
+      "corpus_id": "conv-26",
+      "category": 4,
+      "task": "single-session",
+      "question": "What are Caroline's plans for the summer?",
+      "answer": "researching adoption agencies",
+      "evidence_ids": [
+        "D2:8"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-26:37",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What did Melanie paint recently?",
+      "answer": "sunset",
+      "evidence_ids": [
+        "D8:6; D9:17"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:43",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What kind of art does Caroline make?",
+      "answer": "abstract art",
+      "evidence_ids": [
+        "D11:12",
+        "D11:8",
+        "D9:14"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:28",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Caroline go to the adoption meeting?",
+      "answer": "The friday before 15 July 2023",
+      "evidence_ids": [
+        "D8:9"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:61",
+      "corpus_id": "conv-26",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What musical artists/bands has Melanie seen?",
+      "answer": "Summer Sounds, Matt Patterson",
+      "evidence_ids": [
+        "D15:16",
+        "D11:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:192",
+      "corpus_id": "conv-26",
+      "category": 5,
+      "task": "abstention",
+      "question": "How did Caroline's son handle the accident?",
+      "answer": "He was scared but reassured by his family",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-26:1",
+      "corpus_id": "conv-26",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Melanie paint a sunrise?",
+      "answer": 2022,
+      "evidence_ids": [
+        "D1:12"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:154",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "Who inspired John to start volunteering?",
+      "answer": "His aunt",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:148",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "How is Maria's new puppy adjusting to its new home?",
+      "answer": "doing great - learning commands and house training",
+      "evidence_ids": [
+        "D31:10"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:21",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What areas of the U.S. has John been to or is planning to go to?",
+      "answer": "Pacific northwest, east coast",
+      "evidence_ids": [
+        "D11:5",
+        "D12:17"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:42",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What area was hit by a flood?",
+      "answer": "West County",
+      "evidence_ids": [
+        "D14:21",
+        "D23:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:44",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What activities has Maria done with her church friends?",
+      "answer": "Hiking, picnic, volunteer work",
+      "evidence_ids": [
+        "D25:2",
+        "D24:6",
+        "D28:5"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:37",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What events for veterans has John participated in?",
+      "answer": "Petition, march, party, visiting veterans hospital, 5K charity run",
+      "evidence_ids": [
+        "D15:1",
+        "D15:11",
+        "D21:22",
+        "D24:1",
+        "D29:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:78",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What is the name of John's one-year-old child?",
+      "answer": "Kyle",
+      "evidence_ids": [
+        "D8:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:47",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What exercises has John done?",
+      "answer": "Weight training, Circuit training, Kickboxing, yoga",
+      "evidence_ids": [
+        "D25:17",
+        "D25:13",
+        "D10:1",
+        "D1:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:61",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria adopt Shadow?",
+      "answer": "The week before 13 August 2023",
+      "evidence_ids": [
+        "D31:2"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:38",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria get in a car accident?",
+      "answer": "July 2, 2023",
+      "evidence_ids": [
+        "D21:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:51",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria start volunteering at the homeless shelter?",
+      "answer": "Around August 2022",
+      "evidence_ids": [
+        "D27:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:1",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria donate her car?",
+      "answer": "21 December 2022",
+      "evidence_ids": [
+        "D2:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:54",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria take up community work with her church friends?",
+      "answer": "August 4, 2023",
+      "evidence_ids": [
+        "D28:8"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:74",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "Why did Maria sit with the little girl at the shelter event in February 2023?",
+      "answer": "The girl seemed sad and had no other family",
+      "evidence_ids": [
+        "D5:10"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:165",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "How often does Maria work out with her family?",
+      "answer": "Three times a week",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:175",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "What did Maria recently get promoted to?",
+      "answer": "assistant manager",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:184",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "Why does Maria think it's important for younger generations to visit art galleries?",
+      "answer": "To remember and appreciate those who served",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:50",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What attributes describe John?",
+      "answer": "Selfless, family-oriented, passionate, rational",
+      "evidence_ids": [
+        "D26:6",
+        "D2:14",
+        "D3:5",
+        "D4:6"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:3",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What type of volunteering have John and Maria both done?",
+      "answer": "Volunteering at a homeless shelter",
+      "evidence_ids": [
+        "D3:5",
+        "D2:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:28",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What causes does John feel passionate about supporting?",
+      "answer": "Veterans, schools, infrastructure",
+      "evidence_ids": [
+        "D15:3",
+        "D12:5",
+        "D9:8",
+        "D1:8"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:67",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "How did the extra funding help the school shown in the photo shared by John?",
+      "answer": "Enabled needed repairs and renovations, making the learning environment safer and more modern for students.",
+      "evidence_ids": [
+        "D1:12"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:45",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would John be open to moving to another country?",
+      "answer": "No, he has goals specifically in the U.S. like joining the military and running for office.",
+      "evidence_ids": [
+        "D24:3",
+        "D7:2"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:39",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Around which US holiday did Maria get into a car accident?",
+      "answer": "Independence Day",
+      "evidence_ids": [
+        "D21:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:35",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What states has Maria vacationed at?",
+      "answer": "Oregon, Florida",
+      "evidence_ids": [
+        "D19:23",
+        "D18:3"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:6",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "Where has Maria made friends?",
+      "answer": "homeless shelter, gym, church",
+      "evidence_ids": [
+        "D4:1",
+        "D2:1",
+        "D19:1",
+        "D14:10"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:151",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What did the donations help John's community acquire on 16 August, 2023?",
+      "answer": "a brand new fire truck",
+      "evidence_ids": [
+        "D32:11"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:172",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "What important values does Maria want to teach her kids through adopting a rescue dog?",
+      "answer": "Responsibility and compassion",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:8",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What might John's financial status be?",
+      "answer": "Middle-class or wealthy",
+      "evidence_ids": [
+        "D5:5"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:182",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "Why did Maria feel inspired to join the military after the visit to the hospital?",
+      "answer": "seeing the resilience of the veterans",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:5",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria go to the beach?",
+      "answer": "December 2022",
+      "evidence_ids": [
+        "D3:15"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:117",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What event did John participate in to show support for veterans' rights?",
+      "answer": "marching event",
+      "evidence_ids": [
+        "D21:22"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:91",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "What did John attend with his colleagues in March 2023?",
+      "answer": "a tech-for-good convention",
+      "evidence_ids": [
+        "D12:9"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:23",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What desserts has Maria made?",
+      "answer": "Banana split sundae, Peach cobbler",
+      "evidence_ids": [
+        "D2:25",
+        "D13:18"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:80",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What did Maria make for her home to remind her of a trip to England?",
+      "answer": "painting of a castle on a hill",
+      "evidence_ids": [
+        "D8:15"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:41",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Does John live close to a beach or the mountains?",
+      "answer": "beach",
+      "evidence_ids": [
+        "D22:15"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:158",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "How often does John take his kids to the library?",
+      "answer": "A few times a week",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:179",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "How did the drought impact the homes in John's old area?",
+      "answer": "Lots of homes were ruined.",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:16",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did John get his degree?",
+      "answer": "The week before 2 April 2023",
+      "evidence_ids": [
+        "D9:2"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:156",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "What activity did Maria's colleague, Rob, invite her to?",
+      "answer": "beginner's yoga class",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:161",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "What did Maria receive a certificate for?",
+      "answer": "completion of a university degree",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:17",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What might John's degree be in?",
+      "answer": "Political science, Public administration, Public affairs",
+      "evidence_ids": [
+        "D9:6"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": true
+    },
+    {
+      "question_id": "conv-41:14",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "Would John be considered a patriotic person?",
+      "answer": "Yes",
+      "evidence_ids": [
+        "D8:18",
+        "D8:20"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:64",
+      "corpus_id": "conv-41",
+      "category": 3,
+      "task": "open-domain",
+      "question": "What job might Maria pursue in the future?",
+      "answer": "Shelter coordinator, Counselor",
+      "evidence_ids": [
+        "D32:14",
+        "D5:8",
+        "D11:10",
+        "D27:4"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:90",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What was the focus of John's recent research and writing on his blog?",
+      "answer": "education reform and infrastructure development",
+      "evidence_ids": [
+        "D12:5"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:85",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What event did John volunteer at last weekend?",
+      "answer": "career fair at a local school",
+      "evidence_ids": [
+        "D10:13"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:169",
+      "corpus_id": "conv-41",
+      "category": 5,
+      "task": "abstention",
+      "question": "Why did John join a nearby church recently?",
+      "answer": "to feel closer to a community and her faith",
+      "evidence_ids": [],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:4",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did John join the online support group?",
+      "answer": "The week before 1 January 2023",
+      "evidence_ids": [
+        "D3:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:136",
+      "corpus_id": "conv-41",
+      "category": 4,
+      "task": "single-session",
+      "question": "What does John believe is important for children regarding veterans?",
+      "answer": "Teaching them to respect and appreciate those who served",
+      "evidence_ids": [
+        "D27:13"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:58",
+      "corpus_id": "conv-41",
+      "category": 2,
+      "task": "temporal-reasoning",
+      "question": "When did Maria get Coco?",
+      "answer": "Two weeks before 11 August 2023",
+      "evidence_ids": [
+        "D30:1"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    },
+    {
+      "question_id": "conv-41:12",
+      "corpus_id": "conv-41",
+      "category": 1,
+      "task": "multi-session",
+      "question": "What test has John taken multiple times?",
+      "answer": "The military aptitude test",
+      "evidence_ids": [
+        "D8:18",
+        "D3:11"
+      ],
+      "evidence_unit": "turn",
+      "previously_evaluated": false
+    }
+  ],
+  "manifest_sha256": "6bbb1bbdb06afedaacc9f8cda3288d8b971e5c40d03940897ed1fe556a9c1f8c"
+}

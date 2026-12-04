@@ -209,16 +209,19 @@ def test_disabled_temporal_and_non_temporal_queries_keep_the_same_pool(authority
 
 def test_joint_pool_preserves_base_and_deduplicates_auxiliary_nominations():
     base = [Evidence(kind="turn", layer="L3", turn_id=f"base-{n}", content=f"base-{n}",
-                     fts_rrf=0.01, dense_rrf=0.02, rrf_score=0.03) for n in range(30)]
+                     fts_rrf=0.01, dense_rrf=0.02, rrf_score=0.03) for n in range(RERANK_LIMIT)]
+    semantic = Evidence(kind="turn", layer="L3", turn_id="dense-only", content="dense-only",
+                        dense_rank=1, dense_rrf=1 / 61, rrf_score=1 / 61)
     graph = [Evidence(kind="turn", layer="L3", turn_id=f"graph-{n}", content="graph",
                       graph_score=1.0 - n / 12, rrf_score=0.0) for n in range(10)]
     temporal = ([base[16].model_copy(update={"temporal_rank": 1, "temporal_score": 1.0}),
                  graph[0].model_copy(update={"temporal_rank": 2, "temporal_score": 0.9})]
                 + [Evidence(kind="turn", layer="L3", turn_id=f"temporal-{n}", content="temporal",
                             temporal_rank=n + 3, temporal_score=0.8 - n / 12, rrf_score=0.0) for n in range(8)])
-    local, pool = _merge_auxiliary_ranks(base, graph, temporal, {("turn", item.turn_id): 1.0 for item in base})
+    local, pool = _merge_auxiliary_ranks([*base, semantic], graph, temporal,
+                                         {("turn", item.turn_id): 1.0 for item in base})
     keys = [item.turn_id for item in pool]
-    assert keys[:RERANK_LIMIT] == [item.turn_id for item in base[:RERANK_LIMIT]]
+    assert keys[:RERANK_LIMIT] == [item.turn_id for item in [*base[:-1], semantic]]
     assert keys[RERANK_LIMIT:] == [item.turn_id for item in graph[:GRAPH_EXTRA_RERANK_SLOTS]] + [
         item.turn_id for item in temporal[2:2 + TEMPORAL_EXTRA_RERANK_SLOTS]
     ]

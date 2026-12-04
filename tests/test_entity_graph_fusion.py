@@ -14,7 +14,7 @@ def _ids(items):
 
 
 def test_fusion_keeps_baseline_head_even_when_graph_outscores_weak_baseline_rows():
-    baseline = [_turn(f"base-{i}", rank=i + 1) for i in range(24)]
+    baseline = [_turn(f"base-{i}", rank=i + 1) for i in range(RERANK_LIMIT + 4)]
     normalized = {("turn", item.turn_id): 0.2 - i / 1000 for i, item in enumerate(baseline)}
     graph = [_turn(f"graph-{i}", graph_score=1 - i / 10) for i in range(10)]
 

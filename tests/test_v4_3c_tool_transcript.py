@@ -1,15 +1,16 @@
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
-from memweave.agent.chat import TOOL_TRANSCRIPT_COMPACTED_WARNING
+from memweave.agent.chat import EVIDENCE_GAP, TOOL_TRANSCRIPT_COMPACTED_WARNING, _readonly_completion
 from memweave.api.app import create_app
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter, turn_evidence
 from memweave.llm import LLMDelta, ToolCall, json_text
-from memweave.schemas import Scope, Turn
+from memweave.schemas import Scope, TokenUsage, Turn
 
 
 def settings_for(tmp_path):
@@ -65,7 +66,7 @@ def test_multistep_parallel_results_are_compacted_without_breaking_tool_pairs(tm
             else:
                 yield LLMDelta(text="The requested record could not be confirmed.")
 
-    app = create_app(settings_for(tmp_path), llm=Reader(), start_worker=False)
+    app = create_app(replace(settings_for(tmp_path), readonly_max_tool_rounds=3), llm=Reader(), start_worker=False)
 
     async def run():
         async with app.router.lifespan_context(app):
@@ -124,3 +125,92 @@ def test_oversized_initial_message_keeps_existing_error(tmp_path):
     info = dict(events)["done"]["telemetry"]
     assert info.usage["provider_calls"] == 0
     assert TOOL_TRANSCRIPT_COMPACTED_WARNING not in info.budget_warnings
+
+
+@pytest.mark.parametrize("tag", ["<|DSML|", "<||DSML||", "<｜DSML｜", "<｜｜DSML｜｜", "</｜｜DSML｜｜"])
+def test_final_read_filters_tool_marker_at_every_chunk_boundary(tag):
+    answer = "The change took effect in June. "
+    usage = TokenUsage(prompt_tokens=37, output_tokens=12)
+
+    async def verify():
+        for offset in range(len(tag) + 1):
+            async def deltas():
+                yield LLMDelta(text=answer + tag[:offset])
+                yield LLMDelta(text=tag[offset:] + ' calls>\n  <invoke name="get_task_history">')
+                yield LLMDelta(text="Tool parameters must stay out of the answer.", usage=usage)
+
+            clean = [piece async for piece in _readonly_completion(deltas(), "en")]
+            assert "".join(piece.text for piece in clean) == answer
+            assert [piece.usage for piece in clean if piece.usage is not None] == [usage]
+            assert all(piece.tool_call is None for piece in clean)
+
+    asyncio.run(verify())
+
+
+def test_final_read_preserves_false_marker_prefixes_and_small_comparisons():
+    parts = ("A <", " B; <em>HTML remains</em>; an invalid <||DS", "MLX> remains; final comparator <")
+
+    async def deltas():
+        for part in parts:
+            yield LLMDelta(text=part)
+
+    async def collect():
+        return [piece.text async for piece in _readonly_completion(deltas(), "en")]
+
+    assert "".join(asyncio.run(collect())) == "".join(parts)
+
+
+@pytest.mark.parametrize("suffix", ["<||DSM", "</｜｜DSML"])
+@pytest.mark.parametrize("answer", ["", "The change was in May."])
+def test_final_read_suppresses_an_obvious_truncated_marker_at_eof(suffix, answer):
+    usage = TokenUsage(prompt_tokens=31, output_tokens=8)
+
+    async def deltas():
+        yield LLMDelta(text=answer)
+        for char in suffix:
+            yield LLMDelta(text=char)
+        yield LLMDelta(usage=usage)
+
+    async def collect():
+        return [piece async for piece in _readonly_completion(deltas(), "en")]
+
+    clean = asyncio.run(collect())
+    assert "".join(piece.text for piece in clean) == (answer or EVIDENCE_GAP["en"])
+    assert [piece.usage for piece in clean if piece.usage is not None] == [usage]
+
+
+def test_final_read_double_fullwidth_tool_only_returns_gap_and_records_usage(tmp_path, monkeypatch):
+    requests, executed = [], []
+    first_usage = TokenUsage(prompt_tokens=40, output_tokens=7)
+    last_usage = TokenUsage(prompt_tokens=51, output_tokens=11)
+    scope = Scope(user_id="reader", project_id="project", task_id="task", session_id="session")
+
+    class Reader:
+        async def stream(self, messages, *, tools, max_tokens):
+            requests.append(tools)
+            if len(requests) == 1:
+                yield LLMDelta(tool_call=ToolCall("history", "get_task_history", {}), usage=first_usage)
+            else:
+                for char in '\n<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="get_task_history">':
+                    yield LLMDelta(text=char)
+                yield LLMDelta(usage=last_usage)
+
+    app = create_app(settings_for(tmp_path), llm=Reader(), start_worker=False)
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            async def read_tool(_scope, _user, call, *_rest):
+                executed.append(call.name)
+                return {"memories": []}, []
+
+            agent = app.state.chat
+            monkeypatch.setattr(agent, "_tool", read_tool)
+            return [event async for event in agent.events(scope, "When did this change?", read_only=True, persist_turn=False)]
+
+    events = asyncio.run(run())
+    done = dict(events)["done"]
+    assert executed == ["get_task_history"]
+    assert len(requests) == 2 and requests[0] and requests[1] == []
+    assert "".join(payload["text"] for event, payload in events if event == "delta").strip() == EVIDENCE_GAP["en"]
+    assert done["assistant_turn"].content.strip() == EVIDENCE_GAP["en"]
+    assert done["telemetry"].provider_usage == first_usage + last_usage

@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, JsonValue, model_validator
 from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
 
+from memweave import __version__
 from memweave.agent.chat import TOOLS, ChatAgent, state_change
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter
@@ -269,7 +270,7 @@ def create_app(
             finally:
                 await asyncio.to_thread(repo.close)
 
-    app = FastAPI(title="MemWeave", version="4.4.0", lifespan=lifespan)
+    app = FastAPI(title="MemWeave", version=__version__, lifespan=lifespan)
     app.add_middleware(APIAccess)
 
     @app.get("/healthz")

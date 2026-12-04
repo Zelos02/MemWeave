@@ -3,6 +3,8 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from importlib import import_module
 from uuid import uuid4
 
 import pytest
@@ -390,6 +392,75 @@ def test_contract_preceding_turns_skip_empty_and_never_cross_sessions_or_tasks(a
     }
     assert repo.get_preceding_turns(scope, requested, as_of=first_reply.created_at) == {first_reply.turn_id: first}
     assert repo.get_preceding_turns(scope, []) == {}
+
+
+def test_contract_adjacent_turns_respect_session_scope_and_horizons(authority: StorageRepository, task_scope):
+    repo, scope = authority, task_scope
+    past = scope.model_copy(update={"session_id": "prior-session"})
+    first = add_turn(repo, past, "First statement")
+    reply = repo.finish_turn(past, first, "Reply to the first statement", 5, enqueue=False)
+    add_turn(repo, past, "\t\n\u00a0\u202f\u3000")
+    independent = add_turn(repo, scope, "Independent session")
+    middle = add_turn(repo, past, "Middle statement")
+    foreign_turns = [
+        add_turn(repo, past.model_copy(update={field: "foreign"}), "Private statement")
+        for field in ("tenant_id", "user_id", "project_id", "task_id")
+    ]
+    following = repo.finish_turn(past, middle, "Reply to the middle statement", 5, enqueue=False)
+    last = add_turn(repo, past, "Last statement")
+    requested = [last.turn_id, first.turn_id, middle.turn_id, independent.turn_id, middle.turn_id,
+                 *(turn.turn_id for turn in foreign_turns), "missing"]
+
+    assert repo.get_adjacent_turns(scope, requested) == {
+        first.turn_id: [reply], middle.turn_id: [reply, following],
+        independent.turn_id: [], last.turn_id: [following],
+    }
+    assert repo.get_adjacent_turns(scope, [middle.turn_id], window=2) == {
+        middle.turn_id: [first, reply, following, last],
+    }
+    assert repo.get_adjacent_turns(scope, [middle.turn_id], window_before=2) == {
+        middle.turn_id: [first, reply, following],
+    }
+    assert repo.get_adjacent_turns(scope, [middle.turn_id], window_before=0, window_after=2) == {
+        middle.turn_id: [following, last],
+    }
+    assert repo.get_adjacent_turns(scope, requested, window_before=2, window_after=0,
+                                   before_seq=following.turn_seq, as_of=middle.created_at) == {
+        first.turn_id: [], middle.turn_id: [first, reply], independent.turn_id: [],
+    }
+    assert repo.get_adjacent_turns(scope, requested, before_seq=following.turn_seq) == {
+        first.turn_id: [reply], middle.turn_id: [reply], independent.turn_id: [],
+    }
+    assert repo.get_adjacent_turns(scope, requested, as_of=middle.created_at) == {
+        first.turn_id: [reply], middle.turn_id: [reply], independent.turn_id: [],
+    }
+    assert repo.get_adjacent_turns(scope, requested, before_seq=middle.turn_seq, as_of=first.created_at) == {
+        first.turn_id: [],
+    }
+    assert repo.get_adjacent_turns(scope, [], window=2) == {}
+    assert repo.get_adjacent_turns(scope, requested, window=0) == {}
+    assert repo.get_adjacent_turns(scope, requested, window_before=0, window_after=0) == {}
+
+
+def test_contract_adjacent_turns_filter_time_on_each_side(authority: StorageRepository, task_scope):
+    repo, scope = authority, task_scope
+    timestamp = import_module(type(repo).__module__)._timestamp
+    horizon = datetime(2026, 1, 1, tzinfo=UTC)
+    future = horizon + timedelta(days=1)
+    with repo._connection(write=True) as connection:
+        older, _, target, _, newer = [
+            repo._insert_turn(connection, scope, "user", content, 1, timestamp(created_at))
+            for content, created_at in (
+                ("Visible predecessor", horizon), ("Future predecessor", future),
+                ("Anchor", horizon), ("Future successor", future), ("Visible successor", horizon),
+            )
+        ]
+
+    assert repo.get_adjacent_turns(scope, [target.turn_id], as_of=horizon) == {target.turn_id: [older, newer]}
+    assert repo.get_adjacent_turns(scope, [target.turn_id], window_before=2,
+                                   as_of=horizon, before_seq=newer.turn_seq) == {
+        target.turn_id: [older],
+    }
 
 
 def test_turn_vectors_can_be_rebuilt_without_touching_memory_index(authority, task_scope, tmp_path):

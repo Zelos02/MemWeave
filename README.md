@@ -1,10 +1,10 @@
-# MemWeave v4.4.0
+# MemWeave v4.5.1
 
 **分层双时态四路检索上下文管理智能体 · Cross-Session Task Memory & Source Auditing**
 
-[![Version](https://img.shields.io/badge/version-4.4.0-1D4ED8.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-4.5.1-1D4ED8.svg)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-0D9488.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/PG16%20%2B%20pgvector-541%20passed-16A34A.svg)](eval/v4_4_report.md)
+[![Tests](https://img.shields.io/badge/v4.4%20%7C%20PG16%20%2B%20pgvector-541%20passed-16A34A.svg)](eval/v4_4_report.md)
 [![Retrieval](https://img.shields.io/badge/4--Way%20Retrieval-Dense%20%7C%20BM25%20%7C%20Graph%20PPR%20%7C%20Bi--Temporal-6D28D9.svg)](eval/v4_3c_report.md)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20stdio-D97706.svg)](src/memweave/api/mcp_server.py)
 
@@ -22,7 +22,7 @@ MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权
   - **Arm 2 · 词法 BM25**：SQLite FTS5 / PostgreSQL `tsvector`，精准命中专有名词、代码与人名。
   - **Arm 3 · 轻量实体二部图 + 稀疏单步 PPR**：基于 `entity_nodes` / `entity_edges` 覆盖索引与 2 跳活跃集扩散，冷启动 P95 **13.15 ms**。
   - **Arm 4 · 发生时间双时态索引（`temporal_spans`）**：守住 `turns` 的 `append-only` 触发器，以 UTC 整数毫秒统一 SQLite/PG16 区间重叠查询，支持 `April 2022`、`this year`、`4 years ago`、`去年夏天` 等相对/绝对区间换算，严格防“时间穿越”，触发题 P95 **8.04 ms**（Arm 3+4 组合 **15.05 ms**）。
-  - **无损追加精排池（`20 + 6 + 6`）**：原主通道前 20 条 **100% 零挤出**，图谱与时间各最多追加 6 条池外提名交由 Reranker（如 `qwen3-rerank`）统一裁决。
+  - **追加式精排池（`30 + 6 + 6`）**：主池最多 30 条，为 Dense 前 6 名中符合条件的纯向量原话保留位置。图谱与时间各最多追加 6 条池外候选，交由 Reranker（如 `qwen3-rerank`）统一评分。
 - **强一致双时态版本链与 0% 淘汰值污染**：
   - 更新与撤销绝不硬删，旧值标记 `superseded` 并闭合 `[valid_from, valid_to)`；显式区分 `current` / `as_of` / `history` 三模式。
   - `current` 模式下对原话通道同样执行 `inactive_superseded_guard`，杜绝被替代的旧原话回流污染。
@@ -30,7 +30,7 @@ MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权
 - **L0–L3 严格 100% 弹性预算与白盒审计**：
   - L0 核心状态块（大库相关性门控）、L1 近期原文窗（Prefix Cache 友好）、L2 固定 4 组结构化增量摘要、L3 四路归档与配对原话（Top-5 弹性保护 + 首尾二分截断留 `turn_id`）。
   - 内置 **MemWeave Studio** 控制台，实时可视化注入证据、各路评分、冲突版本链与压缩仪表盘。
-- **生产级接入与双后端对等（v4.4.0）**：
+- **生产级接入与双后端对等**：
   - **双后端严格对等**：业务层零数据库 SDK 耦合，支持本地 SQLite + 嵌入式 Qdrant 与生产 **PostgreSQL 16 + pgvector / 远程 Qdrant** 平滑切换。
   - **鉴权与租户强隔离**：可选 `MEMWEAVE_API_KEY`（恒定时间 Bearer 校验）与 `MEMWEAVE_ALLOWED_TENANTS` 租户白名单，覆盖 REST API、Streamable HTTP MCP 与 stdio MCP。
   - **Streamable HTTP MCP（`POST /mcp`）+ stdio MCP**：共用 7 个工具，透传 `profile_id`，支持 `memweave_search_turns` 与 `memweave_search_memory(joint=True)` 四路联合检索。
@@ -39,6 +39,16 @@ MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权
 ---
 
 ## 实测结果总览
+
+### v4.5.1 · LoCoMo-100
+
+v4.5.1 优先保留归档主证据和回指所需的桥接邻轮，并为跨会话列举和近况查询保留工具补查。以下分数取自已完成并封存的 v4.5.1 线上评测。本次 DSML 续答守卫采用离线工程验证。
+
+在 `conv-26` 和 `conv-41` 的冻结题集上，v4.5.1 经冻结 Judge 判为正确 **82/100（82.0%）**，其中 86 道此前未测题答对 **74/86（86.0%）**。全量平均每题实报 Chat **1,869.85 Token**，与 v4.4 的 98 道同题比较节省 **41.3%**。全量装配 P95 为 **780 ms**，TTFT P95 为 **3,645 ms**。
+
+相对 Naive-RAG，全量与 86 道未测题的同题 McNemar 精确双侧检验分别为 **p = 0.0118** 和 **p = 0.0309**。相对 Full-Context，正确率点估计分别为 **82.0% 对 81.0%** 和 **86.0% 对 83.7%**，全量同题 Chat 实报 Token 节省 **44.1%**。[正式评测报告](eval/v4_5_1_locomo100_report.md) · [逐题结果](eval/v4_5_1_locomo100_results.json)
+
+### 历史评测
 
 ![MemWeave 公开基准实测对比](docs/assets/benchmarks.png)
 
@@ -181,7 +191,7 @@ MEMWEAVE_VECTOR_BACKEND=pgvector
 ## 测试与评测复现
 
 ```powershell
-# 全量单测（配置 MEMWEAVE_TEST_PG_DSN 后同时跑通 SQLite + PG16 + pgvector 541 项）
+# 全量单测（配置 MEMWEAVE_TEST_PG_DSN 后同时覆盖 SQLite 和 PG16 + pgvector）
 .\.venv\Scripts\python.exe -m pytest -q
 
 # 分阶段离线基准与夹具复测（零外部 API 费用）
@@ -214,7 +224,7 @@ MemWeave/
 │   ├── worker/       # Sleep-Time Outbox 批整理与跨轮 decide_batch 调度
 │   ├── web/          # MemWeave Studio 白盒前端控制台
 │   └── client.py     # 轻量同步 / 异步 Python Client SDK
-├── tests/            # 541 项双后端自动化测试（存储契约、双时态、图谱、鉴权、MCP、SDK）
+├── tests/            # 双后端自动化测试（存储契约、双时态、图谱、鉴权、MCP、SDK）
 ├── eval/             # Phase 1–4 基准脚本、自研真机套件与完整历史验收报告
 └── docs/assets/      # 架构图与公开基准评测可视化图表
 ```

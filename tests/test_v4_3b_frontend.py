@@ -69,7 +69,7 @@ def test_task_history_limit_does_not_change_tool_schema(tmp_path, monkeypatch, s
 
     reader = Reader()
     settings = Settings(mode="fake", sqlite_path=tmp_path / "state.db", qdrant_path=tmp_path / "vectors",
-                        auto_consolidate=False)
+                        auto_consolidate=False, readonly_max_tool_rounds=3)
     app = create_app(settings, llm=reader, start_worker=False)
     scope = Scope(user_id="reader", project_id="project", task_id="task", session_id="question")
     executions = []

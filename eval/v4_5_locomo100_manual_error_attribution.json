@@ -1,0 +1,229 @@
+{
+  "conv-26:69": {
+    "bucket": "retrieval",
+    "reason": "三个标注原话分别支持体贴、真诚和有干劲，均无冻结整理记忆且均未注入。回答援引另一条原话概括为关心他人，未汇总三个来源。",
+    "source_ids": [
+      "D16:18",
+      "D13:16",
+      "D7:4"
+    ],
+    "provenance": "冻结原话、权威库副本及逐题注入记录",
+    "merge_candidate": false
+  },
+  "conv-26:66": {
+    "bucket": "answer",
+    "reason": "已注入 D10:12 的整理记忆，明确包含烤棉花糖和围着营火讲故事。该来源称活动为家庭露营，模型按题干的远足措辞选择了另一段登山经历。补充佐证 D16:4 未进精排。",
+    "source_ids": [
+      "D10:12",
+      "D16:4"
+    ],
+    "provenance": "权威库副本中活动原话及冻结整理记忆、逐题回答",
+    "merge_candidate": false
+  },
+  "conv-26:59": {
+    "bucket": "reference_dispute",
+    "reason": "两条标注证据均完整注入。为教堂制作彩窗及与宗教保守人士发生冲突可支持不同解读，无法唯一推出宗教虔诚程度。保留官方判错。",
+    "source_ids": [
+      "D12:1",
+      "D14:19"
+    ],
+    "provenance": "v4.4 人工复核、冻结原话及逐题回答",
+    "merge_candidate": false
+  },
+  "conv-26:24": {
+    "bucket": "retrieval",
+    "reason": "跑步解压的原话完整注入。另一会话的陶艺原话把上课比作疗愈，但在重排前通道上限处被裁，权威库没有从该原话生成整理记忆。",
+    "source_ids": [
+      "D7:22",
+      "D5:4"
+    ],
+    "provenance": "冻结原话、权威库副本及 turn_channel 记录",
+    "merge_candidate": false
+  },
+  "conv-26:76": {
+    "bucket": "answer",
+    "reason": "D18:15 的步道图注经前两轮补齐完整注入，D18:17 的“昨天”也完整注入。承接照片的 D18:16 因邻轮预算未进入上下文，回答未把步道照片、回指和 10 月 20 日的记录日连成 10 月 19 日。",
+    "source_ids": [
+      "D18:15",
+      "D18:16",
+      "D18:17"
+    ],
+    "provenance": "冻结原话含图注、backreference_assembly 与 adjacent_assembly 记录",
+    "merge_candidate": false
+  },
+  "conv-26:85": {
+    "bucket": "answer",
+    "reason": "五月的直接问答已按相邻顺序完整注入，回答选了八月另一段同样明确提及这个夏天的出游提议。官方参考只接受五月的领养机构计划。属于候选答案选择分歧，原话并未丢失。",
+    "source_ids": [
+      "D2:7",
+      "D2:8",
+      "D12:17"
+    ],
+    "provenance": "五月冻结原话、八月 17 日被引原话及逐题注入记录",
+    "merge_candidate": false
+  },
+  "conv-26:61": {
+    "bucket": "retrieval",
+    "reason": "Summer Sounds 的 D15:16 完整注入，Matt Patterson 的 D11:3 未进精排池，也未被工具补回。两个演出事实在权威库中均无源自该原话的整理记忆。",
+    "source_ids": [
+      "D15:16",
+      "D11:3"
+    ],
+    "provenance": "冻结原话及权威库副本、重排池与工具注入记录",
+    "merge_candidate": false
+  },
+  "conv-41:50": {
+    "bucket": "merge_candidate",
+    "reason": "四条标注原话均未注入。D2:14 的家庭重要性所在槽位，早期三个版本强调家庭时间或支持，活跃版本只保留户外活动偏好。这些信息可兼容，存在实际替换。其余救援、志愿服务和冷静求助证据还需跨会话召回。",
+    "source_ids": [
+      "D26:6",
+      "D2:14",
+      "D3:5",
+      "D4:6"
+    ],
+    "provenance": "权威库副本的 john_family_time_preference v1–v4 和逐题 trace",
+    "merge_candidate": true
+  },
+  "conv-41:28": {
+    "bucket": "retrieval",
+    "reason": "回答通过非标注来源找到了退伍军人支持，但漏掉学校与基础设施。冻结活跃政治关注记忆已在同一条目保留这两项，且退伍军人支持另有活跃记忆。需跨槽位合并召回，没有发现现行政治槽位覆盖掉这两个值。",
+    "source_ids": [
+      "D15:3",
+      "D12:5",
+      "D9:8",
+      "D1:8"
+    ],
+    "provenance": "权威库副本的 john_political_focus_areas v5 和 john_veterans_rights_passion v2、逐题回答",
+    "merge_candidate": false
+  },
+  "conv-41:8": {
+    "bucket": "reference_dispute",
+    "reason": "标注原话只说自己的孩子资源相对充足，无法确定家庭财富层级。回答引用额外的修车开支给钱包造成压力的原话，保留了整体财务状况未知的范围。保留官方判错。",
+    "source_ids": [
+      "D5:5"
+    ],
+    "provenance": "v4.4 人工复核、冻结原话及逐题回答",
+    "merge_candidate": false
+  },
+  "conv-41:41": {
+    "bucket": "reference_dispute",
+    "reason": "标注 D22:15 没有注入，其整理记忆也因 L0 槽位上限被裁。原话图注表明 John 上周散步时拍过海景，能支持海边活动，但没有说明他住得近。模型没有把旅游或参访地点当作住址。",
+    "source_ids": [
+      "D22:15"
+    ],
+    "provenance": "冻结原话含海景图注、权威库副本及 l0_slot_cap 记录",
+    "merge_candidate": false
+  },
+  "conv-41:64": {
+    "bucket": "reference_dispute",
+    "reason": "四条标注均未注入，三条相关整理记忆在 L0 槽位上限处被裁。原话显示 Maria 在收容所志愿服务、做前台及演讲，支持收容所协调工作的可能性，但没有给出明确职业计划或唯一的咨询师推断。",
+    "source_ids": [
+      "D32:14",
+      "D5:8",
+      "D11:10",
+      "D27:4"
+    ],
+    "provenance": "v4.4 人工复核、冻结原话及 l0_slot_cap 记录",
+    "merge_candidate": false
+  },
+  "conv-26:142": {
+    "bucket": "retrieval",
+    "reason": "Caroline 在 D17:25 直接将旅程描述为持续学习和成长的冒险。该原话在重排前通道排第 43 位被裁，未有对应整理记忆，工具也未补回。模型只从早期的相互鼓励原话概括为支持彼此。",
+    "source_ids": [
+      "D17:25"
+    ],
+    "provenance": "冻结原话、权威库副本、turn_channel 和逐题工具 trace",
+    "merge_candidate": false
+  },
+  "conv-26:140": {
+    "bucket": "answer",
+    "reason": "完整注入的 D17:19 将诗歌朗读和标语图注放在同一轮。回答确实复述了 Trans Lives Matter，但又以无法确认该标语是否是朗读会海报为由否定答案，官方 Judge 判错。",
+    "source_ids": [
+      "D17:19"
+    ],
+    "provenance": "冻结原话含图注、L3 注入记录及逐题回答",
+    "merge_candidate": false
+  },
+  "conv-26:88": {
+    "bucket": "assembly",
+    "reason": "按来源 ID，D2:14 已完整注入。实际输入是整理记忆，保留单亲领养与接受挑战，但省掉了原话中最重要的为需要的孩子建立家庭。原话在通道第 50 位被裁，模型采用较晚的领养面谈进展。",
+    "source_ids": [
+      "D2:14"
+    ],
+    "provenance": "冻结原话、权威库副本的 caroline_single_parent_adoption 与 turn_channel 记录",
+    "merge_candidate": false
+  },
+  "conv-26:30": {
+    "bucket": "answer",
+    "reason": "冻结题目未列标注来源。回答开头写 Yes，随后明确说 Melanie 是支持者而非自我认定的成员，首句与正文极性冲突。",
+    "source_ids": [],
+    "provenance": "冻结题目及逐题回答",
+    "merge_candidate": false
+  },
+  "conv-26:37": {
+    "bucket": "reference_dispute",
+    "reason": "冻结清单把 D8:6 与 D9:17 合写成一个证据字段，未改变官方计分。七月 D8:6 图注确实是日落，但其原话被非活跃保护过滤；D9:17 排到装配后被预算裁。回答采用了八月至十月更晚的画作，未限定时间的 recently 与只接受七月日落之间存在参考歧义。",
+    "source_ids": [
+      "D8:6",
+      "D9:17",
+      "D13:10",
+      "D17:16"
+    ],
+    "provenance": "冻结证据字段、原话日期和图注、inactive_superseded_guard 及 l3_budget_cap 记录",
+    "merge_candidate": false
+  },
+  "conv-41:37": {
+    "bucket": "retrieval",
+    "reason": "游行、探访退伍军人医院和 5K 慈善跑的证据完整保留。发起请愿的原话停在通道第 30 位，聚会整理记忆停在短名单第 39 位，未汇入回答。v4.4 缺少此题的判分记录。",
+    "source_ids": [
+      "D15:1",
+      "D15:11",
+      "D21:22",
+      "D24:1",
+      "D29:4"
+    ],
+    "provenance": "冻结原话、权威库副本及 turn_channel / shortlist 记录",
+    "merge_candidate": false
+  },
+  "conv-41:6": {
+    "bucket": "assembly",
+    "reason": "教会成员记忆及与志愿者成为朋友的原话已注入。健身房成员记忆在 L0 槽位上限处被裁，说明志愿服务地点是收容所的 D2:1 也未注入，回答只写教会和志愿者，漏掉健身房及明确地点。",
+    "source_ids": [
+      "D4:1",
+      "D2:1",
+      "D19:1",
+      "D14:10"
+    ],
+    "provenance": "冻结原话、权威库副本的 maria_gym_membership 及 l0_slot_cap 记录",
+    "merge_candidate": false
+  },
+  "conv-41:39": {
+    "bucket": "answer",
+    "reason": "整理记忆明确记录事故发生于 7 月 2 日，符合题目问临近假日而非假日本日。回答列出正确的美国独立日为最近假日，却把它放进“答案不可用”的否定结论，官方 Judge 判错。",
+    "source_ids": [
+      "D21:3"
+    ],
+    "provenance": "冻结原话、事故日期整理记忆及逐题回答",
+    "merge_candidate": false
+  },
+  "conv-41:35": {
+    "bucket": "assembly",
+    "reason": "佛罗里达原话完整注入；俄勒冈公路旅行在 D18:3 后段，而该整轮以 L3 预算截断标记进入输入。回答漏掉俄勒冈，只报佛罗里达，并额外提及不属于美国州的西班牙。",
+    "source_ids": [
+      "D19:23",
+      "D18:3"
+    ],
+    "provenance": "冻结原话及 assembly 阶段 l3_budget_cap 截断记录",
+    "merge_candidate": false
+  },
+  "conv-41:17": {
+    "bucket": "merge_candidate",
+    "reason": "D9:6 把学位与从事政策制定的意向联系起来，但不写明具体专业。该原话对应的政治目标旧版本由兼容的社区参与目标替换，并按当前态安全规则正确地不再回流。v4.6 可将已学领域线索和当前政治目标保留为不同兼容值，不能将推断当成已确认专业。",
+    "source_ids": [
+      "D9:6",
+      "D9:2"
+    ],
+    "provenance": "权威库副本的 john_political_goal v2/v3、turn_eligibility 和 graph_eligibility 的保护记录",
+    "merge_candidate": true
+  }
+}

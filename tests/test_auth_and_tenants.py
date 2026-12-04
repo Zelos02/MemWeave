@@ -1,9 +1,12 @@
+import tomllib
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from memweave import __version__
 from memweave.api.app import create_app
 from memweave.config import Settings
 
@@ -44,11 +47,14 @@ def test_access_configuration_defaults_and_environment(tmp_path, monkeypatch):
 
 
 def test_unconfigured_app_keeps_local_access(tmp_path):
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    build_version = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    assert build_version == __version__
     with TestClient(build_app(tmp_path)) as client:
         assert client.get("/api/v1/profiles").status_code == 200
         assert client.get("/api/v1/turns", params=SCOPE).json() == {"turns": []}
         assert client.post("/mcp", json=PING).json() == {"jsonrpc": "2.0", "id": 1, "result": {}}
-        assert client.get("/openapi.json").json()["info"]["version"] == "4.4.0"
+        assert client.get("/openapi.json").json()["info"]["version"] == __version__
 
 
 @pytest.mark.parametrize(("method", "path", "body"), [

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
+from memweave import __version__
 from memweave.api.app import create_app
 from memweave.api.mcp_server import MAX_FRAME, MCP_META, MODERN_VERSION
 from memweave.config import Settings
@@ -62,7 +63,7 @@ def test_http_handshake_discovery_and_rest_share_one_memory(tmp_path):
         }).json()["result"]
         assert hello == {
             "protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
-            "serverInfo": {"name": "memweave", "version": "4.4.0"},
+            "serverInfo": {"name": "memweave", "version": __version__},
         }
         headers = {"MCP-Protocol-Version": "2025-11-25", "Mcp-Session-Id": "legacy-client-ignorable"}
         accepted = rpc(client, "notifications/initialized", request_id=None, headers=headers)
@@ -81,6 +82,7 @@ def test_http_handshake_discovery_and_rest_share_one_memory(tmp_path):
             f"{MCP_META}protocolVersion": MODERN_VERSION, f"{MCP_META}clientCapabilities": {},
         }}, headers={"MCP-Protocol-Version": MODERN_VERSION}).json()["result"]
         assert modern["resultType"] == "complete" and MODERN_VERSION in modern["supportedVersions"]
+        assert modern["_meta"][f"{MCP_META}serverInfo"] == {"name": "memweave", "version": __version__}
 
         event = call(client, "ingest_agent_event", {
             **SCOPE, "content": "Use the ceramic coating.", "expected_version": 0,

@@ -1,0 +1,4 @@
+# Preserve the bytes used by the LoCoMo protection hashes and run signatures.
+eval/v4_4_locomo100* -text whitespace=cr-at-eol
+eval/v4_5_* -text whitespace=cr-at-eol
+eval/locomo100_iter3_*.py -text whitespace=cr-at-eol
