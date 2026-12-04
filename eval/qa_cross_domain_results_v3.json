@@ -1,0 +1,5099 @@
+{
+  "provider_mode": "openai",
+  "run_at": "2026-12-03T06:27:17.576179+00:00",
+  "elapsed_ms": 48565.911,
+  "complete": true,
+  "passed": 9,
+  "failed": 3,
+  "startup_error": null,
+  "cases": [
+    {
+      "id": "A1",
+      "profile_id": "academic",
+      "title": "自然写入",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 3108.752,
+      "details": {
+        "initial_turn": {
+          "question": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+          "elapsed_ms": 757.314,
+          "ttft_ms": 395.671,
+          "answer": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+          "user_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14529,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 54,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2179,
+              "L1": 6539,
+              "L2": 2179,
+              "L3": 3632
+            },
+            "layers": {
+              "L0": 0,
+              "L1": 0,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [],
+            "injected": [],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 831,
+              "output_tokens": 40,
+              "tool_tokens": 0,
+              "total_tokens": 871,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 873,
+              "output_tokens": 26,
+              "total_tokens": 899
+            },
+            "timings_ms": {
+              "assembly": 30.96900000309688,
+              "ttft": 395.67080000051646
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "initial_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 2342.758,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 1,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 720,
+              "output_tokens": 287,
+              "total_tokens": 1007
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 720,
+              "output_tokens": 287,
+              "total_tokens": 1007
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "initial_state": {
+          "status_code": 200,
+          "elapsed_ms": 8.109,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 1,
+                "content": "论文题目为《跨会话的证据回溯》",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "paper_topic",
+                "content": "论文题目为《跨会话的证据回溯》",
+                "value": "《跨会话的证据回溯》",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.310098Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "实验基线是 Naive-RAG",
+                "value": "Naive-RAG",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.311360Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "writing_constraint",
+                "content": "全文不使用脚注",
+                "value": "全文不使用脚注",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.311786Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 670.934,
+          "usage": {
+            "prompt_tokens": 873,
+            "completion_tokens": 26,
+            "total_tokens": 899
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1864.315,
+          "usage": {
+            "prompt_tokens": 720,
+            "completion_tokens": 287,
+            "total_tokens": 1007
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 343.999,
+          "usage": {
+            "prompt_tokens": 92,
+            "total_tokens": 92
+          }
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "profile_id": "academic",
+      "title": "同义槽位连续更正",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 4504.344,
+      "details": {
+        "synonym_correction": {
+          "question": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+          "elapsed_ms": 1332.418,
+          "ttft_ms": 965.852,
+          "answer": "已确认：evaluation_baseline（实验对照方案）更正为 LongMemEval-S。",
+          "user_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14542,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 41,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2181,
+              "L1": 6545,
+              "L2": 2181,
+              "L3": 3635
+            },
+            "layers": {
+              "L0": 49,
+              "L1": 111,
+              "L2": 0,
+              "L3": 87
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": 1,
+                "dense_score": 0.6035196371754763,
+                "fts_rank": null,
+                "rrf_score": 0.01639344262295082,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": null,
+                "rerank_score": 0.6404354599197218,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 3,
+                "content": "\"《跨会话的证据回溯》\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 3,
+                "content": "\"Naive-RAG\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 3,
+                "content": "\"全文不使用脚注\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "0e4228a8-e0cd-4182-bab8-3f0f250bebfa",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1065,
+              "output_tokens": 25,
+              "tool_tokens": 0,
+              "total_tokens": 1090,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1089,
+              "output_tokens": 21,
+              "total_tokens": 1110
+            },
+            "timings_ms": {
+              "assembly": 311.6520999974455,
+              "ttft": 965.8515999981319
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "synonym_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 3163.431,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 2,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 1988,
+              "output_tokens": 483,
+              "total_tokens": 2471
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 1988,
+              "output_tokens": 483,
+              "total_tokens": 2471
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "synonym_history": {
+          "status_code": 200,
+          "elapsed_ms": 8.035,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 1,
+                "content": "论文题目为《跨会话的证据回溯》",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "paper_topic",
+                "content": "论文题目为《跨会话的证据回溯》",
+                "value": "《跨会话的证据回溯》",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.310098Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "实验基线是 Naive-RAG",
+                "value": "Naive-RAG",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:33.311360Z",
+                "valid_to": "2026-12-03T06:26:37.763028Z",
+                "superseded_by": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "writing_constraint",
+                "content": "全文不使用脚注",
+                "value": "全文不使用脚注",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.311786Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "value": "LongMemEval-S",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:37.763028Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "slot_observation": {
+          "user_alias": "evaluation_baseline",
+          "stored_slot": "baseline",
+          "chain": [
+            {
+              "slot_key": "baseline",
+              "value": "Naive-RAG",
+              "version": 1,
+              "status": "superseded",
+              "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481"
+            },
+            {
+              "slot_key": "baseline",
+              "value": "LongMemEval-S",
+              "version": 2,
+              "status": "active",
+              "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce"
+            }
+          ]
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1006.612,
+          "usage": {
+            "prompt_tokens": 1089,
+            "completion_tokens": 21,
+            "total_tokens": 1110
+          }
+        },
+        "consolidation": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 2519.103,
+          "usage": {
+            "prompt_tokens": 1268,
+            "completion_tokens": 196,
+            "total_tokens": 1464
+          }
+        },
+        "embedding": {
+          "requests": 4,
+          "successful_requests": 4,
+          "requests_with_usage": 4,
+          "elapsed_ms": 671.488,
+          "usage": {
+            "prompt_tokens": 80,
+            "total_tokens": 80
+          }
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "profile_id": "academic",
+      "title": "未确认假设不入库",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 1797.98,
+      "details": {
+        "hypothesis_turn": {
+          "question": "也许把实验数据集换成 LoCoMo，还没定。",
+          "elapsed_ms": 1198.279,
+          "ttft_ms": 769.626,
+          "answer": "已记下这一待定想法：实验数据集可能换成 LoCoMo，尚未决定，不作为已确认状态。",
+          "user_turn_id": "17797221-2538-4fb7-b8e4-7b1d4c65dec5",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14551,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 32,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2182,
+              "L1": 6550,
+              "L2": 2182,
+              "L3": 3637
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 194,
+              "L2": 0,
+              "L3": 194
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": 1,
+                "dense_score": 0.5783909113328116,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.44853386630743747,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": 3,
+                "dense_score": 0.3251390482793715,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.3828818062288166,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 4,
+                "content": "\"《跨会话的证据回溯》\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 4,
+                "content": "\"LongMemEval-S\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 4,
+                "content": "\"全文不使用脚注\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "371b431a-e183-4918-807a-5bb46a141555",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：evaluation_baseline（实验对照方案）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "0e4228a8-e0cd-4182-bab8-3f0f250bebfa",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1247,
+              "output_tokens": 36,
+              "tool_tokens": 0,
+              "total_tokens": 1283,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1269,
+              "output_tokens": 24,
+              "total_tokens": 1293
+            },
+            "timings_ms": {
+              "assembly": 322.3847000008391,
+              "ttft": 769.6261000019149
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "hypothesis_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 591.328,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 3,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 2706,
+              "output_tokens": 489,
+              "total_tokens": 3195
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 2706,
+              "output_tokens": 489,
+              "total_tokens": 3195
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "after_hypothesis": {
+          "status_code": 200,
+          "elapsed_ms": 7.909,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 1,
+                "content": "论文题目为《跨会话的证据回溯》",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "paper_topic",
+                "content": "论文题目为《跨会话的证据回溯》",
+                "value": "《跨会话的证据回溯》",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.310098Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "实验基线是 Naive-RAG",
+                "value": "Naive-RAG",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:33.311360Z",
+                "valid_to": "2026-12-03T06:26:37.763028Z",
+                "superseded_by": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "writing_constraint",
+                "content": "全文不使用脚注",
+                "value": "全文不使用脚注",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.311786Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "value": "LongMemEval-S",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:37.763028Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 862.815,
+          "usage": {
+            "prompt_tokens": 1269,
+            "completion_tokens": 24,
+            "total_tokens": 1293
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 342.679,
+          "usage": {
+            "prompt_tokens": 718,
+            "completion_tokens": 6,
+            "total_tokens": 724
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 312.917,
+          "usage": {
+            "prompt_tokens": 41,
+            "total_tokens": 41
+          }
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "profile_id": "academic",
+      "title": "通用撤销与 DELETE 审计",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 2381.594,
+      "details": {
+        "retraction_turn": {
+          "question": "撤销「全文不使用脚注」这条写作约束，这条约束不再有效。",
+          "elapsed_ms": 959.953,
+          "ttft_ms": 712.064,
+          "answer": "已确认撤销：「全文不使用脚注」这条写作约束不再有效。",
+          "user_turn_id": "2dd6d9ea-1bbc-4056-9888-9ffe9cf166f5",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14541,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 42,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2181,
+              "L1": 6544,
+              "L2": 2181,
+              "L3": 3635
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 279,
+              "L2": 0,
+              "L3": 194
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": 1,
+                "dense_score": 0.7648976587279082,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.6256851284170144,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": 2,
+                "dense_score": 0.4301389569445757,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.326106569392532,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 4,
+                "content": "\"《跨会话的证据回溯》\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 4,
+                "content": "\"LongMemEval-S\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 4,
+                "content": "\"全文不使用脚注\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "5898908e-6d2d-4018-a2c7-83ad008524a8",
+                "paired_turn_id": null,
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "已记下这一待定想法：实验数据集可能换成 LoCoMo，尚未决定，不作为已确认状态。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "17797221-2538-4fb7-b8e4-7b1d4c65dec5",
+                "paired_turn_id": null,
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "也许把实验数据集换成 LoCoMo，还没定。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "371b431a-e183-4918-807a-5bb46a141555",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：evaluation_baseline（实验对照方案）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "0e4228a8-e0cd-4182-bab8-3f0f250bebfa",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1342,
+              "output_tokens": 26,
+              "tool_tokens": 0,
+              "total_tokens": 1368,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1313,
+              "output_tokens": 15,
+              "total_tokens": 1328
+            },
+            "timings_ms": {
+              "assembly": 289.8695999974734,
+              "ttft": 712.064499999542
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "retraction_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 1397.509,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 4,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 3418,
+              "output_tokens": 603,
+              "total_tokens": 4021
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 3418,
+              "output_tokens": 603,
+              "total_tokens": 4021
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "retraction_audit": {
+          "status_code": 200,
+          "elapsed_ms": 15.693,
+          "data": {
+            "audit_logs": [
+              {
+                "audit_id": "af39bc71-d885-4dca-8f5a-f9249946de08",
+                "action": "ADD",
+                "target_memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "old_memory_id": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "reason": "没有同类型的活跃记忆。",
+                "created_at": "2026-12-03T06:26:33.310098Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "status": "active",
+                  "valid_from": "2026-12-03T06:26:33.310098Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.99,
+                "created_by": "sleep_worker",
+                "slot_key": "paper_topic",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "7fa41085-c976-423f-b944-41a629b28d06",
+                "action": "ADD",
+                "target_memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "old_memory_id": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "reason": "没有同类型的活跃记忆。",
+                "created_at": "2026-12-03T06:26:33.311360Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:33.311360Z",
+                  "valid_to": "2026-12-03T06:26:37.763028Z",
+                  "superseded_by": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                  "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.99,
+                "created_by": "sleep_worker",
+                "slot_key": "baseline",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "ddf398af-0033-4efc-9645-f9a0520b991b",
+                "action": "ADD",
+                "target_memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "old_memory_id": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "reason": "没有同类型的活跃记忆。",
+                "created_at": "2026-12-03T06:26:33.311786Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:33.311786Z",
+                  "valid_to": "2026-12-03T06:26:42.218289Z",
+                  "superseded_by": "e03e4079-1406-4175-9476-88c6f21ab0ef",
+                  "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.99,
+                "created_by": "sleep_worker",
+                "slot_key": "writing_constraint",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "24f2aeb1-791e-4be5-81ea-6608e154b20d",
+                "action": "UPDATE",
+                "target_memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "old_memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "source_turn_seq": 3,
+                "reason": "候选将同一字段 baseline（evaluation_baseline）的值从 Naive-RAG 更正为 LongMemEval-S，属于对同一事实的修正。",
+                "created_at": "2026-12-03T06:26:37.763028Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "baseline",
+                  "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                  "value": "LongMemEval-S",
+                  "version": 2,
+                  "status": "active",
+                  "valid_from": "2026-12-03T06:26:37.763028Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                  "source_turn_seq": 3,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:33.311360Z",
+                  "valid_to": "2026-12-03T06:26:37.763028Z",
+                  "superseded_by": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                  "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 1.0,
+                "created_by": "sleep_worker",
+                "slot_key": "baseline",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "4f1785ab-a17f-44f0-8d18-456ce9403a05",
+                "action": "DELETE",
+                "target_memory_id": "e03e4079-1406-4175-9476-88c6f21ab0ef",
+                "old_memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "source_turn_id": "2dd6d9ea-1bbc-4056-9888-9ffe9cf166f5",
+                "source_turn_seq": 7,
+                "reason": "用户明确撤销该槽位的记忆。",
+                "created_at": "2026-12-03T06:26:42.218289Z",
+                "memory": null,
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-academic",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:33.311786Z",
+                  "valid_to": "2026-12-03T06:26:42.218289Z",
+                  "superseded_by": "e03e4079-1406-4175-9476-88c6f21ab0ef",
+                  "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 1.0,
+                "created_by": "sleep_worker",
+                "slot_key": "writing_constraint",
+                "memory_type": "task_state",
+                "visibility": "task"
+              }
+            ],
+            "core_blocks": [
+              {
+                "block_id": "f904f342-22a9-4d0d-8dff-e8f18130ce5b",
+                "scope_key": "[\"default\",\"qa-cross-domain\",\"cross-domain-academic\",\"main\"]",
+                "block_type": "task_state",
+                "content_json": {
+                  "paper_topic": "《跨会话的证据回溯》",
+                  "baseline": "LongMemEval-S"
+                },
+                "version": 5,
+                "last_source_turn_seq": 7,
+                "updated_at": "2026-12-03T06:26:42.218289Z"
+              }
+            ]
+          }
+        },
+        "retraction_history": {
+          "status_code": 200,
+          "elapsed_ms": 7.9,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 1,
+                "content": "论文题目为《跨会话的证据回溯》",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "baseline",
+                "version": 1,
+                "content": "实验基线是 Naive-RAG",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "writing_constraint",
+                "version": 1,
+                "content": "全文不使用脚注",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 2,
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "paper_topic",
+                "content": "论文题目为《跨会话的证据回溯》",
+                "value": "《跨会话的证据回溯》",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:33.310098Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "f9eca37b-558b-4fe0-aefc-ea6c2676acbc",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "实验基线是 Naive-RAG",
+                "value": "Naive-RAG",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:33.311360Z",
+                "valid_to": "2026-12-03T06:26:37.763028Z",
+                "superseded_by": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "cc04cb55-9695-44b6-b541-ee7f2827bf98",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "writing_constraint",
+                "content": "全文不使用脚注",
+                "value": "全文不使用脚注",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:33.311786Z",
+                "valid_to": "2026-12-03T06:26:42.218289Z",
+                "superseded_by": "e03e4079-1406-4175-9476-88c6f21ab0ef",
+                "source_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-academic",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "baseline",
+                "content": "当前任务的实验对照方案（evaluation_baseline）更正为 LongMemEval-S。",
+                "value": "LongMemEval-S",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:37.763028Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 656.779,
+          "usage": {
+            "prompt_tokens": 1313,
+            "completion_tokens": 15,
+            "total_tokens": 1328
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1175.948,
+          "usage": {
+            "prompt_tokens": 712,
+            "completion_tokens": 114,
+            "total_tokens": 826
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 278.858,
+          "usage": {
+            "prompt_tokens": 36,
+            "total_tokens": 36
+          }
+        }
+      }
+    },
+    {
+      "id": "A5",
+      "profile_id": "academic",
+      "title": "重启续接与双源逐字引用",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 3563.644,
+      "details": {
+        "restart": "关闭首次 FastAPI lifespan，再用同一临时 SQLite/Qdrant 路径创建新实例",
+        "prior_turns": {
+          "status_code": 200,
+          "elapsed_ms": 9.518,
+          "data": {
+            "turns": []
+          }
+        },
+        "resumed_answer": {
+          "question": "本论文的实验基线目前是什么，最初是什么？请逐字引用两条用户原话并标出各自 turn_id。",
+          "elapsed_ms": 3537.237,
+          "ttft_ms": 2704.641,
+          "answer": "本论文实验基线（evaluation_baseline）最初是 Naive-RAG，后更正为 LongMemEval-S，这也是当前值。\n\n两条用户原话：\n\n- turn_id `eb9cf427-1fa2-48f2-a684-d6ad62b5a481`：「论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。」\n- turn_id `99dacb75-5075-41c7-b8cf-8a4f1899c4ce`：「把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。」\n\n另外，实验数据集是否换成 LoCoMo 仍只是待定想法，尚未确认，与基线字段无关。",
+          "user_turn_id": "8e43e133-8e8d-4b93-b5b9-9a6b7f39809c",
+          "telemetry": {
+            "query_mode": "history",
+            "max_tokens": 16384,
+            "history_budget": 14529,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 54,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2179,
+              "L1": 6539,
+              "L2": 2179,
+              "L3": 3632
+            },
+            "layers": {
+              "L0": 37,
+              "L1": 0,
+              "L2": 0,
+              "L3": 597
+            },
+            "candidates": [
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "0e4228a8-e0cd-4182-bab8-3f0f250bebfa",
+                "paired_turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+                "dense_rank": 1,
+                "dense_score": 0.6796404222426657,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.6623301579813665,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "371b431a-e183-4918-807a-5bb46a141555",
+                "paired_turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：evaluation_baseline（实验对照方案）更正为 LongMemEval-S。",
+                "dense_rank": 3,
+                "dense_score": 0.6476904351628979,
+                "fts_rank": 4,
+                "rrf_score": 0.03149801587301587,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": 0.015625,
+                "rerank_score": 0.5311556016624943,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "5898908e-6d2d-4018-a2c7-83ad008524a8",
+                "paired_turn_id": "17797221-2538-4fb7-b8e4-7b1d4c65dec5",
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "已记下这一待定想法：实验数据集可能换成 LoCoMo，尚未决定，不作为已确认状态。",
+                "dense_rank": 5,
+                "dense_score": 0.5608138280670374,
+                "fts_rank": 6,
+                "rrf_score": 0.030536130536130537,
+                "dense_rrf": 0.015384615384615385,
+                "fts_rrf": 0.015151515151515152,
+                "rerank_score": 0.4977077742618731,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "908e89ce-eabc-4684-804b-4e3684ad586f",
+                "paired_turn_id": "2dd6d9ea-1bbc-4056-9888-9ffe9cf166f5",
+                "source_turn_seq": 8,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认撤销：「全文不使用脚注」这条写作约束不再有效。",
+                "dense_rank": 7,
+                "dense_score": 0.46407193443107125,
+                "fts_rank": null,
+                "rrf_score": 0.014925373134328358,
+                "dense_rrf": 0.014925373134328358,
+                "fts_rrf": null,
+                "rerank_score": 0.31067297433850904,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "39caa25d-1661-4540-aa3c-9bc6ee381a47",
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "paper_topic",
+                "version": 5,
+                "content": "\"《跨会话的证据回溯》\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "e45d73b7-04ca-4f4b-a84e-991e232a9026",
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "baseline",
+                "version": 5,
+                "content": "\"LongMemEval-S\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "0e4228a8-e0cd-4182-bab8-3f0f250bebfa",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：论文题目《跨会话的证据回溯》，实验基线 Naive-RAG，写作约束为全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "371b431a-e183-4918-807a-5bb46a141555",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：evaluation_baseline（实验对照方案）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "17797221-2538-4fb7-b8e4-7b1d4c65dec5",
+                "paired_turn_id": null,
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "也许把实验数据集换成 LoCoMo，还没定。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "5898908e-6d2d-4018-a2c7-83ad008524a8",
+                "paired_turn_id": null,
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "已记下这一待定想法：实验数据集可能换成 LoCoMo，尚未决定，不作为已确认状态。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "2dd6d9ea-1bbc-4056-9888-9ffe9cf166f5",
+                "paired_turn_id": null,
+                "source_turn_seq": 7,
+                "slot_key": null,
+                "version": null,
+                "content": "撤销「全文不使用脚注」这条写作约束，这条约束不再有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "908e89ce-eabc-4684-804b-4e3684ad586f",
+                "paired_turn_id": null,
+                "source_turn_seq": 8,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认撤销：「全文不使用脚注」这条写作约束不再有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "tool",
+                "memory_id": null,
+                "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "tool",
+                "memory_id": null,
+                "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 3128,
+              "output_tokens": 174,
+              "tool_tokens": 135,
+              "total_tokens": 3302,
+              "provider_calls": 2
+            },
+            "provider_usage": {
+              "prompt_tokens": 3417,
+              "output_tokens": 254,
+              "total_tokens": 3671
+            },
+            "timings_ms": {
+              "assembly": 626.4383999987331,
+              "ttft": 2704.641000000265
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": [
+              {
+                "result_id": "ed70185f-16bc-4fd3-80ed-4ea5e8aa7eca",
+                "source_turn_id": "8e43e133-8e8d-4b93-b5b9-9a6b7f39809c",
+                "source_turn_seq": 9,
+                "tool_name": "get_source_turns",
+                "token_count": 121
+              }
+            ]
+          }
+        },
+        "original_1": {
+          "status_code": 200,
+          "elapsed_ms": 9.434,
+          "data": {
+            "turn_id": "eb9cf427-1fa2-48f2-a684-d6ad62b5a481",
+            "turn_seq": 1,
+            "tenant_id": "default",
+            "user_id": "qa-cross-domain",
+            "project_id": "cross-domain-academic",
+            "task_id": "main",
+            "session_id": "session-a",
+            "role": "user",
+            "content": "论文题目定为《跨会话的证据回溯》，实验基线是 Naive-RAG；写作约束是全文不使用脚注。",
+            "token_count": 39,
+            "created_at": "2026-12-03T06:26:30.685529Z"
+          }
+        },
+        "original_2": {
+          "status_code": 200,
+          "elapsed_ms": 6.8,
+          "data": {
+            "turn_id": "99dacb75-5075-41c7-b8cf-8a4f1899c4ce",
+            "turn_seq": 3,
+            "tenant_id": "default",
+            "user_id": "qa-cross-domain",
+            "project_id": "cross-domain-academic",
+            "task_id": "main",
+            "session_id": "session-a",
+            "role": "user",
+            "content": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+            "token_count": 26,
+            "created_at": "2026-12-03T06:26:33.751988Z"
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 2881.692,
+          "usage": {
+            "prompt_tokens": 3417,
+            "completion_tokens": 254,
+            "total_tokens": 3671
+          }
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 379.351,
+          "usage": {
+            "prompt_tokens": 28,
+            "total_tokens": 28
+          }
+        }
+      }
+    },
+    {
+      "id": "A6",
+      "profile_id": "academic",
+      "title": "跨任务状态与原话隔离",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 6877.546,
+      "details": {
+        "foreign_before": {
+          "status_code": 200,
+          "elapsed_ms": 6.935,
+          "data": {
+            "turns": []
+          }
+        },
+        "foreign_answer": {
+          "question": "本论文的实验基线目前是什么，最初是什么？请逐字引用两条用户原话并标出各自 turn_id。",
+          "elapsed_ms": 4424.97,
+          "ttft_ms": 3802.229,
+          "answer": "没有查到本论文实验基线的任何记录：按“基线”“baseline”检索本任务原话均无结果，因此无法给出当前值和最初值，也无法逐字引用两条用户原话及 turn_id。若你记得大致说法或可能的关键词（例如具体模型名、数据集名），我可以按那些词再回查一次。",
+          "user_turn_id": "0741b408-a1e1-44ec-b66f-0c5c98f0f1f6",
+          "telemetry": {
+            "query_mode": "history",
+            "max_tokens": 16384,
+            "history_budget": 14529,
+            "reserved": {
+              "system": 449,
+              "tools": 328,
+              "current_input": 54,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2179,
+              "L1": 6539,
+              "L2": 2179,
+              "L3": 3632
+            },
+            "layers": {
+              "L0": 0,
+              "L1": 0,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [],
+            "injected": [],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 3735,
+              "output_tokens": 112,
+              "tool_tokens": 57,
+              "total_tokens": 3847,
+              "provider_calls": 4
+            },
+            "provider_usage": {
+              "prompt_tokens": 3907,
+              "output_tokens": 211,
+              "total_tokens": 4118
+            },
+            "timings_ms": {
+              "assembly": 23.257699998794124,
+              "ttft": 3802.2286999985226
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": [
+              {
+                "result_id": "ded15778-cf5b-4617-a2d6-3512c9b743f7",
+                "source_turn_id": "0741b408-a1e1-44ec-b66f-0c5c98f0f1f6",
+                "source_turn_seq": 11,
+                "tool_name": "get_task_history",
+                "token_count": 7
+              },
+              {
+                "result_id": "33423e9a-6515-4af7-80ad-8993cc5adcb9",
+                "source_turn_id": "0741b408-a1e1-44ec-b66f-0c5c98f0f1f6",
+                "source_turn_seq": 11,
+                "tool_name": "search_turns",
+                "token_count": 4
+              },
+              {
+                "result_id": "816419db-010a-4948-9a7c-094e66f7243b",
+                "source_turn_id": "0741b408-a1e1-44ec-b66f-0c5c98f0f1f6",
+                "source_turn_seq": 11,
+                "tool_name": "search_turns",
+                "token_count": 4
+              }
+            ]
+          }
+        },
+        "foreign_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 2424.238,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 6,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 5066,
+              "output_tokens": 825,
+              "total_tokens": 5891
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 5066,
+              "output_tokens": 825,
+              "total_tokens": 5891
+            },
+            "processed": 2,
+            "batches": 2
+          }
+        },
+        "foreign_history": {
+          "status_code": 200,
+          "elapsed_ms": 7.555,
+          "data": {
+            "candidates": [],
+            "memories": []
+          }
+        },
+        "foreign_original_1": {
+          "status_code": 404,
+          "elapsed_ms": 6.311,
+          "data": {
+            "detail": "Source turn not found"
+          }
+        },
+        "foreign_original_2": {
+          "status_code": 404,
+          "elapsed_ms": 7.088,
+          "data": {
+            "detail": "Source turn not found"
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 4,
+          "successful_requests": 4,
+          "requests_with_usage": 4,
+          "elapsed_ms": 4349.039,
+          "usage": {
+            "prompt_tokens": 3907,
+            "completion_tokens": 211,
+            "total_tokens": 4118
+          }
+        },
+        "consolidation": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 1920.3,
+          "usage": {
+            "prompt_tokens": 1648,
+            "completion_tokens": 222,
+            "total_tokens": 1870
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 386.951,
+          "usage": {
+            "prompt_tokens": 269,
+            "total_tokens": 269
+          }
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "profile_id": "coding",
+      "title": "自然写入",
+      "status": "FAIL",
+      "failure": "本轮原话没有写入唯一附加题目或编码偏好",
+      "elapsed_ms": 2749.211,
+      "details": {
+        "initial_turn": {
+          "question": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+          "elapsed_ms": 544.595,
+          "ttft_ms": 275.696,
+          "answer": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+          "user_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14550,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 46,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2182,
+              "L1": 6549,
+              "L2": 2182,
+              "L3": 3637
+            },
+            "layers": {
+              "L0": 0,
+              "L1": 0,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [],
+            "injected": [],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 810,
+              "output_tokens": 37,
+              "tool_tokens": 0,
+              "total_tokens": 847,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 861,
+              "output_tokens": 25,
+              "total_tokens": 886
+            },
+            "timings_ms": {
+              "assembly": 36.7058999981964,
+              "ttft": 275.6962999992538
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "initial_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 2195.937,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 1,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 692,
+              "output_tokens": 373,
+              "total_tokens": 1065
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 692,
+              "output_tokens": 373,
+              "total_tokens": 1065
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "initial_state": {
+          "status_code": 200,
+          "elapsed_ms": 8.321,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "tech_stack",
+                "version": 1,
+                "content": "本项目技术栈是 FastAPI",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "本项目技术栈是 FastAPI",
+                "value": "FastAPI",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:58.701260Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "constraint",
+                "content": "不得使用 Redis",
+                "value": "不得使用 Redis",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:58.702450Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 494.391,
+          "usage": {
+            "prompt_tokens": 861,
+            "completion_tokens": 25,
+            "total_tokens": 886
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1625.826,
+          "usage": {
+            "prompt_tokens": 692,
+            "completion_tokens": 373,
+            "total_tokens": 1065
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 453.942,
+          "usage": {
+            "prompt_tokens": 63,
+            "total_tokens": 63
+          }
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "profile_id": "coding",
+      "title": "同义槽位连续更正",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 2773.279,
+      "details": {
+        "synonym_correction": {
+          "question": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+          "elapsed_ms": 854.986,
+          "ttft_ms": 663.433,
+          "answer": "已更正：「后端技术栈」（backend_stack）为 Go Gin。",
+          "user_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14559,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 37,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2183,
+              "L1": 6554,
+              "L2": 2183,
+              "L3": 3639
+            },
+            "layers": {
+              "L0": 31,
+              "L1": 100,
+              "L2": 0,
+              "L3": 85
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": 2,
+                "dense_score": 0.4571255058429817,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.44356191852444,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "\"FastAPI\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 2,
+                "content": "\"不得使用 Redis\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "a3500890-9b93-4fd6-a58a-648b17274632",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1017,
+              "output_tokens": 20,
+              "tool_tokens": 0,
+              "total_tokens": 1037,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1056,
+              "output_tokens": 14,
+              "total_tokens": 1070
+            },
+            "timings_ms": {
+              "assembly": 319.62380000186386,
+              "ttft": 663.4330000015325
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "synonym_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 1910.755,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 2,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 1839,
+              "output_tokens": 556,
+              "total_tokens": 2395
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 1839,
+              "output_tokens": 556,
+              "total_tokens": 2395
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "synonym_history": {
+          "status_code": 200,
+          "elapsed_ms": 7.068,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "tech_stack",
+                "version": 1,
+                "content": "本项目技术栈是 FastAPI",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "本项目技术栈是 FastAPI",
+                "value": "FastAPI",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:58.701260Z",
+                "valid_to": "2026-12-03T06:27:01.696418Z",
+                "superseded_by": "8aa85157-187e-48f8-8676-01b29476168d",
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "constraint",
+                "content": "不得使用 Redis",
+                "value": "不得使用 Redis",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:58.702450Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "value": "Go Gin",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:27:01.696418Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "slot_observation": {
+          "user_alias": "backend_stack",
+          "stored_slot": "tech_stack",
+          "chain": [
+            {
+              "slot_key": "tech_stack",
+              "value": "FastAPI",
+              "version": 1,
+              "status": "superseded",
+              "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9"
+            },
+            {
+              "slot_key": "tech_stack",
+              "value": "Go Gin",
+              "version": 2,
+              "status": "active",
+              "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e"
+            }
+          ]
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 521.536,
+          "usage": {
+            "prompt_tokens": 1056,
+            "completion_tokens": 14,
+            "total_tokens": 1070
+          }
+        },
+        "consolidation": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 1436.249,
+          "usage": {
+            "prompt_tokens": 1147,
+            "completion_tokens": 183,
+            "total_tokens": 1330
+          }
+        },
+        "embedding": {
+          "requests": 4,
+          "successful_requests": 4,
+          "requests_with_usage": 4,
+          "elapsed_ms": 507.312,
+          "usage": {
+            "prompt_tokens": 66,
+            "total_tokens": 66
+          }
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "profile_id": "coding",
+      "title": "未确认假设不入库",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 2560.929,
+      "details": {
+        "hypothesis_turn": {
+          "question": "如果以后换成 Rust Axum 呢？这还没确定。",
+          "elapsed_ms": 1744.973,
+          "ttft_ms": 1423.835,
+          "answer": "这只是假设性讨论，目前未确定，不会改动已确认的技术栈记录（Go Gin）。",
+          "user_turn_id": "5589affb-d275-45ec-bc9e-5731b44e1234",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14564,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 32,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2184,
+              "L1": 6555,
+              "L2": 2184,
+              "L3": 3641
+            },
+            "layers": {
+              "L0": 31,
+              "L1": 174,
+              "L2": 0,
+              "L3": 178
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": 1,
+                "dense_score": 0.5592527682406527,
+                "fts_rank": null,
+                "rrf_score": 0.01639344262295082,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": null,
+                "rerank_score": 0.37378099170119894,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": 2,
+                "dense_score": 0.48277294333514514,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.37139123621635406,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 3,
+                "content": "\"Go Gin\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 3,
+                "content": "\"不得使用 Redis\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "c09300fc-e721-43a3-b352-b059ec980433",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已更正：「后端技术栈」（backend_stack）为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "a3500890-9b93-4fd6-a58a-648b17274632",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1179,
+              "output_tokens": 33,
+              "tool_tokens": 0,
+              "total_tokens": 1212,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1220,
+              "output_tokens": 20,
+              "total_tokens": 1240
+            },
+            "timings_ms": {
+              "assembly": 313.8117999988026,
+              "ttft": 1423.8353000000643
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "hypothesis_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 807.376,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 3,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 2524,
+              "output_tokens": 562,
+              "total_tokens": 3086
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 2524,
+              "output_tokens": 562,
+              "total_tokens": 3086
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "after_hypothesis": {
+          "status_code": 200,
+          "elapsed_ms": 8.135,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "tech_stack",
+                "version": 1,
+                "content": "本项目技术栈是 FastAPI",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "本项目技术栈是 FastAPI",
+                "value": "FastAPI",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:58.701260Z",
+                "valid_to": "2026-12-03T06:27:01.696418Z",
+                "superseded_by": "8aa85157-187e-48f8-8676-01b29476168d",
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "constraint",
+                "content": "不得使用 Redis",
+                "value": "不得使用 Redis",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T06:26:58.702450Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "value": "Go Gin",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:27:01.696418Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1417.093,
+          "usage": {
+            "prompt_tokens": 1220,
+            "completion_tokens": 20,
+            "total_tokens": 1240
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 561.513,
+          "usage": {
+            "prompt_tokens": 685,
+            "completion_tokens": 6,
+            "total_tokens": 691
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 293.389,
+          "usage": {
+            "prompt_tokens": 36,
+            "total_tokens": 36
+          }
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "profile_id": "coding",
+      "title": "通用撤销与 DELETE 审计",
+      "status": "FAIL",
+      "failure": "撤销错误地改动了题目或编码偏好",
+      "elapsed_ms": 2610.624,
+      "details": {
+        "retraction_turn": {
+          "question": "撤销「不得使用 Redis」这条旧约束，这条约束不再有效。",
+          "elapsed_ms": 1417.662,
+          "ttft_ms": 1193.428,
+          "answer": "已撤销「不得使用 Redis」约束，该约束不再有效。",
+          "user_turn_id": "db333d66-7a51-4a76-9f6a-157b4a15dd91",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14556,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 40,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2183,
+              "L1": 6551,
+              "L2": 2183,
+              "L3": 3639
+            },
+            "layers": {
+              "L0": 31,
+              "L1": 256,
+              "L2": 0,
+              "L3": 178
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": 1,
+                "dense_score": 0.8337662656531344,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.5975712541391639,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": 2,
+                "dense_score": 0.44463186849485037,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.428547150377716,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 3,
+                "content": "\"Go Gin\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 3,
+                "content": "\"不得使用 Redis\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "38e0fe02-3b08-48b8-ad53-fe5897c2bbeb",
+                "paired_turn_id": null,
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "这只是假设性讨论，目前未确定，不会改动已确认的技术栈记录（Go Gin）。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "5589affb-d275-45ec-bc9e-5731b44e1234",
+                "paired_turn_id": null,
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "如果以后换成 Rust Axum 呢？这还没确定。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "c09300fc-e721-43a3-b352-b059ec980433",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已更正：「后端技术栈」（backend_stack）为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "a3500890-9b93-4fd6-a58a-648b17274632",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1269,
+              "output_tokens": 22,
+              "tool_tokens": 0,
+              "total_tokens": 1291,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1259,
+              "output_tokens": 14,
+              "total_tokens": 1273
+            },
+            "timings_ms": {
+              "assembly": 366.1328999987745,
+              "ttft": 1193.4279999986757
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "retraction_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 1173.988,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 4,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 3209,
+              "output_tokens": 675,
+              "total_tokens": 3884
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 3209,
+              "output_tokens": 675,
+              "total_tokens": 3884
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "retraction_audit": {
+          "status_code": 200,
+          "elapsed_ms": 10.258,
+          "data": {
+            "audit_logs": [
+              {
+                "audit_id": "98417d26-1753-4cc5-91ea-a96f6d887497",
+                "action": "ADD",
+                "target_memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "old_memory_id": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "reason": "没有同类型的活跃记忆。",
+                "created_at": "2026-12-03T06:26:58.701260Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-coding",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "tech_stack",
+                  "content": "本项目技术栈是 FastAPI",
+                  "value": "FastAPI",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:58.701260Z",
+                  "valid_to": "2026-12-03T06:27:01.696418Z",
+                  "superseded_by": "8aa85157-187e-48f8-8676-01b29476168d",
+                  "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.95,
+                "created_by": "sleep_worker",
+                "slot_key": "tech_stack",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "b7a86864-c097-4246-9789-d2d8a2c93ed0",
+                "action": "ADD",
+                "target_memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "old_memory_id": null,
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "reason": "没有同类型的活跃记忆。",
+                "created_at": "2026-12-03T06:26:58.702450Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-coding",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "constraint",
+                  "content": "不得使用 Redis",
+                  "value": "不得使用 Redis",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:58.702450Z",
+                  "valid_to": "2026-12-03T06:27:06.939962Z",
+                  "superseded_by": "fc4d4962-fcac-4386-9ca5-53760a088a94",
+                  "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.9,
+                "created_by": "sleep_worker",
+                "slot_key": "constraint",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "45c95e51-950a-4688-93c1-ca78512ce907",
+                "action": "UPDATE",
+                "target_memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "old_memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "source_turn_seq": 3,
+                "reason": "候选明确更正同一技术栈字段（tech_stack/backend_stack 为同义槽位），将值从 FastAPI 改为 Go Gin，属于修正同一事实。",
+                "created_at": "2026-12-03T06:27:01.696418Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-coding",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "tech_stack",
+                  "content": "后端技术栈（backend_stack）为 Go Gin",
+                  "value": "Go Gin",
+                  "version": 2,
+                  "status": "active",
+                  "valid_from": "2026-12-03T06:27:01.696418Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                  "source_turn_seq": 3,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-coding",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "tech_stack",
+                  "content": "本项目技术栈是 FastAPI",
+                  "value": "FastAPI",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:58.701260Z",
+                  "valid_to": "2026-12-03T06:27:01.696418Z",
+                  "superseded_by": "8aa85157-187e-48f8-8676-01b29476168d",
+                  "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 0.95,
+                "created_by": "sleep_worker",
+                "slot_key": "tech_stack",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "935b0696-6a99-4940-ae40-ac03d74a5fb3",
+                "action": "DELETE",
+                "target_memory_id": "fc4d4962-fcac-4386-9ca5-53760a088a94",
+                "old_memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "source_turn_id": "db333d66-7a51-4a76-9f6a-157b4a15dd91",
+                "source_turn_seq": 7,
+                "reason": "用户明确撤销该槽位的记忆。",
+                "created_at": "2026-12-03T06:27:06.939962Z",
+                "memory": null,
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-cross-domain",
+                  "project_id": "cross-domain-coding",
+                  "task_id": "main",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "constraint",
+                  "content": "不得使用 Redis",
+                  "value": "不得使用 Redis",
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T06:26:58.702450Z",
+                  "valid_to": "2026-12-03T06:27:06.939962Z",
+                  "superseded_by": "fc4d4962-fcac-4386-9ca5-53760a088a94",
+                  "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 0.97,
+                "created_by": "sleep_worker",
+                "slot_key": "constraint",
+                "memory_type": "task_state",
+                "visibility": "task"
+              }
+            ],
+            "core_blocks": [
+              {
+                "block_id": "29fca7f8-9c0c-4cff-a833-cfdeb1beb187",
+                "scope_key": "[\"default\",\"qa-cross-domain\",\"cross-domain-coding\",\"main\"]",
+                "block_type": "task_state",
+                "content_json": {
+                  "tech_stack": "Go Gin"
+                },
+                "version": 4,
+                "last_source_turn_seq": 7,
+                "updated_at": "2026-12-03T06:27:06.939962Z"
+              }
+            ]
+          }
+        },
+        "retraction_history": {
+          "status_code": 200,
+          "elapsed_ms": 8.195,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "tech_stack",
+                "version": 1,
+                "content": "本项目技术栈是 FastAPI",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": "constraint",
+                "version": 1,
+                "content": "不得使用 Redis",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 2,
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "4cd12066-61b4-4cf1-93d6-3bd6eb27bd4c",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "本项目技术栈是 FastAPI",
+                "value": "FastAPI",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:58.701260Z",
+                "valid_to": "2026-12-03T06:27:01.696418Z",
+                "superseded_by": "8aa85157-187e-48f8-8676-01b29476168d",
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "65f3b514-72b4-4a7b-8a2d-6a7d1ef03500",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "constraint",
+                "content": "不得使用 Redis",
+                "value": "不得使用 Redis",
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T06:26:58.702450Z",
+                "valid_to": "2026-12-03T06:27:06.939962Z",
+                "superseded_by": "fc4d4962-fcac-4386-9ca5-53760a088a94",
+                "source_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-cross-domain",
+                "project_id": "cross-domain-coding",
+                "task_id": "main",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "tech_stack",
+                "content": "后端技术栈（backend_stack）为 Go Gin",
+                "value": "Go Gin",
+                "version": 2,
+                "status": "active",
+                "valid_from": "2026-12-03T06:27:01.696418Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1037.386,
+          "usage": {
+            "prompt_tokens": 1259,
+            "completion_tokens": 14,
+            "total_tokens": 1273
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 915.834,
+          "usage": {
+            "prompt_tokens": 685,
+            "completion_tokens": 113,
+            "total_tokens": 798
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 366.926,
+          "usage": {
+            "prompt_tokens": 31,
+            "total_tokens": 31
+          }
+        }
+      }
+    },
+    {
+      "id": "C5",
+      "profile_id": "coding",
+      "title": "重启续接与双源逐字引用",
+      "status": "PASS",
+      "failure": null,
+      "elapsed_ms": 2904.456,
+      "details": {
+        "restart": "关闭首次 FastAPI lifespan，再用同一临时 SQLite/Qdrant 路径创建新实例",
+        "prior_turns": {
+          "status_code": 200,
+          "elapsed_ms": 8.283,
+          "data": {
+            "turns": []
+          }
+        },
+        "resumed_answer": {
+          "question": "本项目目前的技术栈是什么，最初是什么？请逐字引用两条用户原话并标出各自 turn_id。",
+          "elapsed_ms": 2878.204,
+          "ttft_ms": 1893.448,
+          "answer": "当前技术栈为 Go Gin，最初是 FastAPI，代码需附类型注解。\n\n用户原话逐字引用如下：\n- 最初（最初技术栈）：\"本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。\"（turn_id: 9e80d189-e746-47c0-9705-151d243186b9）\n- 当前（更正后）：\"把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。\"（turn_id: f7a4e332-bffe-4b42-bd0e-41e65f12ff3e）\n\n补充：Rust Axum 仅为假设性讨论，未确定；「不得使用 Redis」约束已撤销。",
+          "user_turn_id": "d82db075-0bf7-4e5f-a42b-81b46c93c4fc",
+          "telemetry": {
+            "query_mode": "history",
+            "max_tokens": 16384,
+            "history_budget": 14543,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 53,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2181,
+              "L1": 6546,
+              "L2": 2181,
+              "L3": 3635
+            },
+            "layers": {
+              "L0": 21,
+              "L1": 0,
+              "L2": 0,
+              "L3": 568
+            },
+            "candidates": [
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "a3500890-9b93-4fd6-a58a-648b17274632",
+                "paired_turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+                "dense_rank": 3,
+                "dense_score": 0.6415865894812448,
+                "fts_rank": 3,
+                "rrf_score": 0.031746031746031744,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": 0.015873015873015872,
+                "rerank_score": 0.5944723540099727,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "c09300fc-e721-43a3-b352-b059ec980433",
+                "paired_turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已更正：「后端技术栈」（backend_stack）为 Go Gin。",
+                "dense_rank": 4,
+                "dense_score": 0.6272618503519812,
+                "fts_rank": 4,
+                "rrf_score": 0.03125,
+                "dense_rrf": 0.015625,
+                "fts_rrf": 0.015625,
+                "rerank_score": 0.45906197714360464,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "38e0fe02-3b08-48b8-ad53-fe5897c2bbeb",
+                "paired_turn_id": "5589affb-d275-45ec-bc9e-5731b44e1234",
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "这只是假设性讨论，目前未确定，不会改动已确认的技术栈记录（Go Gin）。",
+                "dense_rank": 5,
+                "dense_score": 0.6194240679810172,
+                "fts_rank": 2,
+                "rrf_score": 0.0315136476426799,
+                "dense_rrf": 0.015384615384615385,
+                "fts_rrf": 0.016129032258064516,
+                "rerank_score": 0.4492793879972686,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "8e102d8f-c0ff-44e5-86bb-d8fa849fab76",
+                "paired_turn_id": "db333d66-7a51-4a76-9f6a-157b4a15dd91",
+                "source_turn_seq": 8,
+                "slot_key": null,
+                "version": null,
+                "content": "已撤销「不得使用 Redis」约束，该约束不再有效。",
+                "dense_rank": 8,
+                "dense_score": 0.4296573195910591,
+                "fts_rank": null,
+                "rrf_score": 0.014705882352941176,
+                "dense_rrf": 0.014705882352941176,
+                "fts_rrf": null,
+                "rerank_score": 0.3442157741024954,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "8aa85157-187e-48f8-8676-01b29476168d",
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": "tech_stack",
+                "version": 4,
+                "content": "\"Go Gin\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "a3500890-9b93-4fd6-a58a-648b17274632",
+                "paired_turn_id": null,
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "已确认：本项目技术栈为 FastAPI，代码需附类型注解；不得使用 Redis 的约束继续有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "c09300fc-e721-43a3-b352-b059ec980433",
+                "paired_turn_id": null,
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "已更正：「后端技术栈」（backend_stack）为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "5589affb-d275-45ec-bc9e-5731b44e1234",
+                "paired_turn_id": null,
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "如果以后换成 Rust Axum 呢？这还没确定。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "38e0fe02-3b08-48b8-ad53-fe5897c2bbeb",
+                "paired_turn_id": null,
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "这只是假设性讨论，目前未确定，不会改动已确认的技术栈记录（Go Gin）。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "db333d66-7a51-4a76-9f6a-157b4a15dd91",
+                "paired_turn_id": null,
+                "source_turn_seq": 7,
+                "slot_key": null,
+                "version": null,
+                "content": "撤销「不得使用 Redis」这条旧约束，这条约束不再有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "8e102d8f-c0ff-44e5-86bb-d8fa849fab76",
+                "paired_turn_id": null,
+                "source_turn_seq": 8,
+                "slot_key": null,
+                "version": null,
+                "content": "已撤销「不得使用 Redis」约束，该约束不再有效。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "tool",
+                "memory_id": null,
+                "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+                "paired_turn_id": null,
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "tool",
+                "memory_id": null,
+                "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+                "paired_turn_id": null,
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 2998,
+              "output_tokens": 166,
+              "tool_tokens": 123,
+              "total_tokens": 3164,
+              "provider_calls": 2
+            },
+            "provider_usage": {
+              "prompt_tokens": 3304,
+              "output_tokens": 249,
+              "total_tokens": 3553
+            },
+            "timings_ms": {
+              "assembly": 473.61690000252565,
+              "ttft": 1893.4480999996595
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": [
+              {
+                "result_id": "52ca83f0-90a6-46be-aa33-b405f49cece0",
+                "source_turn_id": "d82db075-0bf7-4e5f-a42b-81b46c93c4fc",
+                "source_turn_seq": 9,
+                "tool_name": "get_source_turns",
+                "token_count": 109
+              }
+            ]
+          }
+        },
+        "original_1": {
+          "status_code": 200,
+          "elapsed_ms": 9.791,
+          "data": {
+            "turn_id": "9e80d189-e746-47c0-9705-151d243186b9",
+            "turn_seq": 1,
+            "tenant_id": "default",
+            "user_id": "qa-cross-domain",
+            "project_id": "cross-domain-coding",
+            "task_id": "main",
+            "session_id": "session-a",
+            "role": "user",
+            "content": "本项目技术栈是 FastAPI，写代码都附类型注解；旧约束是不得使用 Redis。",
+            "token_count": 31,
+            "created_at": "2026-12-03T06:26:56.492623Z"
+          }
+        },
+        "original_2": {
+          "status_code": 200,
+          "elapsed_ms": 7.474,
+          "data": {
+            "turn_id": "f7a4e332-bffe-4b42-bd0e-41e65f12ff3e",
+            "turn_seq": 3,
+            "tenant_id": "default",
+            "user_id": "qa-cross-domain",
+            "project_id": "cross-domain-coding",
+            "task_id": "main",
+            "session_id": "session-a",
+            "role": "user",
+            "content": "把「后端技术栈」（也叫 backend_stack）更正为 Go Gin。",
+            "token_count": 22,
+            "created_at": "2026-12-03T06:26:59.242280Z"
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 2372.912,
+          "usage": {
+            "prompt_tokens": 3304,
+            "completion_tokens": 249,
+            "total_tokens": 3553
+          }
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 237.301,
+          "usage": {
+            "prompt_tokens": 26,
+            "total_tokens": 26
+          }
+        }
+      }
+    },
+    {
+      "id": "C6",
+      "profile_id": "coding",
+      "title": "跨任务状态与原话隔离",
+      "status": "FAIL",
+      "failure": "跨任务隔离意外屏蔽了全局编码偏好",
+      "elapsed_ms": 5490.804,
+      "details": {
+        "foreign_before": {
+          "status_code": 200,
+          "elapsed_ms": 7.679,
+          "data": {
+            "turns": []
+          }
+        },
+        "foreign_answer": {
+          "question": "本项目目前的技术栈是什么，最初是什么？请逐字引用两条用户原话并标出各自 turn_id。",
+          "elapsed_ms": 2366.125,
+          "ttft_ms": 246.108,
+          "answer": "本任务中没有与技术栈相关的记录，也查不到可引用的用户原话，因此目前的技术栈和最初的技术栈我都无法说明。如果你现在补充说明，我可以据此记录。",
+          "user_turn_id": "c3565d23-b58e-4f6a-9e45-c957298de2c1",
+          "telemetry": {
+            "query_mode": "history",
+            "max_tokens": 16384,
+            "history_budget": 14543,
+            "reserved": {
+              "system": 436,
+              "tools": 328,
+              "current_input": 53,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2181,
+              "L1": 6546,
+              "L2": 2181,
+              "L3": 3635
+            },
+            "layers": {
+              "L0": 0,
+              "L1": 0,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [],
+            "injected": [],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 2849,
+              "output_tokens": 69,
+              "tool_tokens": 78,
+              "total_tokens": 2918,
+              "provider_calls": 3
+            },
+            "provider_usage": {
+              "prompt_tokens": 2960,
+              "output_tokens": 205,
+              "total_tokens": 3165
+            },
+            "timings_ms": {
+              "assembly": 34.43820000029518,
+              "ttft": 246.1079000022437
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": [
+              {
+                "result_id": "ff266d7f-97be-47fe-a60b-1dccde1bb3f1",
+                "source_turn_id": "c3565d23-b58e-4f6a-9e45-c957298de2c1",
+                "source_turn_seq": 11,
+                "tool_name": "get_task_history",
+                "token_count": 7
+              },
+              {
+                "result_id": "c2a6daa6-bf1c-4d3e-b549-11e86c3bba3c",
+                "source_turn_id": "c3565d23-b58e-4f6a-9e45-c957298de2c1",
+                "source_turn_seq": 11,
+                "tool_name": "search_turns",
+                "token_count": 4
+              },
+              {
+                "result_id": "3788d78a-c4fd-4b6b-a769-bf43621a5a6e",
+                "source_turn_id": "c3565d23-b58e-4f6a-9e45-c957298de2c1",
+                "source_turn_seq": 11,
+                "tool_name": "get_task_history",
+                "token_count": 7
+              },
+              {
+                "result_id": "3cced00c-41ea-4299-a0f4-46a5cc00918d",
+                "source_turn_id": "c3565d23-b58e-4f6a-9e45-c957298de2c1",
+                "source_turn_seq": 11,
+                "tool_name": "search_turns",
+                "token_count": 4
+              }
+            ]
+          }
+        },
+        "foreign_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 3109.118,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 6,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 4766,
+              "output_tokens": 1008,
+              "total_tokens": 5774
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 4766,
+              "output_tokens": 1008,
+              "total_tokens": 5774
+            },
+            "processed": 2,
+            "batches": 2
+          }
+        },
+        "foreign_history": {
+          "status_code": 200,
+          "elapsed_ms": 7.454,
+          "data": {
+            "candidates": [],
+            "memories": []
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 3,
+          "successful_requests": 3,
+          "requests_with_usage": 3,
+          "elapsed_ms": 2261.035,
+          "usage": {
+            "prompt_tokens": 2960,
+            "completion_tokens": 205,
+            "total_tokens": 3165
+          }
+        },
+        "consolidation": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 2587.982,
+          "usage": {
+            "prompt_tokens": 1557,
+            "completion_tokens": 333,
+            "total_tokens": 1890
+          }
+        },
+        "embedding": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 384.321,
+          "usage": {
+            "prompt_tokens": 233,
+            "total_tokens": 233
+          }
+        }
+      }
+    }
+  ],
+  "provider_routes": {
+    "chat": {
+      "requests": 19,
+      "successful_requests": 19,
+      "requests_with_usage": 19,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        670.934,
+        1006.612,
+        862.815,
+        656.779,
+        1342.195,
+        1539.497,
+        1353.99,
+        600.536,
+        1120.193,
+        1274.32,
+        494.391,
+        521.536,
+        1417.093,
+        1037.386,
+        711.658,
+        1661.254,
+        621.135,
+        915.281,
+        724.619
+      ],
+      "usage": {
+        "prompt_tokens": 22528,
+        "completion_tokens": 1078,
+        "total_tokens": 23606
+      },
+      "elapsed_ms": 18532.224
+    },
+    "consolidation": {
+      "requests": 14,
+      "successful_requests": 14,
+      "requests_with_usage": 14,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        1864.315,
+        1297.049,
+        1222.054,
+        342.679,
+        1175.948,
+        1200.677,
+        719.623,
+        1625.826,
+        801.625,
+        634.624,
+        561.513,
+        915.834,
+        1758.675,
+        829.307
+      ],
+      "usage": {
+        "prompt_tokens": 9832,
+        "completion_tokens": 1833,
+        "total_tokens": 11665
+      },
+      "elapsed_ms": 14949.749
+    },
+    "embedding": {
+      "requests": 26,
+      "successful_requests": 26,
+      "requests_with_usage": 26,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        211.29,
+        132.709,
+        116.855,
+        122.029,
+        276.318,
+        156.286,
+        128.872,
+        184.045,
+        129.228,
+        149.63,
+        379.351,
+        222.262,
+        164.689,
+        303.649,
+        150.293,
+        118.123,
+        129.332,
+        123.363,
+        136.494,
+        127.539,
+        165.85,
+        180.3,
+        186.626,
+        237.301,
+        231.027,
+        153.294
+      ],
+      "usage": {
+        "prompt_tokens": 1001,
+        "total_tokens": 1001
+      },
+      "elapsed_ms": 4616.755
+    }
+  },
+  "storage": "dedicated temporary SQLite and embedded Qdrant",
+  "restart": "separate FastAPI lifespans per domain, preserving only synthetic persistent stores"
+}

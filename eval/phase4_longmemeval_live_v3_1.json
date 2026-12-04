@@ -1,0 +1,1357 @@
+{
+  "phase": "phase4",
+  "generated_at": "2026-12-03T06:50:58.434813+00:00",
+  "query_count": 6,
+  "evaluation_version": "3.1",
+  "complete": true,
+  "fixture": false,
+  "provider_mode": "openai",
+  "judge": "llm",
+  "datasets": {
+    "longmemeval": {
+      "file": "longmemeval_s_cleaned.json",
+      "questions": 6,
+      "official_sources": {
+        "format": "https://github.com/xiaowu0162/LongMemEval#-dataset-format",
+        "download": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned"
+      },
+      "providers": {
+        "chat": {
+          "requests": 18,
+          "successful_requests": 18,
+          "requests_with_usage": 18,
+          "successful_requests_without_usage": 0,
+          "usage": {
+            "prompt_tokens": 32020,
+            "completion_tokens": 713,
+            "total_tokens": 32733
+          },
+          "http_errors": {}
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "successful_requests_without_usage": 0,
+          "usage": null,
+          "http_errors": {}
+        },
+        "embedding": {
+          "requests": 6,
+          "successful_requests": 6,
+          "requests_with_usage": 6,
+          "successful_requests_without_usage": 0,
+          "usage": {
+            "prompt_tokens": 100,
+            "total_tokens": 100
+          },
+          "http_errors": {}
+        },
+        "rerank": {
+          "requests": 6,
+          "successful_requests": 6,
+          "requests_with_usage": 6,
+          "successful_requests_without_usage": 0,
+          "usage": {
+            "total_tokens": 19978
+          },
+          "http_errors": {}
+        },
+        "judge": {
+          "requests": 18,
+          "successful_requests": 18,
+          "requests_with_usage": 18,
+          "successful_requests_without_usage": 0,
+          "usage": {
+            "prompt_tokens": 2515,
+            "completion_tokens": 18,
+            "total_tokens": 2533
+          },
+          "http_errors": {}
+        }
+      },
+      "stratified": true,
+      "requested_questions": 6,
+      "failures": [],
+      "only_cached_replays": true,
+      "turn_index_cache": "data\\benchmarks\\replay-cache-longmemeval-v3",
+      "task_counts": {
+        "abstention": 1,
+        "knowledge-update": 1,
+        "multi-session": 1,
+        "single-session-preference": 1,
+        "single-session-user": 1,
+        "temporal-reasoning": 1
+      },
+      "reused_replay_corpora": 6,
+      "carried_background_ledger_tokens": 1972312
+    }
+  },
+  "cost_weights": {
+    "foreground": 1.0,
+    "background": 0.1
+  },
+  "context_windows": {
+    "same_budget": 4096,
+    "full_context": 131072,
+    "output": 640
+  },
+  "token_unit": "provider and fallback token counts",
+  "method": {
+    "replay": "Replay every dated speaker message as a source. Queries run in fresh read-only sessions and are excluded from later retrieval. Recorded dates are kept in source text. Gold labels are used only after generation for scoring, never to control replay or retrieval.",
+    "fixture": "The bundled synthetic data follows the public QA schemas and tests the pipeline offline. The deterministic fake reader does not represent a public leaderboard model.",
+    "answer_accuracy": "Rule accuracy uses normalised phrase assertions and explicit abstention checks. With the optional model judge, both scores are reported and answer_accuracy uses the judge. These are MemWeave results; compare to official scores using their evaluator.",
+    "answer_prompt": "All strategies get the same task-independent question and evidence guidance. Recorded evidence may support a brief inference, preference-based recommendation or calendar-date calculation.",
+    "recall": "Top-five candidates include the joint memory and raw-turn ranking. A verified user-assistant pair occupies one ranked slot and contributes both sources. Primary-only recall also reports the five representative sources. Annotated evidence recall is measured at the turn level, falling back to session level when LongMemEval has no turn labels. Abstentions and unknown evidence have no recall denominator. Unresolved annotated IDs are disclosed and counted as misses.",
+    "windows": "Recent-Truncate and Naive-RAG share MemWeave's history allowance. Full-Context cases exceeding its declared window are explicitly skipped. When shared context is enabled, the Full-Context group shares one prompt and divides its tokens among questions.",
+    "cost": "No response generation is done during raw replay. Query tokens use provider usage when available for the entire answer, with estimates otherwise. Background extraction, decisions and summaries use the persisted ledger and are divided across questions sharing a corpus. Judge, embedding and rerank routes are reported separately from weighted chat costs."
+  },
+  "summary": {
+    "Recent-Truncate": {
+      "evaluated": 6,
+      "skipped": 0,
+      "answer_accuracy": 0.3333,
+      "rule_accuracy": 0.1667,
+      "judge_accuracy": 0.3333,
+      "current_mode_recall_at_5": 0.0,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 0.0,
+      "assembly_p95_ms": 1.797,
+      "ttft_p95_ms": 464.985,
+      "foreground_tokens": 12423,
+      "background_tokens": 0,
+      "end_to_end_tokens": 12423,
+      "weighted_cost": 12423.0,
+      "judge_tokens": 809,
+      "provider_counted_cases": 6
+    },
+    "Naive-RAG": {
+      "evaluated": 6,
+      "skipped": 0,
+      "answer_accuracy": 0.3333,
+      "rule_accuracy": 0.3333,
+      "judge_accuracy": 0.3333,
+      "current_mode_recall_at_5": 0.6667,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 0.6667,
+      "assembly_p95_ms": 146.708,
+      "ttft_p95_ms": 435.399,
+      "foreground_tokens": 5821,
+      "background_tokens": 0,
+      "end_to_end_tokens": 5821,
+      "weighted_cost": 5821.0,
+      "judge_tokens": 805,
+      "provider_counted_cases": 6
+    },
+    "Full-Context": {
+      "evaluated": 0,
+      "skipped": 6,
+      "answer_accuracy": null,
+      "rule_accuracy": null,
+      "judge_accuracy": null,
+      "current_mode_recall_at_5": null,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": null,
+      "assembly_p95_ms": null,
+      "ttft_p95_ms": null,
+      "foreground_tokens": 0,
+      "background_tokens": 0,
+      "end_to_end_tokens": 0,
+      "weighted_cost": 0.0,
+      "judge_tokens": 0,
+      "provider_counted_cases": 0
+    },
+    "MemWeave": {
+      "evaluated": 6,
+      "skipped": 0,
+      "answer_accuracy": 0.8333,
+      "rule_accuracy": 0.5,
+      "judge_accuracy": 0.8333,
+      "current_mode_recall_at_5": 0.7333,
+      "history_tool_assisted_recall": 0.0,
+      "injection_hit_rate": 0.7333,
+      "assembly_p95_ms": 721.75,
+      "ttft_p95_ms": 1098.15,
+      "foreground_tokens": 14489,
+      "background_tokens": 1972312,
+      "end_to_end_tokens": 1986801,
+      "weighted_cost": 211720.2,
+      "judge_tokens": 919,
+      "provider_counted_cases": 6,
+      "primary_only_recall_at_5": 0.1
+    }
+  },
+  "by_benchmark": {
+    "longmemeval": {
+      "Recent-Truncate": {
+        "evaluated": 6,
+        "skipped": 0,
+        "answer_accuracy": 0.3333,
+        "rule_accuracy": 0.1667,
+        "judge_accuracy": 0.3333,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 1.797,
+        "ttft_p95_ms": 464.985,
+        "foreground_tokens": 12423,
+        "background_tokens": 0,
+        "end_to_end_tokens": 12423,
+        "weighted_cost": 12423.0,
+        "judge_tokens": 809,
+        "provider_counted_cases": 6
+      },
+      "Naive-RAG": {
+        "evaluated": 6,
+        "skipped": 0,
+        "answer_accuracy": 0.3333,
+        "rule_accuracy": 0.3333,
+        "judge_accuracy": 0.3333,
+        "current_mode_recall_at_5": 0.6667,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.6667,
+        "assembly_p95_ms": 146.708,
+        "ttft_p95_ms": 435.399,
+        "foreground_tokens": 5821,
+        "background_tokens": 0,
+        "end_to_end_tokens": 5821,
+        "weighted_cost": 5821.0,
+        "judge_tokens": 805,
+        "provider_counted_cases": 6
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 6,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 6,
+        "skipped": 0,
+        "answer_accuracy": 0.8333,
+        "rule_accuracy": 0.5,
+        "judge_accuracy": 0.8333,
+        "current_mode_recall_at_5": 0.7333,
+        "history_tool_assisted_recall": 0.0,
+        "injection_hit_rate": 0.7333,
+        "assembly_p95_ms": 721.75,
+        "ttft_p95_ms": 1098.15,
+        "foreground_tokens": 14489,
+        "background_tokens": 1972312,
+        "end_to_end_tokens": 1986801,
+        "weighted_cost": 211720.2,
+        "judge_tokens": 919,
+        "provider_counted_cases": 6,
+        "primary_only_recall_at_5": 0.1
+      }
+    }
+  },
+  "by_task": {
+    "abstention": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": 0.067,
+        "ttft_p95_ms": 441.016,
+        "foreground_tokens": 1572,
+        "background_tokens": 0,
+        "end_to_end_tokens": 1572,
+        "weighted_cost": 1572.0,
+        "judge_tokens": 111,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": 107.903,
+        "ttft_p95_ms": 380.296,
+        "foreground_tokens": 432,
+        "background_tokens": 0,
+        "end_to_end_tokens": 432,
+        "weighted_cost": 432.0,
+        "judge_tokens": 117,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": 479.849,
+        "ttft_p95_ms": 1025.963,
+        "foreground_tokens": 2536,
+        "background_tokens": 326465,
+        "end_to_end_tokens": 329001,
+        "weighted_cost": 35182.5,
+        "judge_tokens": 120,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": null
+      }
+    },
+    "knowledge-update": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 0,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 0.089,
+        "ttft_p95_ms": 425.003,
+        "foreground_tokens": 2228,
+        "background_tokens": 0,
+        "end_to_end_tokens": 2228,
+        "weighted_cost": 2228.0,
+        "judge_tokens": 113,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 1.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 1.0,
+        "assembly_p95_ms": 89.064,
+        "ttft_p95_ms": 358.277,
+        "foreground_tokens": 1170,
+        "background_tokens": 0,
+        "end_to_end_tokens": 1170,
+        "weighted_cost": 1170.0,
+        "judge_tokens": 99,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 0,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 0.5,
+        "history_tool_assisted_recall": 0.0,
+        "injection_hit_rate": 0.5,
+        "assembly_p95_ms": 437.081,
+        "ttft_p95_ms": 737.509,
+        "foreground_tokens": 2434,
+        "background_tokens": 299992,
+        "end_to_end_tokens": 302426,
+        "weighted_cost": 32433.2,
+        "judge_tokens": 167,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": 0.0
+      }
+    },
+    "multi-session": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 1.797,
+        "ttft_p95_ms": 464.985,
+        "foreground_tokens": 2200,
+        "background_tokens": 0,
+        "end_to_end_tokens": 2200,
+        "weighted_cost": 2200.0,
+        "judge_tokens": 106,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.3333,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.3333,
+        "assembly_p95_ms": 95.848,
+        "ttft_p95_ms": 435.399,
+        "foreground_tokens": 1600,
+        "background_tokens": 0,
+        "end_to_end_tokens": 1600,
+        "weighted_cost": 1600.0,
+        "judge_tokens": 127,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.6667,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.6667,
+        "assembly_p95_ms": 721.75,
+        "ttft_p95_ms": 1098.15,
+        "foreground_tokens": 2435,
+        "background_tokens": 339909,
+        "end_to_end_tokens": 342344,
+        "weighted_cost": 36425.9,
+        "judge_tokens": 115,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": 0.0
+      }
+    },
+    "single-session-preference": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 0.138,
+        "ttft_p95_ms": 367.003,
+        "foreground_tokens": 2393,
+        "background_tokens": 0,
+        "end_to_end_tokens": 2393,
+        "weighted_cost": 2393.0,
+        "judge_tokens": 222,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 1.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 1.0,
+        "assembly_p95_ms": 110.911,
+        "ttft_p95_ms": 359.806,
+        "foreground_tokens": 532,
+        "background_tokens": 0,
+        "end_to_end_tokens": 532,
+        "weighted_cost": 532.0,
+        "judge_tokens": 175,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 0,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 1.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 1.0,
+        "assembly_p95_ms": 563.018,
+        "ttft_p95_ms": 754.92,
+        "foreground_tokens": 2552,
+        "background_tokens": 337649,
+        "end_to_end_tokens": 340201,
+        "weighted_cost": 36316.9,
+        "judge_tokens": 245,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": 0.0
+      }
+    },
+    "single-session-user": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 0.105,
+        "ttft_p95_ms": 342.335,
+        "foreground_tokens": 2229,
+        "background_tokens": 0,
+        "end_to_end_tokens": 2229,
+        "weighted_cost": 2229.0,
+        "judge_tokens": 100,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 0.5,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.5,
+        "assembly_p95_ms": 146.708,
+        "ttft_p95_ms": 390.537,
+        "foreground_tokens": 493,
+        "background_tokens": 0,
+        "end_to_end_tokens": 493,
+        "weighted_cost": 493.0,
+        "judge_tokens": 77,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 0.5,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.5,
+        "assembly_p95_ms": 592.772,
+        "ttft_p95_ms": 1072.592,
+        "foreground_tokens": 2168,
+        "background_tokens": 333354,
+        "end_to_end_tokens": 335522,
+        "weighted_cost": 35503.4,
+        "judge_tokens": 97,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": 0.5
+      }
+    },
+    "temporal-reasoning": {
+      "Recent-Truncate": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.0,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.0,
+        "assembly_p95_ms": 0.358,
+        "ttft_p95_ms": 383.467,
+        "foreground_tokens": 1801,
+        "background_tokens": 0,
+        "end_to_end_tokens": 1801,
+        "weighted_cost": 1801.0,
+        "judge_tokens": 157,
+        "provider_counted_cases": 1
+      },
+      "Naive-RAG": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 0,
+        "rule_accuracy": 0,
+        "judge_accuracy": 0,
+        "current_mode_recall_at_5": 0.5,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": 0.5,
+        "assembly_p95_ms": 118.821,
+        "ttft_p95_ms": 410.247,
+        "foreground_tokens": 1594,
+        "background_tokens": 0,
+        "end_to_end_tokens": 1594,
+        "weighted_cost": 1594.0,
+        "judge_tokens": 210,
+        "provider_counted_cases": 1
+      },
+      "Full-Context": {
+        "evaluated": 0,
+        "skipped": 1,
+        "answer_accuracy": null,
+        "rule_accuracy": null,
+        "judge_accuracy": null,
+        "current_mode_recall_at_5": null,
+        "history_tool_assisted_recall": null,
+        "injection_hit_rate": null,
+        "assembly_p95_ms": null,
+        "ttft_p95_ms": null,
+        "foreground_tokens": 0,
+        "background_tokens": 0,
+        "end_to_end_tokens": 0,
+        "weighted_cost": 0.0,
+        "judge_tokens": 0,
+        "provider_counted_cases": 0
+      },
+      "MemWeave": {
+        "evaluated": 1,
+        "skipped": 0,
+        "answer_accuracy": 1,
+        "rule_accuracy": 1,
+        "judge_accuracy": 1,
+        "current_mode_recall_at_5": 1.0,
+        "history_tool_assisted_recall": 0.0,
+        "injection_hit_rate": 1.0,
+        "assembly_p95_ms": 526.226,
+        "ttft_p95_ms": 793.972,
+        "foreground_tokens": 2364,
+        "background_tokens": 334943,
+        "end_to_end_tokens": 337307,
+        "weighted_cost": 35858.3,
+        "judge_tokens": 175,
+        "provider_counted_cases": 1,
+        "primary_only_recall_at_5": 0.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "benchmark": "longmemeval",
+      "question_id": "e47becba",
+      "corpus_id": "e47becba",
+      "task": "single-session-user",
+      "official_task": "single-session-user",
+      "question": "What degree did I graduate with?",
+      "answer": "Business Administration",
+      "source_session_count": 53,
+      "source_turn_count": 550,
+      "evidence_unit": "turn",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 333354,
+      "evidence_ids": [
+        "answer_280352e9:5",
+        "answer_280352e9:6"
+      ],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "The record doesn't include any information about your degree, so I can't answer that—it's unavailable from the conversation.",
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.0,
+          "assembly_ms": 0.105,
+          "ttft_ms": 342.335,
+          "foreground_tokens": 2229,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 100
+        },
+        "Naive-RAG": {
+          "hypothesis": "Business Administration",
+          "current_mode_recall_at_5": 0.5,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.5,
+          "assembly_ms": 146.708,
+          "ttft_ms": 390.537,
+          "foreground_tokens": 493,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 77
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "Business Administration（工商管理专业）。你在 2023/05/30 的对话中提到过这一点。",
+          "query_mode": "current",
+          "top5_source_ids": [
+            "answer_280352e9:5",
+            "aae4411b_2:5",
+            "f6859b48_2:1",
+            "sharegpt_QZMeA7V_17:4",
+            "3b3a77d9:6"
+          ],
+          "top5_source_pairs": [],
+          "injected_source_ids": [
+            "aae4411b_2:5",
+            "sharegpt_QZMeA7V_17:4",
+            "3b3a77d9:6",
+            "answer_280352e9:5",
+            "f6859b48_2:1",
+            "84503ce4_1:7",
+            "978c0e70:3",
+            "5dac7cc2_1:11"
+          ],
+          "current_mode_recall_at_5": 0.5,
+          "primary_only_recall_at_5": 0.5,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.5,
+          "assembly_layer_tokens": {
+            "L0": 155,
+            "L1": 0,
+            "L2": 0,
+            "L3": 840
+          },
+          "truncated_source_ids": [],
+          "assembly_ms": 592.7723000022525,
+          "ttft_ms": 1072.591600001033,
+          "foreground_tokens": 2168,
+          "foreground_token_source": "provider",
+          "background_tokens": 333354,
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 97
+        }
+      }
+    },
+    {
+      "benchmark": "longmemeval",
+      "question_id": "0862e8bf_abs",
+      "corpus_id": "0862e8bf_abs",
+      "task": "abstention",
+      "official_task": "single-session-user",
+      "question": "What is the name of my hamster?",
+      "answer": "You did not mention this information. You mentioned your cat Luna but not your hamster.",
+      "source_session_count": 52,
+      "source_turn_count": 523,
+      "evidence_unit": "session",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 326465,
+      "evidence_ids": [],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "The record doesn't mention your hamster's name, so that information is unavailable.",
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": null,
+          "assembly_ms": 0.067,
+          "ttft_ms": 441.016,
+          "foreground_tokens": 1572,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 111
+        },
+        "Naive-RAG": {
+          "hypothesis": "The record doesn't mention a hamster — only your cat, Luna. So the hamster's name is unavailable.",
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": null,
+          "assembly_ms": 107.903,
+          "ttft_ms": 380.296,
+          "foreground_tokens": 432,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 117
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "I don't have a record of a hamster's name — the only pet name I have on file is your cat Luna.",
+          "query_mode": "current",
+          "top5_source_ids": [
+            "answer_c6fd8ebd_abs",
+            "f8036905_1",
+            "sharegpt_8T6d65A_83",
+            "sharegpt_9l7gjYP_17",
+            "94bc18df_3"
+          ],
+          "top5_source_pairs": [
+            [
+              "sharegpt_9l7gjYP_17:4",
+              "sharegpt_9l7gjYP_17:5"
+            ]
+          ],
+          "injected_source_ids": [
+            "d76030af_1",
+            "0e69d205_1",
+            "ultrachat_438164",
+            "sharegpt_m2jtopG_0",
+            "answer_c6fd8ebd_abs",
+            "f8036905_1",
+            "sharegpt_8T6d65A_83",
+            "sharegpt_9l7gjYP_17",
+            "94bc18df_3",
+            "3301f749_1"
+          ],
+          "current_mode_recall_at_5": null,
+          "primary_only_recall_at_5": null,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": null,
+          "assembly_layer_tokens": {
+            "L0": 203,
+            "L1": 0,
+            "L2": 0,
+            "L3": 1117
+          },
+          "truncated_source_ids": [
+            "answer_c6fd8ebd_abs"
+          ],
+          "assembly_ms": 479.84879999785335,
+          "ttft_ms": 1025.963199997932,
+          "foreground_tokens": 2536,
+          "foreground_token_source": "provider",
+          "background_tokens": 326465,
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 120
+        }
+      }
+    },
+    {
+      "benchmark": "longmemeval",
+      "question_id": "0a995998",
+      "corpus_id": "0a995998",
+      "task": "multi-session",
+      "official_task": "multi-session",
+      "question": "How many items of clothing do I need to pick up or return from a store?",
+      "answer": 3,
+      "source_session_count": 44,
+      "source_turn_count": 484,
+      "evidence_unit": "turn",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 339909,
+      "evidence_ids": [
+        "answer_afa9873b_2:11",
+        "answer_afa9873b_3:7",
+        "answer_afa9873b_1:5"
+      ],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "The record doesn't say how many items of clothing you need to pick up or return — that information is unavailable.",
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.0,
+          "assembly_ms": 1.797,
+          "ttft_ms": 464.985,
+          "foreground_tokens": 2200,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 106
+        },
+        "Naive-RAG": {
+          "hypothesis": "You need to pick up one item: the new pair of boots from Zara (exchanged on 2/5). The record doesn't mention any items to return, so one pickup is the only confirmed item.",
+          "current_mode_recall_at_5": 0.3333333333333333,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.3333333333333333,
+          "assembly_ms": 95.848,
+          "ttft_ms": 435.399,
+          "foreground_tokens": 1600,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 127
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "根据记录，有两项：海军蓝西装外套的干洗取件，以及从 Zara 取回已换好尺码的靴子。",
+          "query_mode": "current",
+          "top5_source_ids": [
+            "answer_afa9873b_1:6",
+            "answer_afa9873b_1:5",
+            "answer_afa9873b_1:8",
+            "answer_afa9873b_1:7",
+            "answer_afa9873b_2:2",
+            "answer_afa9873b_2:1",
+            "answer_afa9873b_3:8",
+            "answer_afa9873b_3:7",
+            "439f9ed8_3:11"
+          ],
+          "top5_source_pairs": [
+            [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_1:6"
+            ],
+            [
+              "answer_afa9873b_1:7",
+              "answer_afa9873b_1:8"
+            ],
+            [
+              "answer_afa9873b_2:1",
+              "answer_afa9873b_2:2"
+            ],
+            [
+              "answer_afa9873b_3:7",
+              "answer_afa9873b_3:8"
+            ]
+          ],
+          "injected_source_ids": [
+            "answer_afa9873b_1:7",
+            "answer_afa9873b_2:1",
+            "answer_afa9873b_3:7",
+            "answer_afa9873b_3:1",
+            "439f9ed8_3:9",
+            "afbd7193_2:1",
+            "answer_afa9873b_1:5",
+            "answer_afa9873b_1:6",
+            "answer_afa9873b_1:8",
+            "answer_afa9873b_2:2"
+          ],
+          "current_mode_recall_at_5": 0.6666666666666666,
+          "primary_only_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.6666666666666666,
+          "assembly_layer_tokens": {
+            "L0": 145,
+            "L1": 0,
+            "L2": 0,
+            "L3": 1179
+          },
+          "truncated_source_ids": [
+            "answer_afa9873b_1:6",
+            "answer_afa9873b_1:8",
+            "answer_afa9873b_2:2"
+          ],
+          "assembly_ms": 721.7500000006112,
+          "ttft_ms": 1098.1496000022162,
+          "foreground_tokens": 2435,
+          "foreground_token_source": "provider",
+          "background_tokens": 339909,
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 115
+        }
+      }
+    },
+    {
+      "benchmark": "longmemeval",
+      "question_id": "8a2466db",
+      "corpus_id": "8a2466db",
+      "task": "single-session-preference",
+      "official_task": "single-session-preference",
+      "question": "Can you recommend some resources where I can learn more about video editing?",
+      "answer": "The user would prefer responses that suggest resources specifically tailored to Adobe Premiere Pro, especially those that delve into its advanced settings. They might not prefer general video editing resources or resources related to other video editing software.",
+      "source_session_count": 50,
+      "source_turn_count": 508,
+      "evidence_unit": "turn",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 337649,
+      "evidence_ids": [
+        "answer_edb03329:1"
+      ],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "I don't have any recorded information about your preferences or past conversations regarding video editing, so the record provides no relevant basis for recommending specific resources. I can't say the answer is unavailable outright, but I can't ground a recommendation in anything from these conversations. As a general suggestion, you might look at free tutorials on YouTube, Adobe's own learning resources, and structured courses on platforms like LinkedIn Learning or Coursera — but please note this isn't based on anything recorded about you.",
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.0,
+          "assembly_ms": 0.138,
+          "ttft_ms": 367.003,
+          "foreground_tokens": 2393,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 222
+        },
+        "Naive-RAG": {
+          "hypothesis": "The record doesn't include any resources for learning more about video editing — the assistant reply that day (2023/05/22) discussed live video vs. animation for training and didn't address learning resources. So a grounded recommendation isn't available.",
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 1.0,
+          "assembly_ms": 110.911,
+          "ttft_ms": 359.806,
+          "foreground_tokens": 532,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 175
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "你之前在2023年5月21日问过通过Adobe Premiere Pro学习视频编辑，以下是当时给你的一些资源，仍然值得参考：\n\n- **在线课程平台**：Udemy、LinkedIn Learning、Skillshare\n- **社区与论坛**：Reddit 的 r/premierepro、Adobe 的 Premiere Pro 官方论坛\n\n如果想从更系统的角度入手，也可以先从时间线面板（Timeline Panel）和 Lumetri 颜色面板的 Creative、Curves 分区练起，这两块是你此前特别问过的方向。",
+          "query_mode": "current",
+          "top5_source_ids": [
+            "answer_edb03329:2",
+            "answer_edb03329:1",
+            "answer_edb03329:11",
+            "84f2d563_1:9",
+            "a2e2cb72_3:1",
+            "6dcf5fa0_1:11"
+          ],
+          "top5_source_pairs": [
+            [
+              "answer_edb03329:1",
+              "answer_edb03329:2"
+            ]
+          ],
+          "injected_source_ids": [
+            "84f2d563_1:9",
+            "a2e2cb72_3:1",
+            "898bef66:5",
+            "3392c0c7:7",
+            "sharegpt_1MKqbAt_0:5",
+            "sharegpt_Ny6xFzC_0:7",
+            "answer_edb03329:1",
+            "answer_edb03329:2",
+            "answer_edb03329:11",
+            "6dcf5fa0_1:11",
+            "6dcf5fa0_1:5",
+            "sharegpt_osTHjYi_0:1",
+            "sharegpt_osTHjYi_0:2"
+          ],
+          "current_mode_recall_at_5": 1.0,
+          "primary_only_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 1.0,
+          "assembly_layer_tokens": {
+            "L0": 188,
+            "L1": 0,
+            "L2": 0,
+            "L3": 1179
+          },
+          "truncated_source_ids": [
+            "answer_edb03329:2",
+            "sharegpt_osTHjYi_0:2"
+          ],
+          "assembly_ms": 563.0184000001464,
+          "ttft_ms": 754.9201000001631,
+          "foreground_tokens": 2552,
+          "foreground_token_source": "provider",
+          "background_tokens": 337649,
+          "rule_correct": false,
+          "judge_correct": true,
+          "judge_tokens": 245
+        }
+      }
+    },
+    {
+      "benchmark": "longmemeval",
+      "question_id": "gpt4_59149c77",
+      "corpus_id": "gpt4_59149c77",
+      "task": "temporal-reasoning",
+      "official_task": "temporal-reasoning",
+      "question": "How many days passed between my visit to the Museum of Modern Art (MoMA) and the 'Ancient Civilizations' exhibit at the Metropolitan Museum of Art?",
+      "answer": "7 days. 8 days (including the last day) is also acceptable.",
+      "source_session_count": 48,
+      "source_turn_count": 484,
+      "evidence_unit": "turn",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 334943,
+      "evidence_ids": [
+        "answer_d00ba6d0_1:1",
+        "answer_d00ba6d0_2:7"
+      ],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "The record provides no information about visits to MoMA or the Metropolitan Museum of Art, so the number of days between them is unavailable.",
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.0,
+          "assembly_ms": 0.358,
+          "ttft_ms": 383.467,
+          "foreground_tokens": 1801,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 157
+        },
+        "Naive-RAG": {
+          "hypothesis": "The record does not provide a basis to answer: the only \"Ancient Civilizations\" exhibit visit mentioned was in the 2023/01/15 session, but there is no recorded date for a visit to the Museum of Modern Art (MoMA) — the 06:34 entry only says \"today\" without naming MoMA. So the number of days between the two visits is unavailable.",
+          "current_mode_recall_at_5": 0.5,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.5,
+          "assembly_ms": 118.821,
+          "ttft_ms": 410.247,
+          "foreground_tokens": 1594,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 210
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "**7 days.**\n\n- MoMA guided tour: 2023/01/08 (Sun)\n- \"Ancient Civilizations\" exhibit at the Met: 2023/01/15 (Sun)",
+          "query_mode": "history",
+          "top5_source_ids": [
+            "answer_d00ba6d0_2:8",
+            "answer_d00ba6d0_2:7",
+            "ab520c81_1:3",
+            "f04fae0a:9",
+            "6e672b84_1:9",
+            "answer_d00ba6d0_1:2",
+            "answer_d00ba6d0_1:1"
+          ],
+          "top5_source_pairs": [
+            [
+              "answer_d00ba6d0_2:7",
+              "answer_d00ba6d0_2:8"
+            ],
+            [
+              "answer_d00ba6d0_1:1",
+              "answer_d00ba6d0_1:2"
+            ]
+          ],
+          "injected_source_ids": [
+            "ab520c81_1:3",
+            "f04fae0a:9",
+            "answer_d00ba6d0_2:7",
+            "answer_d00ba6d0_2:8",
+            "6e672b84_1:9",
+            "answer_d00ba6d0_1:1",
+            "answer_d00ba6d0_1:2"
+          ],
+          "current_mode_recall_at_5": 1.0,
+          "primary_only_recall_at_5": 0.0,
+          "history_tool_assisted_recall": 0.0,
+          "injection_hit_rate": 1.0,
+          "assembly_layer_tokens": {
+            "L0": 152,
+            "L1": 0,
+            "L2": 0,
+            "L3": 1113
+          },
+          "truncated_source_ids": [
+            "answer_d00ba6d0_2:8",
+            "answer_d00ba6d0_1:2"
+          ],
+          "assembly_ms": 526.2263000004168,
+          "ttft_ms": 793.9724999996542,
+          "foreground_tokens": 2364,
+          "foreground_token_source": "provider",
+          "background_tokens": 334943,
+          "rule_correct": true,
+          "judge_correct": true,
+          "judge_tokens": 175
+        }
+      }
+    },
+    {
+      "benchmark": "longmemeval",
+      "question_id": "6a1eabeb",
+      "corpus_id": "6a1eabeb",
+      "task": "knowledge-update",
+      "official_task": "knowledge-update",
+      "question": "What was my personal best time in the charity 5K run?",
+      "answer": "25 minutes and 50 seconds (or 25:50)",
+      "source_session_count": 40,
+      "source_turn_count": 413,
+      "evidence_unit": "turn",
+      "reused_replay": true,
+      "carried_background_ledger_tokens": 299992,
+      "evidence_ids": [
+        "answer_a25d4a91_1:5",
+        "answer_a25d4a91_2:1"
+      ],
+      "unresolved_evidence_ids": [],
+      "results": {
+        "Recent-Truncate": {
+          "hypothesis": "Your personal best time was 25:50, as mentioned in the recorded conversation.",
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 0.0,
+          "assembly_ms": 0.089,
+          "ttft_ms": 425.003,
+          "foreground_tokens": 2228,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": true,
+          "judge_tokens": 113
+        },
+        "Naive-RAG": {
+          "hypothesis": "27:12",
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null,
+          "injection_hit_rate": 1.0,
+          "assembly_ms": 89.064,
+          "ttft_ms": 358.277,
+          "foreground_tokens": 1170,
+          "background_tokens": 0,
+          "foreground_token_source": "provider",
+          "rule_correct": false,
+          "judge_correct": false,
+          "judge_tokens": 99
+        },
+        "Full-Context": {
+          "skipped": "full_context_exceeds_window"
+        },
+        "MemWeave": {
+          "hypothesis": "You told me on 2023/05/23 that your personal best in a charity 5K was 27:12. Later, on 2023/05/30, my reply mentioned a best of 25:50, so your record may have improved in between — the 27:12 figure is the one you stated yourself.",
+          "query_mode": "current",
+          "top5_source_ids": [
+            "answer_a25d4a91_1:6",
+            "answer_a25d4a91_1:5",
+            "answer_a25d4a91_2:2",
+            "answer_a25d4a91_2:12",
+            "answer_a25d4a91_2:11",
+            "4aaf678f_3:1",
+            "5b71808d:9"
+          ],
+          "top5_source_pairs": [
+            [
+              "answer_a25d4a91_1:5",
+              "answer_a25d4a91_1:6"
+            ],
+            [
+              "answer_a25d4a91_2:11",
+              "answer_a25d4a91_2:12"
+            ]
+          ],
+          "injected_source_ids": [
+            "answer_a25d4a91_2:11",
+            "d8cc8b5c_5:7",
+            "ultrachat_561259:11",
+            "0b0bc8ae_2:1",
+            "answer_a25d4a91_1:5",
+            "answer_a25d4a91_1:6",
+            "answer_a25d4a91_2:2",
+            "answer_a25d4a91_2:12",
+            "4aaf678f_3:1"
+          ],
+          "current_mode_recall_at_5": 0.5,
+          "primary_only_recall_at_5": 0.0,
+          "history_tool_assisted_recall": 0.0,
+          "injection_hit_rate": 0.5,
+          "assembly_layer_tokens": {
+            "L0": 142,
+            "L1": 0,
+            "L2": 0,
+            "L3": 1182
+          },
+          "truncated_source_ids": [
+            "answer_a25d4a91_1:6",
+            "answer_a25d4a91_2:2",
+            "answer_a25d4a91_2:12",
+            "4aaf678f_3:1"
+          ],
+          "assembly_ms": 437.0814000030805,
+          "ttft_ms": 737.5089000015578,
+          "foreground_tokens": 2434,
+          "foreground_token_source": "provider",
+          "background_tokens": 299992,
+          "rule_correct": false,
+          "judge_correct": true,
+          "judge_tokens": 167
+        }
+      }
+    }
+  ],
+  "provider_budget": {
+    "limit": 150000,
+    "reported_model_tokens": 35266,
+    "unreported_token_reserve": 0,
+    "stopped_reason": null,
+    "http_error_attempts": {}
+  }
+}

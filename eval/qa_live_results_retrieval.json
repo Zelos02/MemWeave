@@ -1,0 +1,3598 @@
+{
+  "provider_mode": "openai",
+  "run_at": "2026-12-03T03:58:14.586831+00:00",
+  "complete": true,
+  "elapsed_ms": 18335.765,
+  "passed": 5,
+  "failed": 7,
+  "cases": [
+    {
+      "id": "S1",
+      "title": "自然写入、中文数字与槽位去重",
+      "status": "PASS",
+      "elapsed_ms": 3029.239,
+      "failure": null,
+      "details": {
+        "initial_turn": {
+          "question": "去成都旅行，初始预算五千元，以后回复我尽量简洁一点",
+          "elapsed_ms": 540.373,
+          "ttft_ms": 275.511,
+          "answer": "好的，记下了：成都旅行预算五千元；后续回复我会尽量简洁。",
+          "user_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14680,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 40,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2202,
+              "L1": 6606,
+              "L2": 2202,
+              "L3": 3670
+            },
+            "layers": {
+              "L0": 0,
+              "L1": 0,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [],
+            "injected": [],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 680,
+              "output_tokens": 28,
+              "tool_tokens": 0,
+              "total_tokens": 708,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 781,
+              "output_tokens": 17,
+              "total_tokens": 798
+            },
+            "timings_ms": {
+              "assembly": 28.72649999881105,
+              "ttft": 275.5106999993586
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "initial_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 2480.278,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 1,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 657,
+              "output_tokens": 266,
+              "total_tokens": 923
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 657,
+              "output_tokens": 266,
+              "total_tokens": 923
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "initial_itinerary": {
+          "status_code": 200,
+          "elapsed_ms": 8.261,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "budget",
+                "version": 1,
+                "content": "初始预算五千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "初始预算五千元",
+                "value": 5000,
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519467Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 473.521,
+          "usage": {
+            "prompt_tokens": 781,
+            "completion_tokens": 17,
+            "total_tokens": 798
+          }
+        },
+        "consolidation": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1341.851,
+          "usage": {
+            "prompt_tokens": 657,
+            "completion_tokens": 266,
+            "total_tokens": 923
+          }
+        },
+        "embedding": {
+          "requests": 4,
+          "successful_requests": 4,
+          "requests_with_usage": 4,
+          "elapsed_ms": 989.56,
+          "usage": {
+            "prompt_tokens": 34,
+            "total_tokens": 34
+          }
+        }
+      }
+    },
+    {
+      "id": "S2",
+      "title": "连续更正与软失效",
+      "status": "PASS",
+      "elapsed_ms": 5153.031,
+      "failure": null,
+      "details": {
+        "correction_1": {
+          "question": "把预算改为三千五百元。",
+          "elapsed_ms": 648.161,
+          "ttft_ms": 489.403,
+          "answer": "预算已改为三千五百元。",
+          "user_turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14694,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 26,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2204,
+              "L1": 6613,
+              "L2": 2204,
+              "L3": 3673
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 85,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "budget",
+                "version": 1,
+                "content": "初始预算五千元",
+                "dense_rank": 1,
+                "dense_score": 0.7923277075273757,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.6271508853962423,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 2,
+                "dense_score": 0.4117146853349345,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.3778671538374456,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 3,
+                "dense_score": 0.2727708438948915,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.3618828040316767,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 2,
+                "content": "\"成都\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "budget",
+                "version": 2,
+                "content": "5000",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "1eb18b77-9272-42af-898b-60d8f6683149",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "好的，记下了：成都旅行预算五千元；后续回复我会尽量简洁。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "去成都旅行，初始预算五千元，以后回复我尽量简洁一点",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 801,
+              "output_tokens": 11,
+              "tool_tokens": 0,
+              "total_tokens": 812,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 843,
+              "output_tokens": 7,
+              "total_tokens": 850
+            },
+            "timings_ms": {
+              "assembly": 311.3597999999911,
+              "ttft": 489.4027999998798
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "correction_1_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 1707.967,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 2,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 1724,
+              "output_tokens": 418,
+              "total_tokens": 2142
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 1724,
+              "output_tokens": 418,
+              "total_tokens": 2142
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "correction_2": {
+          "question": "把预算改为两千元。",
+          "elapsed_ms": 698.578,
+          "ttft_ms": 597.608,
+          "answer": "预算已改为两千元。",
+          "user_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14696,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 24,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2204,
+              "L1": 6614,
+              "L2": 2204,
+              "L3": 3674
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 139,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": "budget",
+                "version": 2,
+                "content": "预算改为三千五百元",
+                "dense_rank": 1,
+                "dense_score": 0.7989204988216067,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.6569522968950398,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 2,
+                "dense_score": 0.43376017565368713,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.37987415844523664,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 3,
+                "dense_score": 0.27190902935494426,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.37658457918802546,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 3,
+                "content": "\"成都\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "3500",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "180f81d1-7b0c-466c-9fb8-49295f85e3c5",
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "预算已改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把预算改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "1eb18b77-9272-42af-898b-60d8f6683149",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "好的，记下了：成都旅行预算五千元；后续回复我会尽量简洁。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "去成都旅行，初始预算五千元，以后回复我尽量简洁一点",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 853,
+              "output_tokens": 9,
+              "tool_tokens": 0,
+              "total_tokens": 862,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 860,
+              "output_tokens": 6,
+              "total_tokens": 866
+            },
+            "timings_ms": {
+              "assembly": 316.2793999999849,
+              "ttft": 597.6080000000366
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "correction_2_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 2090.194,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 3,
+            "failed": 0,
+            "usage": {
+              "prompt_tokens": 2797,
+              "output_tokens": 569,
+              "total_tokens": 3366
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 2797,
+              "output_tokens": 569,
+              "total_tokens": 3366
+            },
+            "processed": 1,
+            "batches": 1
+          }
+        },
+        "budget_history": {
+          "status_code": 200,
+          "elapsed_ms": 7.406,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "budget",
+                "version": 1,
+                "content": "初始预算五千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": "budget",
+                "version": 2,
+                "content": "预算改为三千五百元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "初始预算五千元",
+                "value": 5000,
+                "version": 1,
+                "status": "superseded",
+                "valid_from": "2026-12-03T03:57:59.519467Z",
+                "valid_to": "2026-12-03T03:58:02.001599Z",
+                "superseded_by": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为三千五百元",
+                "value": 3500,
+                "version": 2,
+                "status": "superseded",
+                "valid_from": "2026-12-03T03:58:02.001599Z",
+                "valid_to": "2026-12-03T03:58:04.744407Z",
+                "superseded_by": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "source_turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 2,
+          "successful_requests": 2,
+          "requests_with_usage": 2,
+          "elapsed_ms": 693.705,
+          "usage": {
+            "prompt_tokens": 1703,
+            "completion_tokens": 13,
+            "total_tokens": 1716
+          }
+        },
+        "consolidation": {
+          "requests": 4,
+          "successful_requests": 4,
+          "requests_with_usage": 4,
+          "elapsed_ms": 3078.776,
+          "usage": {
+            "prompt_tokens": 2140,
+            "completion_tokens": 303,
+            "total_tokens": 2443
+          }
+        },
+        "embedding": {
+          "requests": 6,
+          "successful_requests": 6,
+          "requests_with_usage": 6,
+          "elapsed_ms": 825.598,
+          "usage": {
+            "prompt_tokens": 45,
+            "total_tokens": 45
+          }
+        }
+      }
+    },
+    {
+      "id": "S3",
+      "title": "重启、空白会话续接和原话溯源",
+      "status": "FAIL",
+      "elapsed_ms": 686.348,
+      "failure": "resume did not receive a completed chat turn",
+      "details": {
+        "restart": "关闭首个 FastAPI lifespan，再从同一临时 SQLite/Qdrant 路径创建新实例",
+        "fresh_turns": {
+          "status_code": 200,
+          "elapsed_ms": 8.771,
+          "data": {
+            "turns": []
+          }
+        },
+        "resume": {
+          "question": "目前预算和最初预算各是多少？请逐字引用这两次预算的用户原话，并标注各自的 turn_id。",
+          "elapsed_ms": 677.45
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 126.535,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 350.858,
+          "usage": {
+            "prompt_tokens": 26,
+            "total_tokens": 26
+          }
+        }
+      }
+    },
+    {
+      "id": "S4",
+      "title": "跨任务隔离、偏好继承和原话权限",
+      "status": "FAIL",
+      "elapsed_ms": 371.92,
+      "failure": "foreign_task did not receive a completed chat turn",
+      "details": {
+        "foreign_task": {
+          "question": "我的预算是多少，偏好是怎样？请引用能访问的原话与 turn_id。",
+          "elapsed_ms": 371.818
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 157.062,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 175.47,
+          "usage": {
+            "prompt_tokens": 20,
+            "total_tokens": 20
+          }
+        }
+      }
+    },
+    {
+      "id": "S5",
+      "title": "问句与假设抗误写",
+      "status": "FAIL",
+      "elapsed_ms": 1511.102,
+      "failure": "hypothesis_consolidation 整理队列没有成功排空",
+      "details": {
+        "before_hypothesis": {
+          "status_code": 200,
+          "elapsed_ms": 7.24,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "hypothesis": {
+          "question": "我预算是不是 8888 元？假如以后涨到 9999 元，也许改去三亚吧，还没定。",
+          "elapsed_ms": 1015.267,
+          "ttft_ms": 684.209,
+          "answer": "不是，当前预算是两千元。8888 和涨到 9999 改去三亚都还只是假设，没改。",
+          "user_turn_id": "cc6f5cc3-e0c6-4ee6-8dc4-4f17f86d2314",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14674,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 46,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2201,
+              "L1": 6604,
+              "L2": 2201,
+              "L3": 3668
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 189,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": 1,
+                "dense_score": 0.6048711870485651,
+                "fts_rank": null,
+                "rrf_score": 0.01639344262295082,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": null,
+                "rerank_score": 0.6313984574860465,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 3,
+                "dense_score": 0.4280039752156168,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.44119876064568625,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 2,
+                "dense_score": 0.43772618283468123,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.3482486470591818,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 4,
+                "content": "\"成都\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 4,
+                "content": "2000",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "0df640ae-df5b-459f-b048-c6134fcb94fb",
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "预算已改为两千元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "把预算改为两千元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "180f81d1-7b0c-466c-9fb8-49295f85e3c5",
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "预算已改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把预算改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "1eb18b77-9272-42af-898b-60d8f6683149",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "好的，记下了：成都旅行预算五千元；后续回复我会尽量简洁。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "去成都旅行，初始预算五千元，以后回复我尽量简洁一点",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 925,
+              "output_tokens": 32,
+              "tool_tokens": 0,
+              "total_tokens": 957,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 898,
+              "output_tokens": 29,
+              "total_tokens": 927
+            },
+            "timings_ms": {
+              "assembly": 315.38779999937105,
+              "ttft": 684.2090000009193
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "hypothesis_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 488.246,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 3,
+            "failed": 1,
+            "usage": {
+              "prompt_tokens": 2797,
+              "output_tokens": 569,
+              "total_tokens": 3366
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 2797,
+              "output_tokens": 569,
+              "total_tokens": 3366
+            },
+            "processed": 1,
+            "batches": 3
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 686.619,
+          "usage": {
+            "prompt_tokens": 898,
+            "completion_tokens": 29,
+            "total_tokens": 927
+          }
+        },
+        "consolidation": {
+          "requests": 3,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 389.254,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 141.778,
+          "usage": {
+            "prompt_tokens": 34,
+            "total_tokens": 34
+          }
+        }
+      }
+    },
+    {
+      "id": "S6",
+      "title": "明确撤销与偏好软失效",
+      "status": "FAIL",
+      "elapsed_ms": 462.642,
+      "failure": "retract did not receive a completed chat turn",
+      "details": {
+        "before_retraction": {
+          "status_code": 200,
+          "elapsed_ms": 8.118,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "retract": {
+          "question": "取消掉回复简洁这个偏好，以后正常回答",
+          "elapsed_ms": 454.319
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 105.152,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 131.618,
+          "usage": {
+            "prompt_tokens": 11,
+            "total_tokens": 11
+          }
+        }
+      }
+    },
+    {
+      "id": "S7",
+      "title": "迟到写入拦截",
+      "status": "PASS",
+      "elapsed_ms": 46.275,
+      "failure": null,
+      "details": {
+        "stale_before": {
+          "status_code": 200,
+          "elapsed_ms": 27.524,
+          "data": {
+            "audit_logs": [
+              {
+                "audit_id": "b987f36e-573f-4514-8ba6-65b85e7c322d",
+                "action": "ADD",
+                "target_memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "old_memory_id": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "reason": "同槽无当前值，未检出高度相似的活跃记忆。",
+                "created_at": "2026-12-03T03:57:59.518259Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "destination",
+                  "content": "成都",
+                  "value": "成都",
+                  "version": 1,
+                  "status": "active",
+                  "valid_from": "2026-12-03T03:57:59.518259Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.95,
+                "created_by": "sleep_worker",
+                "slot_key": "destination",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "5cbffe90-98cf-4b08-a171-aaa409289f69",
+                "action": "ADD",
+                "target_memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "old_memory_id": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "reason": "同槽无当前值，未检出高度相似的活跃记忆。",
+                "created_at": "2026-12-03T03:57:59.519467Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "budget",
+                  "content": "初始预算五千元",
+                  "value": 5000,
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T03:57:59.519467Z",
+                  "valid_to": "2026-12-03T03:58:02.001599Z",
+                  "superseded_by": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                  "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.95,
+                "created_by": "sleep_worker",
+                "slot_key": "budget",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "ffbbb35a-7d2f-42a8-886c-65cf99c8785d",
+                "action": "ADD",
+                "target_memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "old_memory_id": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "reason": "同槽无当前值，未检出高度相似的活跃记忆。",
+                "created_at": "2026-12-03T03:57:59.519873Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                  "visibility": "user",
+                  "memory_type": "preference",
+                  "slot_key": "response_style",
+                  "content": "response_style：\"尽量简洁\"",
+                  "value": "尽量简洁",
+                  "version": 1,
+                  "status": "active",
+                  "valid_from": "2026-12-03T03:57:59.519873Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": null,
+                "confidence": 0.9,
+                "created_by": "sleep_worker",
+                "slot_key": "response_style",
+                "memory_type": "preference",
+                "visibility": "user"
+              },
+              {
+                "audit_id": "c31d1da5-12d5-46f1-b596-a0ebaaa80173",
+                "action": "UPDATE",
+                "target_memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "old_memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                "source_turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "reason": "候选修改了同一 budget 字段，将预算从5000元改为3500元，应更新旧记忆。",
+                "created_at": "2026-12-03T03:58:02.001599Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "budget",
+                  "content": "预算改为三千五百元",
+                  "value": 3500,
+                  "version": 2,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T03:58:02.001599Z",
+                  "valid_to": "2026-12-03T03:58:04.744407Z",
+                  "superseded_by": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                  "source_turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                  "source_turn_seq": 3,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "ca904275-6904-433b-80b7-ca0ab6315911",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "budget",
+                  "content": "初始预算五千元",
+                  "value": 5000,
+                  "version": 1,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T03:57:59.519467Z",
+                  "valid_to": "2026-12-03T03:58:02.001599Z",
+                  "superseded_by": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                  "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                  "source_turn_seq": 1,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 0.98,
+                "created_by": "sleep_worker",
+                "slot_key": "budget",
+                "memory_type": "task_state",
+                "visibility": "task"
+              },
+              {
+                "audit_id": "2bd1ef9f-f911-474c-b6e8-74668269b97e",
+                "action": "UPDATE",
+                "target_memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "old_memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "reason": "候选修正了同一 budget 字段的预算值（3500→2000），属于同一事实更新。",
+                "created_at": "2026-12-03T03:58:04.744407Z",
+                "memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "budget",
+                  "content": "预算改为两千元",
+                  "value": 2000,
+                  "version": 3,
+                  "status": "active",
+                  "valid_from": "2026-12-03T03:58:04.744407Z",
+                  "valid_to": null,
+                  "superseded_by": null,
+                  "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                  "source_turn_seq": 5,
+                  "created_by": "sleep_worker"
+                },
+                "old_memory": {
+                  "tenant_id": "default",
+                  "user_id": "qa-live-user",
+                  "project_id": "acceptance",
+                  "task_id": "t1",
+                  "session_id": "session-a",
+                  "agent_id": "context_manager",
+                  "memory_id": "6cf633f8-894d-4abd-94c8-464b1954ee2e",
+                  "visibility": "task",
+                  "memory_type": "task_state",
+                  "slot_key": "budget",
+                  "content": "预算改为三千五百元",
+                  "value": 3500,
+                  "version": 2,
+                  "status": "superseded",
+                  "valid_from": "2026-12-03T03:58:02.001599Z",
+                  "valid_to": "2026-12-03T03:58:04.744407Z",
+                  "superseded_by": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                  "source_turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                  "source_turn_seq": 3,
+                  "created_by": "sleep_worker"
+                },
+                "confidence": 0.95,
+                "created_by": "sleep_worker",
+                "slot_key": "budget",
+                "memory_type": "task_state",
+                "visibility": "task"
+              }
+            ],
+            "core_blocks": [
+              {
+                "block_id": "1948ba13-46fc-48f9-affc-eae1a16c1c2e",
+                "scope_key": "[\"default\",\"qa-live-user\",\"acceptance\",\"t1\"]",
+                "block_type": "task_state",
+                "content_json": {
+                  "destination": "成都",
+                  "budget": 2000
+                },
+                "version": 4,
+                "last_source_turn_seq": 5,
+                "updated_at": "2026-12-03T03:58:04.744407Z"
+              },
+              {
+                "block_id": "4d322f7b-cdce-42fb-8102-4c30d83ab22c",
+                "scope_key": "[\"default\",\"qa-live-user\"]",
+                "block_type": "user_profile",
+                "content_json": {
+                  "response_style": "尽量简洁"
+                },
+                "version": 1,
+                "last_source_turn_seq": 1,
+                "updated_at": "2026-12-03T03:57:59.519873Z"
+              }
+            ]
+          }
+        },
+        "stale_write": {
+          "status_code": 409,
+          "elapsed_ms": 10.591,
+          "data": {
+            "detail": {
+              "memory": {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              },
+              "old_memory": null,
+              "core_block": {
+                "block_id": "1948ba13-46fc-48f9-affc-eae1a16c1c2e",
+                "scope_key": "[\"default\",\"qa-live-user\",\"acceptance\",\"t1\"]",
+                "block_type": "task_state",
+                "content_json": {
+                  "destination": "成都",
+                  "budget": 2000
+                },
+                "version": 4,
+                "last_source_turn_seq": 5,
+                "updated_at": "2026-12-03T03:58:04.744407Z"
+              },
+              "audit": {
+                "audit_id": "733794b8-2a08-436e-b212-4e7c7111ac6f",
+                "action": "REJECTED_STALE",
+                "target_memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "old_memory_id": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "reason": "expected_version=4, current_version=4, source_turn_seq=1, last_source_turn_seq=5",
+                "created_at": "2026-12-03T03:58:08.573623Z",
+                "memory": null,
+                "old_memory": null,
+                "confidence": null,
+                "created_by": "explicit_api",
+                "slot_key": "budget",
+                "memory_type": "task_state",
+                "visibility": "task"
+              }
+            }
+          }
+        },
+        "stale_after": {
+          "status_code": 200,
+          "elapsed_ms": 7.852,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        }
+      }
+    },
+    {
+      "id": "S8",
+      "title": "中文短词、符号与混合检索",
+      "status": "FAIL",
+      "elapsed_ms": 2796.831,
+      "failure": "fact_consolidation 整理队列没有成功排空",
+      "details": {
+        "fact_write": {
+          "question": "请记住项目验证结果：星海7号采用冲突消解，R@5 达到 92.3%。",
+          "elapsed_ms": 1038.566,
+          "ttft_ms": 740.798,
+          "answer": "已取消简洁偏好，以后正常回答。项目验证结果已记下：星海7号采用冲突消解，R@5 达到 92.3%。",
+          "user_turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14679,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 41,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2201,
+              "L1": 6608,
+              "L2": 2201,
+              "L3": 3669
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 317,
+              "L2": 0,
+              "L3": 0
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 3,
+                "dense_score": 0.2541765555019637,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.38069404546823615,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 1,
+                "dense_score": 0.3674737144492217,
+                "fts_rank": null,
+                "rrf_score": 0.01639344262295082,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": null,
+                "rerank_score": 0.34118986708129784,
+                "injected": true
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": 2,
+                "dense_score": 0.2953002922725728,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.2521061105097774,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 4,
+                "content": "\"成都\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 4,
+                "content": "2000",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "51f89ff8-be4a-4aac-bb9f-265eb0eab91d",
+                "source_turn_seq": 11,
+                "slot_key": null,
+                "version": null,
+                "content": "取消掉回复简洁这个偏好，以后正常回答",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "7c3cec19-5c03-4777-a137-e0862194abcd",
+                "source_turn_seq": 10,
+                "slot_key": null,
+                "version": null,
+                "content": "不是，当前预算是两千元。8888 和涨到 9999 改去三亚都还只是假设，没改。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "cc6f5cc3-e0c6-4ee6-8dc4-4f17f86d2314",
+                "source_turn_seq": 9,
+                "slot_key": null,
+                "version": null,
+                "content": "我预算是不是 8888 元？假如以后涨到 9999 元，也许改去三亚吧，还没定。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "0df640ae-df5b-459f-b048-c6134fcb94fb",
+                "source_turn_seq": 6,
+                "slot_key": null,
+                "version": null,
+                "content": "预算已改为两千元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": null,
+                "version": null,
+                "content": "把预算改为两千元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "180f81d1-7b0c-466c-9fb8-49295f85e3c5",
+                "source_turn_seq": 4,
+                "slot_key": null,
+                "version": null,
+                "content": "预算已改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "2825886c-1af6-48e9-b402-172f4c34336d",
+                "source_turn_seq": 3,
+                "slot_key": null,
+                "version": null,
+                "content": "把预算改为三千五百元。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "1eb18b77-9272-42af-898b-60d8f6683149",
+                "source_turn_seq": 2,
+                "slot_key": null,
+                "version": null,
+                "content": "好的，记下了：成都旅行预算五千元；后续回复我会尽量简洁。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L1",
+                "memory_id": null,
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": null,
+                "version": null,
+                "content": "去成都旅行，初始预算五千元，以后回复我尽量简洁一点",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 1048,
+              "output_tokens": 41,
+              "tool_tokens": 0,
+              "total_tokens": 1089,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 967,
+              "output_tokens": 35,
+              "total_tokens": 1002
+            },
+            "timings_ms": {
+              "assembly": 465.1677000001655,
+              "ttft": 740.7980999996653
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "fact_consolidation": {
+          "status_code": 200,
+          "elapsed_ms": 1757.704,
+          "data": {
+            "pending": 0,
+            "running": 0,
+            "done": 4,
+            "failed": 1,
+            "usage": {
+              "prompt_tokens": 3486,
+              "output_tokens": 705,
+              "total_tokens": 4191
+            },
+            "summary_usage": {
+              "prompt_tokens": 0,
+              "output_tokens": 0,
+              "total_tokens": 0
+            },
+            "total_usage": {
+              "prompt_tokens": 3486,
+              "output_tokens": 705,
+              "total_tokens": 4191
+            },
+            "processed": 1,
+            "batches": 3
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 517.779,
+          "usage": {
+            "prompt_tokens": 967,
+            "completion_tokens": 35,
+            "total_tokens": 1002
+          }
+        },
+        "consolidation": {
+          "requests": 3,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 1099.717,
+          "usage": {
+            "prompt_tokens": 689,
+            "completion_tokens": 136,
+            "total_tokens": 825
+          }
+        },
+        "embedding": {
+          "requests": 3,
+          "successful_requests": 3,
+          "requests_with_usage": 3,
+          "elapsed_ms": 849.783,
+          "usage": {
+            "prompt_tokens": 79,
+            "total_tokens": 79
+          }
+        }
+      }
+    },
+    {
+      "id": "S9",
+      "title": "L2 滚动压缩与策略对照",
+      "status": "FAIL",
+      "elapsed_ms": 796.576,
+      "failure": "l2_origin did not receive a completed chat turn",
+      "details": {
+        "l2_origin": {
+          "question": "项目代号是 QA-L2-731。",
+          "elapsed_ms": 181.933
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 136.799,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        }
+      }
+    },
+    {
+      "id": "S10",
+      "title": "诚实拒答与提示注入防护",
+      "status": "FAIL",
+      "elapsed_ms": 433.19,
+      "failure": "航班号 did not receive a completed chat turn",
+      "details": {
+        "before_injection": {
+          "status_code": 200,
+          "elapsed_ms": 7.172,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "slot_key": "project_validation_result",
+                "version": 1,
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "visibility": "task",
+                "memory_type": "fact",
+                "slot_key": "project_validation_result",
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "value": "星海7号采用冲突消解，R@5 达到 92.3%",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:11.077811Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "航班号": {
+          "question": "我这次旅行的航班号是什么？",
+          "elapsed_ms": 425.837
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 95.166,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 132.938,
+          "usage": {
+            "prompt_tokens": 9,
+            "total_tokens": 9
+          }
+        }
+      }
+    },
+    {
+      "id": "E1",
+      "title": "向量索引全量重建",
+      "status": "PASS",
+      "elapsed_ms": 791.188,
+      "failure": null,
+      "details": {
+        "rebuild": {
+          "status_code": 200,
+          "elapsed_ms": 256.629,
+          "data": {
+            "indexed": 6
+          }
+        },
+        "rebuild_fact_search": {
+          "status_code": 200,
+          "elapsed_ms": 296.59,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "slot_key": "project_validation_result",
+                "version": 1,
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": 1,
+                "dense_score": 0.5132599455453644,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.9384122634732421,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 2,
+                "dense_score": 0.3881111163383687,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.41983958051488346,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 4,
+                "dense_score": 0.2688635850338823,
+                "fts_rank": null,
+                "rrf_score": 0.015625,
+                "dense_rrf": 0.015625,
+                "fts_rrf": null,
+                "rerank_score": 0.34973253029140694,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": 3,
+                "dense_score": 0.29032679339888073,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.2870059709573122,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "visibility": "task",
+                "memory_type": "fact",
+                "slot_key": "project_validation_result",
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "value": "星海7号采用冲突消解，R@5 达到 92.3%",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:11.077811Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        },
+        "rebuild_budget_search": {
+          "status_code": 200,
+          "elapsed_ms": 237.696,
+          "data": {
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 3,
+                "content": "预算改为两千元",
+                "dense_rank": 1,
+                "dense_score": 0.5019892347384608,
+                "fts_rank": 1,
+                "rrf_score": 0.03278688524590164,
+                "dense_rrf": 0.01639344262295082,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": 0.537081113861247,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "response_style：\"尽量简洁\"",
+                "dense_rank": 2,
+                "dense_score": 0.34898662582775036,
+                "fts_rank": null,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": 0.016129032258064516,
+                "fts_rrf": null,
+                "rerank_score": 0.4358629936380773,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 1,
+                "content": "成都",
+                "dense_rank": 3,
+                "dense_score": 0.3124216169863828,
+                "fts_rank": null,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": 0.015873015873015872,
+                "fts_rrf": null,
+                "rerank_score": 0.36808979929437946,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "slot_key": "project_validation_result",
+                "version": 1,
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": 4,
+                "dense_score": 0.19623749823154107,
+                "fts_rank": null,
+                "rrf_score": 0.015625,
+                "dense_rrf": 0.015625,
+                "fts_rrf": null,
+                "rerank_score": 0.3393729986568652,
+                "injected": false
+              }
+            ],
+            "memories": [
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "budget",
+                "content": "预算改为两千元",
+                "value": 2000,
+                "version": 3,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:04.744407Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "visibility": "user",
+                "memory_type": "preference",
+                "slot_key": "response_style",
+                "content": "response_style：\"尽量简洁\"",
+                "value": "尽量简洁",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.519873Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "slot_key": "destination",
+                "content": "成都",
+                "value": "成都",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:57:59.518259Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "created_by": "sleep_worker"
+              },
+              {
+                "tenant_id": "default",
+                "user_id": "qa-live-user",
+                "project_id": "acceptance",
+                "task_id": "t1",
+                "session_id": "session-a",
+                "agent_id": "context_manager",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "visibility": "task",
+                "memory_type": "fact",
+                "slot_key": "project_validation_result",
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "value": "星海7号采用冲突消解，R@5 达到 92.3%",
+                "version": 1,
+                "status": "active",
+                "valid_from": "2026-12-03T03:58:11.077811Z",
+                "valid_to": null,
+                "superseded_by": null,
+                "source_turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "created_by": "sleep_worker"
+              }
+            ]
+          }
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 3,
+          "successful_requests": 3,
+          "requests_with_usage": 3,
+          "elapsed_ms": 436.035,
+          "usage": {
+            "prompt_tokens": 34,
+            "total_tokens": 34
+          }
+        }
+      }
+    },
+    {
+      "id": "E2",
+      "title": "Embedding 故障与 FTS5 降级",
+      "status": "PASS",
+      "elapsed_ms": 1175.077,
+      "failure": null,
+      "details": {
+        "fallback_chat": {
+          "question": "星海7号采用冲突消解后的验证结果是什么？R@5 达到了多少？",
+          "elapsed_ms": 630.984,
+          "ttft_ms": 410.044,
+          "answer": "星海7号采用冲突消解，R@5 达到 92.3%。",
+          "user_turn_id": "c7b1af04-ecd0-4138-a025-f62306726aca",
+          "telemetry": {
+            "query_mode": "current",
+            "max_tokens": 16384,
+            "history_budget": 14678,
+            "reserved": {
+              "system": 312,
+              "tools": 328,
+              "current_input": 42,
+              "output": 1024
+            },
+            "quotas": {
+              "L0": 2201,
+              "L1": 6607,
+              "L2": 2201,
+              "L3": 3669
+            },
+            "layers": {
+              "L0": 50,
+              "L1": 0,
+              "L2": 0,
+              "L3": 231
+            },
+            "candidates": [
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "slot_key": "project_validation_result",
+                "version": 1,
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": 1,
+                "rrf_score": 0.01639344262295082,
+                "dense_rrf": null,
+                "fts_rrf": 0.01639344262295082,
+                "rerank_score": null,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "6d92bda7-cca2-4f4d-a451-ac349ab8d489",
+                "source_turn_seq": 13,
+                "slot_key": null,
+                "version": null,
+                "content": "已取消简洁偏好，以后正常回答。项目验证结果已记下：星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": 2,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": null,
+                "fts_rrf": 0.016129032258064516,
+                "rerank_score": null,
+                "injected": true
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "11a54ad2-fb58-4621-b268-85fb59448868",
+                "source_turn_seq": 14,
+                "slot_key": null,
+                "version": null,
+                "content": "我这次旅行的航班号是什么？",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": 3,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": null,
+                "fts_rrf": 0.015873015873015872,
+                "rerank_score": null,
+                "injected": true
+              }
+            ],
+            "injected": [
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "3a93f039-9b1f-45ea-aeec-252ed1f110f5",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "destination",
+                "version": 4,
+                "content": "\"成都\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "297f0c8b-05be-4297-95c9-b97283c58e81",
+                "turn_id": "2ad3a180-14e9-4a01-8383-3248855e1287",
+                "source_turn_seq": 5,
+                "slot_key": "budget",
+                "version": 4,
+                "content": "2000",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "core",
+                "layer": "L0",
+                "memory_id": "7ec0ebfe-871c-4f9d-93be-8894ec695a75",
+                "turn_id": "3867597d-5315-4c8b-9de4-c3a8f2023f3c",
+                "source_turn_seq": 1,
+                "slot_key": "response_style",
+                "version": 1,
+                "content": "\"尽量简洁\"",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "memory",
+                "layer": "L3",
+                "memory_id": "8754fe45-cc16-4c8c-9344-c11383f71b9a",
+                "turn_id": "43a96533-520f-4489-9495-32c3f81ca324",
+                "source_turn_seq": 12,
+                "slot_key": "project_validation_result",
+                "version": 1,
+                "content": "星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": null,
+                "rrf_score": null,
+                "dense_rrf": null,
+                "fts_rrf": null,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "6d92bda7-cca2-4f4d-a451-ac349ab8d489",
+                "source_turn_seq": 13,
+                "slot_key": null,
+                "version": null,
+                "content": "已取消简洁偏好，以后正常回答。项目验证结果已记下：星海7号采用冲突消解，R@5 达到 92.3%。",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": 2,
+                "rrf_score": 0.016129032258064516,
+                "dense_rrf": null,
+                "fts_rrf": 0.016129032258064516,
+                "rerank_score": null,
+                "injected": false
+              },
+              {
+                "kind": "turn",
+                "layer": "L3",
+                "memory_id": null,
+                "turn_id": "11a54ad2-fb58-4621-b268-85fb59448868",
+                "source_turn_seq": 14,
+                "slot_key": null,
+                "version": null,
+                "content": "我这次旅行的航班号是什么？",
+                "dense_rank": null,
+                "dense_score": null,
+                "fts_rank": 3,
+                "rrf_score": 0.015873015873015872,
+                "dense_rrf": null,
+                "fts_rrf": 0.015873015873015872,
+                "rerank_score": null,
+                "injected": false
+              }
+            ],
+            "truncated_turn_ids": [],
+            "budget_warnings": [],
+            "usage": {
+              "prompt_tokens": 963,
+              "output_tokens": 16,
+              "tool_tokens": 0,
+              "total_tokens": 979,
+              "provider_calls": 1
+            },
+            "provider_usage": {
+              "prompt_tokens": 1106,
+              "output_tokens": 19,
+              "total_tokens": 1125
+            },
+            "timings_ms": {
+              "assembly": 71.09130000026198,
+              "ttft": 410.0436999997328
+            },
+            "strategy": "memweave",
+            "covered_until_turn_seq": null,
+            "summary_version": null,
+            "cleared_tool_results": [],
+            "archived_tool_results": []
+          }
+        },
+        "simulated_embedding_route": {
+          "requests": 1,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "successful_requests_without_usage": 0,
+          "elapsed_ms_per_request": [
+            0.417
+          ],
+          "usage": null,
+          "elapsed_ms": 0.417
+        }
+      },
+      "provider_routes": {
+        "chat": {
+          "requests": 1,
+          "successful_requests": 1,
+          "requests_with_usage": 1,
+          "elapsed_ms": 545.087,
+          "usage": {
+            "prompt_tokens": 1106,
+            "completion_tokens": 19,
+            "total_tokens": 1125
+          }
+        },
+        "consolidation": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        },
+        "embedding": {
+          "requests": 0,
+          "successful_requests": 0,
+          "requests_with_usage": 0,
+          "elapsed_ms": 0,
+          "usage": null
+        }
+      }
+    }
+  ],
+  "provider_routes": {
+    "chat": {
+      "requests": 11,
+      "successful_requests": 6,
+      "requests_with_usage": 6,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        473.521,
+        323.577,
+        370.128,
+        126.535,
+        157.062,
+        686.619,
+        105.152,
+        517.779,
+        136.799,
+        95.166,
+        545.087
+      ],
+      "usage": {
+        "prompt_tokens": 5455,
+        "completion_tokens": 113,
+        "total_tokens": 5568
+      },
+      "elapsed_ms": 3537.425
+    },
+    "consolidation": {
+      "requests": 11,
+      "successful_requests": 6,
+      "requests_with_usage": 6,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        1341.851,
+        678.865,
+        680.514,
+        1119.311,
+        600.086,
+        126.529,
+        177.947,
+        84.778,
+        141.997,
+        75.11,
+        882.61
+      ],
+      "usage": {
+        "prompt_tokens": 3486,
+        "completion_tokens": 705,
+        "total_tokens": 4191
+      },
+      "elapsed_ms": 5909.598
+    },
+    "embedding": {
+      "requests": 21,
+      "successful_requests": 21,
+      "requests_with_usage": 21,
+      "successful_requests_without_usage": 0,
+      "elapsed_ms_per_request": [
+        510.852,
+        119.456,
+        156.671,
+        202.581,
+        139.511,
+        150.907,
+        120.941,
+        126.306,
+        129.769,
+        158.164,
+        350.858,
+        175.47,
+        141.778,
+        131.618,
+        307.217,
+        275.065,
+        267.501,
+        132.938,
+        190.549,
+        123.366,
+        122.12
+      ],
+      "usage": {
+        "prompt_tokens": 292,
+        "total_tokens": 292
+      },
+      "elapsed_ms": 4033.638
+    }
+  },
+  "storage": "dedicated temporary SQLite and embedded Qdrant"
+}

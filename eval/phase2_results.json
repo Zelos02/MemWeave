@@ -1,0 +1,792 @@
+{
+  "provider": "Offline fake chat, consolidation and embedding",
+  "phase1_reference": "eval/phase1_results.json",
+  "case_count": 12,
+  "history_case_count": 5,
+  "online_window": 4096,
+  "full_context_window": 16384,
+  "output_reserve": 384,
+  "retrieval_k": 5,
+  "method": {
+    "current_mode_recall_at_5": "Recall of the latest active evidence in initial ranked candidates. Earlier values are omitted from this denominator.",
+    "history_tool_assisted_recall": "For historical requests, recall of expected source turns in evidence actually sent by the history and provenance tools.",
+    "injection_hit_rate": "Recall of expected source turns across every prompt and tool layer.",
+    "tokens": "Foreground chat estimates use the shared offline UTF-8 counter. Background extraction and decision usage comes from the persisted consolidation status API after draining all fixture and query jobs. Embedding requests are outside these counters.",
+    "end_to_end_tokens": "Each variant is charged the same measured foreground fixture dialogue before its own query and any consolidation costs. Query-plus-background is reported separately.",
+    "latency": "In-process, fake-provider timings with nearest-rank P95."
+  },
+  "summary": {
+    "Recent-Truncate": {
+      "current_mode_recall_at_5": 0.0,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 0.0,
+      "answer_accuracy": 0,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.038,
+      "ttft_p95_ms": 2.033,
+      "foreground_setup_tokens": 254958,
+      "foreground_query_tokens": 3720,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 3720,
+      "end_to_end_tokens": 258678
+    },
+    "Naive-RAG": {
+      "current_mode_recall_at_5": 1.0,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 8.305,
+      "ttft_p95_ms": 9.944,
+      "foreground_setup_tokens": 254958,
+      "foreground_query_tokens": 6385,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 6385,
+      "end_to_end_tokens": 261343
+    },
+    "Full-Context": {
+      "current_mode_recall_at_5": null,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.125,
+      "ttft_p95_ms": 2.138,
+      "foreground_setup_tokens": 254958,
+      "foreground_query_tokens": 129421,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 129421,
+      "end_to_end_tokens": 384379
+    },
+    "MemWeave": {
+      "current_mode_recall_at_5": 1.0,
+      "history_tool_assisted_recall": 1.0,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 52.012,
+      "ttft_p95_ms": 52.234,
+      "foreground_setup_tokens": 254958,
+      "foreground_query_tokens": 51374,
+      "background_tokens": 264422,
+      "foreground_query_plus_background_tokens": 315796,
+      "end_to_end_tokens": 570754
+    }
+  },
+  "background": {
+    "jobs_done": 109,
+    "persisted_usage": {
+      "prompt_tokens": 254358,
+      "output_tokens": 10064,
+      "total_tokens": 264422
+    }
+  },
+  "state_update_checks": {
+    "automatic_soft_supersession": {
+      "passed": 13,
+      "attempted": 13
+    },
+    "explicit_late_source_rejection": {
+      "passed": 10,
+      "attempted": 10
+    }
+  },
+  "cases": [
+    {
+      "case": "成都",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19775,
+          "output_tokens": 783,
+          "total_tokens": 20558
+        },
+        "query": {
+          "prompt_tokens": 1112,
+          "output_tokens": 17,
+          "total_tokens": 1129
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.038,
+          "ttft_ms": 1.71,
+          "foreground_query_tokens": 291,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 8.305,
+          "ttft_ms": 9.944,
+          "foreground_query_tokens": 382,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.125,
+          "ttft_ms": 1.968,
+          "foreground_query_tokens": 10661,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 28.182,
+          "ttft_ms": 28.323,
+          "foreground_query_tokens": 2556,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "厦门",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19784,
+          "output_tokens": 785,
+          "total_tokens": 20569
+        },
+        "query": {
+          "prompt_tokens": 1394,
+          "output_tokens": 17,
+          "total_tokens": 1411
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.033,
+          "ttft_ms": 2.033,
+          "foreground_query_tokens": 345,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 5.843,
+          "ttft_ms": 7.562,
+          "foreground_query_tokens": 753,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.084,
+          "ttft_ms": 2.138,
+          "foreground_query_tokens": 10943,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 29.466,
+          "ttft_ms": 39.454,
+          "foreground_query_tokens": 6323,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0
+        }
+      }
+    },
+    {
+      "case": "苏州",
+      "foreground_setup_tokens": 24287,
+      "background": {
+        "seed": {
+          "prompt_tokens": 21959,
+          "output_tokens": 1148,
+          "total_tokens": 23107
+        },
+        "query": {
+          "prompt_tokens": 1112,
+          "output_tokens": 17,
+          "total_tokens": 1129
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.032,
+          "ttft_ms": 1.954,
+          "foreground_query_tokens": 291,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 6.622,
+          "ttft_ms": 8.556,
+          "foreground_query_tokens": 469,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.115,
+          "ttft_ms": 1.466,
+          "foreground_query_tokens": 10822,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 35.443,
+          "ttft_ms": 35.552,
+          "foreground_query_tokens": 2556,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "杭州",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19784,
+          "output_tokens": 785,
+          "total_tokens": 20569
+        },
+        "query": {
+          "prompt_tokens": 1394,
+          "output_tokens": 17,
+          "total_tokens": 1411
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.035,
+          "ttft_ms": 1.77,
+          "foreground_query_tokens": 345,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 4.895,
+          "ttft_ms": 6.431,
+          "foreground_query_tokens": 753,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.085,
+          "ttft_ms": 1.63,
+          "foreground_query_tokens": 10943,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 30.954,
+          "ttft_ms": 40.837,
+          "foreground_query_tokens": 6323,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0
+        }
+      }
+    },
+    {
+      "case": "西安",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19784,
+          "output_tokens": 785,
+          "total_tokens": 20569
+        },
+        "query": {
+          "prompt_tokens": 1112,
+          "output_tokens": 17,
+          "total_tokens": 1129
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.029,
+          "ttft_ms": 1.736,
+          "foreground_query_tokens": 291,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 6.207,
+          "ttft_ms": 7.669,
+          "foreground_query_tokens": 382,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.099,
+          "ttft_ms": 2.099,
+          "foreground_query_tokens": 10661,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 37.953,
+          "ttft_ms": 38.036,
+          "foreground_query_tokens": 2556,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "昆明",
+      "foreground_setup_tokens": 24287,
+      "background": {
+        "seed": {
+          "prompt_tokens": 21959,
+          "output_tokens": 1148,
+          "total_tokens": 23107
+        },
+        "query": {
+          "prompt_tokens": 1394,
+          "output_tokens": 17,
+          "total_tokens": 1411
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.024,
+          "ttft_ms": 1.462,
+          "foreground_query_tokens": 345,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 5.638,
+          "ttft_ms": 6.995,
+          "foreground_query_tokens": 840,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.075,
+          "ttft_ms": 1.211,
+          "foreground_query_tokens": 11104,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 24.428,
+          "ttft_ms": 33.752,
+          "foreground_query_tokens": 6472,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0
+        }
+      }
+    },
+    {
+      "case": "武汉",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19796,
+          "output_tokens": 787,
+          "total_tokens": 20583
+        },
+        "query": {
+          "prompt_tokens": 1112,
+          "output_tokens": 17,
+          "total_tokens": 1129
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.033,
+          "ttft_ms": 1.514,
+          "foreground_query_tokens": 291,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 7.342,
+          "ttft_ms": 9.413,
+          "foreground_query_tokens": 382,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.095,
+          "ttft_ms": 1.62,
+          "foreground_query_tokens": 10661,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 20.04,
+          "ttft_ms": 20.135,
+          "foreground_query_tokens": 2556,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "青岛",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19796,
+          "output_tokens": 787,
+          "total_tokens": 20583
+        },
+        "query": {
+          "prompt_tokens": 1394,
+          "output_tokens": 17,
+          "total_tokens": 1411
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.03,
+          "ttft_ms": 1.765,
+          "foreground_query_tokens": 345,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 5.326,
+          "ttft_ms": 6.824,
+          "foreground_query_tokens": 664,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.074,
+          "ttft_ms": 1.64,
+          "foreground_query_tokens": 10943,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 43.094,
+          "ttft_ms": 52.234,
+          "foreground_query_tokens": 6323,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0
+        }
+      }
+    },
+    {
+      "case": "天津",
+      "foreground_setup_tokens": 24287,
+      "background": {
+        "seed": {
+          "prompt_tokens": 21975,
+          "output_tokens": 1151,
+          "total_tokens": 23126
+        },
+        "query": {
+          "prompt_tokens": 1112,
+          "output_tokens": 17,
+          "total_tokens": 1129
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.024,
+          "ttft_ms": 1.413,
+          "foreground_query_tokens": 291,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 5.267,
+          "ttft_ms": 6.752,
+          "foreground_query_tokens": 469,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.117,
+          "ttft_ms": 1.629,
+          "foreground_query_tokens": 10822,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 52.012,
+          "ttft_ms": 52.105,
+          "foreground_query_tokens": 2556,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "南京",
+      "foreground_setup_tokens": 21409,
+      "background": {
+        "seed": {
+          "prompt_tokens": 19796,
+          "output_tokens": 787,
+          "total_tokens": 20583
+        },
+        "query": {
+          "prompt_tokens": 1394,
+          "output_tokens": 17,
+          "total_tokens": 1411
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.028,
+          "ttft_ms": 1.597,
+          "foreground_query_tokens": 345,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 7.796,
+          "ttft_ms": 9.336,
+          "foreground_query_tokens": 753,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.096,
+          "ttft_ms": 1.626,
+          "foreground_query_tokens": 10943,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 32.131,
+          "ttft_ms": 42.203,
+          "foreground_query_tokens": 6323,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0
+        }
+      }
+    },
+    {
+      "case": "用户偏好 1",
+      "foreground_setup_tokens": 16117,
+      "background": {
+        "seed": {
+          "prompt_tokens": 17615,
+          "output_tokens": 457,
+          "total_tokens": 18072
+        },
+        "query": {
+          "prompt_tokens": 1095,
+          "output_tokens": 17,
+          "total_tokens": 1112
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.03,
+          "ttft_ms": 1.825,
+          "foreground_query_tokens": 270,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 6.989,
+          "ttft_ms": 8.534,
+          "foreground_query_tokens": 269,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.067,
+          "ttft_ms": 1.705,
+          "foreground_query_tokens": 10459,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 31.768,
+          "ttft_ms": 31.902,
+          "foreground_query_tokens": 3415,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    },
+    {
+      "case": "用户偏好 2",
+      "foreground_setup_tokens": 16117,
+      "background": {
+        "seed": {
+          "prompt_tokens": 17615,
+          "output_tokens": 457,
+          "total_tokens": 18072
+        },
+        "query": {
+          "prompt_tokens": 1095,
+          "output_tokens": 17,
+          "total_tokens": 1112
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.03,
+          "ttft_ms": 1.595,
+          "foreground_query_tokens": 270,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 5.19,
+          "ttft_ms": 6.624,
+          "foreground_query_tokens": 269,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.121,
+          "ttft_ms": 1.713,
+          "foreground_query_tokens": 10459,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 29.662,
+          "ttft_ms": 29.817,
+          "foreground_query_tokens": 3415,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        }
+      }
+    }
+  ]
+}

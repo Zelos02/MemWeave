@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16-bookworm
+    environment:
+      POSTGRES_DB: memweave
+      POSTGRES_USER: memweave
+      POSTGRES_PASSWORD: ${MEMWEAVE_COMPOSE_PG_PASSWORD:-memweave-local}
+    ports:
+      - "127.0.0.1:${MEMWEAVE_COMPOSE_PG_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U memweave -d memweave"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports:
+      - "127.0.0.1:${MEMWEAVE_COMPOSE_QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+volumes:
+  postgres_data:
+  qdrant_data:

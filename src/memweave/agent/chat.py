@@ -1,0 +1,675 @@
+"""Run a streaming conversation and commit the assistant and outbox before SSE done."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime
+from time import perf_counter
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from pydantic import Field, StringConstraints, TypeAdapter
+
+from memweave.config import Settings
+from memweave.core.budget import (
+    LONG_TOOL_TOKENS, Assembler, Prompt, TokenCounter, can_cite_source, memory_evidence, tool_placeholder, turn_evidence,
+)
+from memweave.core.extractor import confirmed_source, profile_fields
+from memweave.core.language import question_language
+from memweave.core.local_followup import VERBATIM_REQUEST, apply_local_followup
+from memweave.core.memory import MemoryService
+from memweave.core.router import route_query
+from memweave.core.write_policy import assertion_stance, contains_retraction, contains_rule_override, user_sentences
+from memweave.llm import LLM, Message, ToolCall, json_text
+from memweave.profiles import GENERAL, Profile, existing_slot_keys
+from memweave.schemas import ChatStrategy, Evidence, Identifier, Memory, MemoryWrite, Scope, ToolResult, ToolResultRef, Turn
+from memweave.storage.lexical import _BOUNDARY, index_terms
+
+logger = logging.getLogger(__name__)
+identifier = TypeAdapter(Identifier)
+source_ids = TypeAdapter(Annotated[list[Identifier], Field(min_length=1, max_length=12)])
+turn_search_query = TypeAdapter(Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100000)])
+turn_search_limit = TypeAdapter(Annotated[int, Field(strict=True, ge=1, le=10)])
+MAX_SEARCH_TURNS_PER_TURN = 1
+MAX_TASK_HISTORY_CALLS_PER_TURN = 1
+HISTORY_TOOL_MAX_MEMORIES = 16
+HISTORY_TOOL_MAX_PREFERENCES = 12
+HISTORY_TOOL_MAX_SOURCES = 6
+TOOL_TRANSCRIPT_COMPACTED_WARNING = "工具记录已压缩以继续作答。"
+_LOOKUP_LIMITS = {"search_turns": MAX_SEARCH_TURNS_PER_TURN, "get_task_history": MAX_TASK_HISTORY_CALLS_PER_TURN}
+_LOOKUP_LIMIT_NOTICES_ZH = {
+    "search_turns": "本轮已执行过一次 search_turns 补查，请直接依据已获取证据作答或如实说明缺口。",
+    "get_task_history": "本轮已执行过一次 get_task_history 回查，请直接依据已获取证据作答或如实说明缺口。",
+}
+
+
+def function(name, description, properties, required=()):
+    return {"type": "function", "function": {
+        "name": name, "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False},
+    }}
+
+
+STRING = {"type": "string"}
+VERSION = {"type": "integer", "minimum": 0}
+TOOLS = [
+    function("get_task_history", "回查本任务的状态历史和来源，省略 task_id。",
+             {"task_id": STRING, "slot_key": STRING, "include_sources": {"type": "boolean"},
+              "include_preferences": {"type": "boolean"}, "current_only": {"type": "boolean"}}),
+    function("get_source_turns", "批量读取最多 12 条原话。", {
+        "turn_ids": {"type": "array", "items": STRING, "minItems": 1, "maxItems": 12},
+    }, ("turn_ids",)),
+    function("get_source_turn", "读取指定来源轮次的完整原话。", {"turn_id": STRING}, ("turn_id",)),
+    function("search_turns", "按关键词回查本任务内的原话，可跨会话查找。", {
+        "query": {"type": "string", "minLength": 1}, "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+    }, ("query",)),
+    function("upsert_task_state", "按明确指示更正任务状态，复用已有 slot_key。用户偏好用 record_memory。",
+             {"slot_key": STRING, "value": {}, "expected_version": VERSION},
+             ("slot_key", "value", "expected_version")),
+    function("record_memory", "按用户明确指示写入或更正记忆。",
+             {"slot_key": STRING, "content": STRING, "value": {}, "expected_version": VERSION,
+              "visibility": {"type": "string", "enum": ["user", "task", "session"]},
+              "memory_type": {"type": "string", "enum": ["preference", "task_state", "fact", "decision"]}},
+             ("content", "expected_version", "visibility", "memory_type")),
+]
+READ_TOOL_NAMES = {"get_task_history", "get_source_turns", "get_source_turn", "search_turns"}
+READ_TOOLS = [tool for tool in TOOLS if tool["function"]["name"] in READ_TOOL_NAMES]
+_EN_TOOL_DESCRIPTIONS = {
+    "get_task_history": "Read this task's state history and sources. Omit task_id.",
+    "get_source_turns": "Read up to 12 original turns.",
+    "get_source_turn": "Read an entire original turn by ID.",
+    "search_turns": "Search original turns by keyword across sessions within this task.",
+    "upsert_task_state": "Update task state on explicit instruction. Reuse the existing slot_key.",
+    "record_memory": "Record or correct a memory on explicit user instruction.",
+}
+TOOLS_EN = [
+    {**tool, "function": {**tool["function"], "description": _EN_TOOL_DESCRIPTIONS[tool["function"]["name"]]}}
+    for tool in TOOLS
+]
+READ_TOOLS_EN = [tool for tool in TOOLS_EN if tool["function"]["name"] in READ_TOOL_NAMES]
+
+
+def state_change(slot_key, value, *, profile: Profile = GENERAL, **guard):
+    fields = profile_fields(slot_key, value, "task_state", "task", profile, {})
+    slot_key, value = fields["slot_key"], fields["value"]
+    display = value if isinstance(value, str) else json_text(value)
+    return MemoryWrite(
+        slot_key=slot_key, value=value, content=f"{slot_key}：{display}",
+        visibility="task", memory_type="task_state", **guard,
+    )
+
+
+def _history_terms(text: str) -> set[str]:
+    han, identifiers = index_terms(text)
+    return (set(han.split()) - {_BOUNDARY}) | set(identifiers.split())
+
+
+def _history_matches(memory: Memory, query: set[str]) -> set[str]:
+    slot = (memory.slot_key or "").replace("_", " ").replace("-", " ")
+    return query & _history_terms(f"{slot} {memory.content}")
+
+
+def _cap_history_rows(rows: list[Memory], query: set[str], limit: int) -> list[Memory]:
+    if len(rows) <= limit:
+        return rows
+    slots: dict[tuple[str, str | None, str | None], list[Memory]] = {}
+    for row in rows:
+        key = row.visibility, row.slot_key, row.memory_id if row.slot_key is None else None
+        slots.setdefault(key, []).append(row)
+    ranked = sorted(slots.values(), key=lambda chain: (
+        len(set().union(*(_history_matches(row, query) for row in chain))), chain[-1].source_turn_seq,
+    ), reverse=True)
+    selected = []
+    for chain in ranked:
+        # Repository history is chronological. The endpoints keep a field's original and current value.
+        first = chain[0]
+        latest = next((row for row in reversed(chain) if row.status == "active"), chain[-1])
+        endpoints = [first] if first is latest else [first, latest]
+        if len(selected) + len(endpoints) <= limit:
+            selected.extend(endpoints)
+        if len(selected) == limit:
+            break
+    return selected
+
+
+class ChatAgent:
+    def __init__(
+        self, memory: MemoryService, llm: LLM, settings: Settings, counter: TokenCounter,
+        notify_consolidation: Callable[[], None] | None = None,
+        *, allow_explicit_writes: bool = False, default_profile: Profile = GENERAL,
+    ):
+        self.memory, self.repo, self.llm = memory, memory.repo, llm
+        self.settings, self.count = settings, counter
+        self.assembler = Assembler(counter, settings.max_tokens, settings.output_tokens)
+        self.notify_consolidation = notify_consolidation
+        self.allow_explicit_writes = allow_explicit_writes
+        self.default_profile = default_profile
+
+    async def events(
+        self, scope: Scope, content: str, strategy: ChatStrategy = "memweave", *,
+        read_only: bool = False, profile: Profile | None = None, persist_turn: bool = True,
+        retrieval_query: str | None = None, collect_evidence_trace: bool = False,
+    ):
+        if not persist_turn and not read_only:
+            raise ValueError("Transient chat requires read_only=True")
+        start = perf_counter()
+        allow_writes = self.allow_explicit_writes and not read_only
+        query = content if retrieval_query is None else retrieval_query
+        language = question_language(query)
+        write_tools, read_tools = (TOOLS_EN, READ_TOOLS_EN) if language == "en" else (TOOLS, READ_TOOLS)
+        active_tools = (write_tools if allow_writes else read_tools) if strategy == "memweave" else []
+        profile = profile or self.default_profile
+        evidence_trace = [] if collect_evidence_trace else None
+        active_slots = {}
+        try:
+            user = (await asyncio.to_thread(self.repo.append_user_turn, scope, content, self.count(content))
+                    if persist_turn else self._transient_turn(scope, "user", content))
+            before_seq = user.turn_seq if persist_turn else None
+            yield "user_turn", user
+            if strategy == "recent_truncate":
+                recent = await asyncio.to_thread(self.repo.recent_turns, scope, 1000, before_seq)
+                prompt = self.assembler.assemble(user, [], recent, [], [], active_tools, [], strategy=strategy,
+                                                 trace=evidence_trace, query=query)
+            else:
+                route = route_query(query, enable_temporal=self.settings.enable_temporal_index)
+                blocks, recent, core_memories, summary, archived, has_history = await asyncio.gather(
+                    asyncio.to_thread(self.repo.get_core_blocks, scope),
+                    asyncio.to_thread(self.repo.recent_turns, scope, self.settings.recent_turns, before_seq),
+                    asyncio.to_thread(self.repo.list_memories, scope),
+                    asyncio.to_thread(self.repo.get_session_summary, scope),
+                    asyncio.to_thread(self.repo.recent_tool_results, scope, self.settings.recent_turns, before_seq),
+                    asyncio.to_thread(self.repo.has_prior_turns, scope, before_seq=before_seq, as_of=route.as_of),
+                )
+                if route.as_of is not None:
+                    blocks = [block for block in blocks if block.updated_at <= route.as_of]
+                    recent = [turn for turn in recent if turn.created_at <= route.as_of]
+                    archived = [result for result in archived if result.created_at <= route.as_of]
+                    if summary and summary.updated_at > route.as_of:
+                        summary = None
+                if allow_writes:
+                    active_slots = existing_slot_keys(blocks)
+                prompt = self.assembler.assemble(
+                    user, blocks, recent, [], [], active_tools, core_memories,
+                    summary=summary, tool_results=archived, strategy=strategy, profile=profile,
+                    allow_writes=allow_writes, query_mode=route.mode, query=query, defer_ranked_core=True,
+                    trace=evidence_trace,
+                )
+                if prompt.telemetry.history_budget > 0:
+                    working_ids = {entry.turn_id for entry in prompt.telemetry.injected if entry.layer == "L1" and entry.turn_id}
+                    candidates, ranked, sources, pairs = await self.memory.search_joint(
+                        scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq, exclude_turn_ids=working_ids,
+                        limit=self.settings.retrieval_limit, has_memories=bool(core_memories), has_history=has_history,
+                        trace=evidence_trace, temporal_query=route.temporal_query,
+                    )
+                    prompt.telemetry.candidates = candidates
+                    self.assembler.add_ranked_core(prompt, user, blocks, core_memories, query, allow_writes=allow_writes)
+                    if route.mode == "history" and VERBATIM_REQUEST.search(query):
+                        matched_memories = [entry for entry in ranked if isinstance(entry, Memory)]
+                        endpoints = await self._history_source_turns(scope, prompt, [*matched_memories, *core_memories])
+                        self.assembler.add_archival(prompt, user, endpoints, {}, allow_full_budget=True)
+                    self.assembler.add_archival(prompt, user, ranked, sources, pairs=pairs)
+                    self.assembler.extend_ranked_core(prompt, user, blocks, core_memories, query, allow_writes=allow_writes)
+                    self.assembler.remove_redundant_core(prompt, core_memories, allow_writes=allow_writes)
+                    if self.settings.local_followup:
+                        await apply_local_followup(self.repo, self.assembler, prompt, user, query, route, before_seq=before_seq)
+            info = prompt.telemetry
+            info.timings_ms["assembly"] = (perf_counter() - start) * 1000
+            base = prompt.messages()
+            optional_messages = [*prompt.archival, *reversed(prompt.working)]
+            tools = active_tools if info.history_budget > 0 else []
+            schemas_cost = self.count(json_text(tools)) if tools else 0
+            allowed_output = self.settings.output_tokens
+            input_limit = self.settings.max_tokens - allowed_output - schemas_cost
+            transcript = []
+            transcript_results: dict[int, tuple[int, ToolResult]] = {}
+            pending_results: dict[int, tuple[list[Evidence], list[str], bool]] = {}
+            pending_search = False
+            executed_lookups = dict.fromkeys(_LOOKUP_LIMITS, 0)
+            output = ""
+            prompt_tokens = 0
+            tool_tokens = 0
+            provider_calls = 0
+            for step in range(8):
+                stale_indices = [
+                    index for index, (tool_step, result) in transcript_results.items()
+                    if step - tool_step > 2 and result.token_count > LONG_TOOL_TOKENS
+                ]
+                cleared_this_step = []
+                for index in stale_indices:
+                    _, result = transcript_results.pop(index)
+                    placeholder = tool_placeholder(result, language=language)
+                    transcript[index] = {**transcript[index], "content": json_text({"cleared_tool_result": placeholder})}
+                    cleared_this_step.append(result.reference())
+                messages = [*base, *transcript]
+                messages_cost = self.count.messages(messages)
+                if step > 0 and messages_cost > input_limit:
+                    compacted, cleared = self._fit_tool_transcript(
+                        base, optional_messages, transcript, transcript_results, input_limit, language,
+                    )
+                    info.budget_warnings.append(TOOL_TRANSCRIPT_COMPACTED_WARNING)
+                    cleared_this_step.extend(cleared)
+                    for index in compacted & pending_results.keys():
+                        pending_results[index] = ([], [], False)
+                    messages = [*base, *transcript]
+                    messages_cost = self.count.messages(messages)
+                info.cleared_tool_results.extend(cleared_this_step)
+                if messages_cost > input_limit:
+                    info.budget_warnings.append("当前输入或工具记录已达到窗口上限。")
+                    output = self._fit("当前输入超过上下文预算，请缩短消息后重试。", "", allowed_output)
+                    if output:
+                        info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
+                        yield "delta", {"text": output}
+                    break
+                prompt_tokens += messages_cost + schemas_cost
+                provider_calls += 1
+                follows_search = pending_search
+                seen = {item.turn_id for item in info.injected} if follows_search else set()
+                pending_search = False
+                for index, (evidence, cutoffs, is_search) in pending_results.items():
+                    tool_tokens += self.count.message(transcript[index])
+                    if is_search:
+                        for item in evidence:
+                            if item.kind == "turn" and item.turn_id and item.turn_id not in seen:
+                                info.new_evidence_turn_ids.append(item.turn_id)
+                                seen.add(item.turn_id)
+                    info.injected.extend(evidence)
+                    info.truncated_turn_ids.extend(cutoffs)
+                pending_results.clear()
+                calls = []
+                step_output = ""
+                step_usage = None
+                async for delta in self.llm.stream(messages, tools=tools, max_tokens=allowed_output):
+                    if delta.tool_call:
+                        calls.append(delta.tool_call)
+                    if delta.usage is not None:
+                        step_usage = delta.usage
+                    if delta.text:
+                        chunk = self._fit(delta.text, step_output, allowed_output)
+                        if not chunk:
+                            continue
+                        step_output += chunk
+                        info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
+                        yield "delta", {"text": chunk}
+                if step_usage is not None:
+                    info.provider_usage = step_usage if info.provider_usage is None else info.provider_usage + step_usage
+                if follows_search:
+                    source = "provider" if step_usage is not None else "estimate"
+                    info.added_tool_tokens += (step_usage.total_tokens if step_usage is not None else
+                                               messages_cost + schemas_cost + self.count(step_output))
+                    previous = info.added_tool_token_source
+                    info.added_tool_token_source = "mixed" if previous and previous != source else source
+                if not calls:
+                    output = step_output
+                    break
+                if not tools or step == 7:
+                    raise RuntimeError("Tool execution limit reached")
+                yield "status", {
+                    "phase": "tool_call", "tools": [call.name for call in calls], "reset_draft": bool(step_output),
+                }
+                assistant_call = {"role": "assistant", "content": step_output or None, "tool_calls": [
+                    {"id": call.id, "type": "function", "function": {"name": call.name, "arguments": (
+                        call.arguments if isinstance(call.arguments, str) else json_text(call.arguments)
+                    )}} for call in calls
+                ]}
+                transcript.append(assistant_call)
+                results = []
+                for call in calls:
+                    if call.name in _LOOKUP_LIMITS:
+                        if executed_lookups[call.name] >= _LOOKUP_LIMITS[call.name]:
+                            message = (
+                                f"{call.name} has already been used once this turn. Answer directly from the gathered "
+                                "evidence or state any remaining gap." if language == "en" else _LOOKUP_LIMIT_NOTICES_ZH[call.name]
+                            )
+                            results.append((call.id, {"status": "limit_reached", "message": message}, [], None))
+                            continue
+                        executed_lookups[call.name] += 1
+                    if call.name == "search_turns":
+                        info.multihop_tool_calls += 1
+                        pending_search = True
+                    if not allow_writes and call.name not in READ_TOOL_NAMES:
+                        result, evidence = {"error": "This run does not allow memory writes"}, []
+                    else:
+                        result, evidence = await self._tool(scope, user, call, profile, active_slots)
+                    raw_tool_output = json_text(result)
+                    token_count = self.count(raw_tool_output)
+                    if persist_turn:
+                        archive = await asyncio.to_thread(
+                            self.repo.archive_tool_result, scope, user, call.name, raw_tool_output, token_count,
+                        )
+                        info.archived_tool_results.append(archive.reference())
+                    else:
+                        archive = ToolResult(
+                            result_id=str(uuid4()), source_turn_id=user.turn_id, source_turn_seq=user.turn_seq,
+                            tool_name=call.name, content=raw_tool_output, token_count=token_count, created_at=datetime.now(UTC),
+                        )
+                    results.append((call.id, result, evidence, archive))
+
+                single_cap = info.history_budget * 35 // 100
+                budgeted = [
+                    self._budget_tool(call_id, result, evidence, input_limit, single_cap, language=language)
+                    for call_id, result, evidence, _ in results
+                ]
+                tool_cost = sum(self.count.message(message) for message, *_ in budgeted)
+                room = input_limit - messages_cost - self.count.message(assistant_call)
+                # Preserve the provider prefix while the current tool results fit.
+                while tool_cost > room and optional_messages:
+                    optional = optional_messages.pop()
+                    base.remove(optional)
+                    room += self.count.message(optional)
+                fits_all = tool_cost <= room
+                for index, (call_id, result, evidence, archive) in enumerate(results):
+                    if fits_all:
+                        message, evidence, cutoffs, trimmed = budgeted[index]
+                    else:
+                        share = max(0, room) // (len(results) - index)
+                        message, evidence, cutoffs, trimmed = self._budget_tool(
+                            call_id, result, evidence, share, single_cap, language=language,
+                        )
+                    if trimmed:
+                        info.budget_warnings.append("部分工具证据超出本轮剩余预算。")
+                    transcript_index = len(transcript)
+                    if archive is not None:
+                        transcript_results[transcript_index] = (step, archive)
+                    pending_results[transcript_index] = (evidence, cutoffs, archive is not None and archive.tool_name == "search_turns")
+                    transcript.append(message)
+                    room -= self.count.message(message)
+            if not prompt_tokens:
+                info.injected.clear()
+                info.layers = dict.fromkeys(info.layers, 0)
+                info.truncated_turn_ids.clear()
+                info.cleared_tool_results.clear()
+            enqueue = strategy == "memweave" and not read_only
+            assistant = (
+                await asyncio.to_thread(
+                    self.repo.finish_turn, scope, user, output, self.count(output), enqueue=enqueue, profile_id=profile.id,
+                ) if persist_turn else self._transient_turn(scope, "assistant", output)
+            )
+            if self.notify_consolidation and enqueue:
+                self.notify_consolidation()
+            injected_ids = {item.memory_id for item in info.injected if item.memory_id}
+            injected_turns = {item.turn_id for item in info.injected if item.kind == "turn"}
+            info.candidates = [item.model_copy(update={
+                "injected": item.turn_id in injected_turns if item.kind == "turn" else item.memory_id in injected_ids,
+            }) for item in info.candidates]
+            info.usage.update(prompt_tokens=prompt_tokens, output_tokens=self.count(output),
+                              tool_tokens=tool_tokens, total_tokens=prompt_tokens + self.count(output),
+                              provider_calls=provider_calls)
+            yield "telemetry", info
+            yield "done", {"user_turn": user, "assistant_turn": assistant, "telemetry": info}
+        except Exception:
+            logger.exception("Chat stream did not complete")
+            yield "error", {"detail": "聊天处理失败。本轮未发出完成信号，可核对已落盘的用户原话。"}
+
+    def _transient_turn(self, scope: Scope, role: Literal["user", "assistant"], content: str) -> Turn:
+        return Turn(**scope.model_dump(), turn_id=str(uuid4()), turn_seq=0, role=role, content=content,
+                    token_count=self.count(content), created_at=datetime.now(UTC))
+
+    async def _history_source_turns(self, scope: Scope, prompt: Prompt, memories: list[Memory]) -> list[Turn]:
+        slots = dict.fromkeys(
+            (memory.memory_type, memory.visibility, memory.slot_key) for memory in memories
+            if (memory.version > 1 or memory.status != "active") and memory.slot_key and can_cite_source(memory, scope)
+        )
+        source_ids = []
+        for kind, visibility, slot in list(slots)[:2]:
+            rows = await asyncio.to_thread(self.repo.list_memories, scope, "history", None, slot, memory_type=kind)
+            versions = [row for row in rows if row.visibility == visibility and can_cite_source(row, scope)]
+            latest = next((row for row in reversed(versions) if row.status == "active"), None)
+            if latest is not None:
+                source_ids.extend((versions[0].source_turn_id, latest.source_turn_id))
+        truncated = set(prompt.telemetry.truncated_turn_ids)
+        visible = {item.turn_id for item in prompt.telemetry.injected
+                   if item.kind == "turn" and item.layer in {"L1", "L3"} and item.turn_id not in truncated}
+        missing = [turn_id for turn_id in dict.fromkeys(source_ids) if turn_id not in visible]
+        return await asyncio.to_thread(self.repo.get_source_turns, scope, missing) if missing else []
+
+    def _fit(self, text: str, existing: str, cap: int) -> str:
+        if self.count(existing + text) <= cap:
+            return text
+        low, high = 0, len(text)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if self.count(existing + text[:middle]) <= cap:
+                low = middle
+            else:
+                high = middle - 1
+        return text[:low]
+
+    def _fit_tool_transcript(
+        self, base: list[Message], optional_messages: list[Message], transcript: list[Message],
+        transcript_results: dict[int, tuple[int, ToolResult]], input_limit: int, language: Literal["en", "zh"],
+    ) -> tuple[set[int], list[ToolResultRef]]:
+        cost = self.count.messages([*base, *transcript])
+        while cost > input_limit and optional_messages:
+            optional = optional_messages.pop()
+            base.remove(optional)
+            cost -= self.count.message(optional)
+        compacted = set()
+        cleared = []
+        if cost <= input_limit:
+            return compacted, cleared
+
+        shortest = json_text({"truncated_for_budget": True})
+        by_size = [index for index, message in enumerate(transcript) if message["role"] == "tool"]
+        by_size.sort(key=lambda index: self.count(transcript[index]["content"]), reverse=True)
+        for index in by_size:
+            if cost <= input_limit:
+                break
+            message_cost = self.count.message(transcript[index])
+            entry = transcript_results.get(index)
+            replacements = [shortest]
+            if entry is not None:
+                placeholder = tool_placeholder(entry[1], language=language)
+                replacements.insert(0, json_text({"cleared_tool_result": placeholder}))
+            for content in replacements:
+                replacement = {**transcript[index], "content": content}
+                replacement_cost = self.count.message(replacement)
+                if replacement_cost >= message_cost:
+                    continue
+                transcript[index] = replacement
+                cost -= message_cost - replacement_cost
+                message_cost = replacement_cost
+                compacted.add(index)
+                if cost <= input_limit:
+                    break
+            if entry is not None and index in compacted:
+                transcript_results.pop(index)
+                cleared.append(entry[1].reference())
+        return compacted, cleared
+
+    def _budget_tool(self, call_id, result, evidence, room, single_cap, *, language="zh"):
+        def frame(data):
+            return {"role": "tool", "tool_call_id": call_id, "content": json_text(data)}
+
+        keys = [key for key in ("memories", "preferences", "sources") if key in result]
+        if not keys and not result.get("turn_id"):
+            return frame(result), evidence, [], False
+        kept = {key: [] for key in keys}
+        memory_ids = set()
+        quotes = {}
+        cutoffs = []
+        remaining_rows = []
+        selected_rows = {}
+
+        def retain(key, index):
+            rows = result[key]
+            selected = selected_rows.setdefault(key, [])
+            trial = [rows[i] for i in sorted([*selected, index])]
+            if self.count.message(frame({**kept, key: trial})) <= room:
+                kept[key] = trial
+                selected.append(index)
+                memory_ids.add(rows[index]["memory_id"])
+
+        for key in ("memories", "preferences"):
+            rows = result.get(key, [])
+            if not rows:
+                continue
+            for index in dict.fromkeys((0, len(rows) - 1)):
+                retain(key, index)
+            remaining_rows.extend((key, index) for index in range(1, len(rows) - 1))
+
+        included_sources = result.get("sources", [result] if result.get("turn_id") else [])
+        for row in included_sources:
+            def with_source(text):
+                source = {**row, "content": text}
+                return {**kept, "sources": [*kept["sources"], source]} if "sources" in kept else source
+
+            def fits(text):
+                return self.count.message(frame(with_source(text))) <= room and self.count(json_text({**row, "content": text})) <= single_cap
+
+            text = row["content"]
+            if not fits(text):
+                text = self._clip_quote(text, row["turn_id"], fits, language=language)
+                if text is None:
+                    continue
+                cutoffs.append(row["turn_id"])
+            kept = with_source(text)
+            quotes[row["turn_id"]] = text
+
+        for key, index in remaining_rows:
+            retain(key, index)
+
+        filtered = [
+            item.model_copy(update={"content": quotes[item.turn_id]}) if item.kind == "turn" else item
+            for item in evidence if item.memory_id in memory_ids or (item.kind == "turn" and item.turn_id in quotes)
+        ]
+        trimmed = bool(cutoffs) or len(filtered) != len(evidence)
+        if not kept:
+            kept = {"error": "context budget exceeded"}
+        return frame(kept), filtered, cutoffs, trimmed
+
+    @staticmethod
+    def _clip_quote(text, turn_id, fits, *, language="zh"):
+        marker = (f" [Truncated; full text: turn_id={turn_id}] " if language == "en"
+                  else f" [已截断，完整原文见 turn_id={turn_id}] ")
+        if not fits(marker):
+            return None
+        low, high = 0, len(text) // 2
+        while low < high:
+            keep = (low + high + 1) // 2
+            if fits(text[:keep] + marker + text[-keep:]):
+                low = keep
+            else:
+                high = keep - 1
+        return text[:low] + marker + (text[-low:] if low else "")
+
+    @staticmethod
+    def _source_payload(turn: Turn, *, compact=False) -> dict:
+        fields = {"turn_id", "content", "created_at"}
+        if not compact:
+            fields.update(("turn_seq", "role"))
+        return turn.model_dump(mode="json", include=fields)
+
+    @staticmethod
+    def _history_payload(memory: Memory, scope: Scope) -> dict:
+        fields = {"memory_id", "slot_key", "value", "version", "status"}
+        if can_cite_source(memory, scope):
+            fields.add("source_turn_id")
+        if memory.value is None:
+            fields.add("content")
+        return memory.model_dump(mode="json", include=fields)
+
+    async def _tool(
+        self, scope: Scope, user: Turn, call: ToolCall, profile: Profile, active_slots: dict[str, list[str]],
+    ) -> tuple[dict, list[Evidence]]:
+        try:
+            payload = json.loads(call.arguments) if isinstance(call.arguments, str) else call.arguments
+            if not isinstance(payload, dict):
+                return {"error": "参数必须是对象"}, []
+            if call.name == "search_turns":
+                query = turn_search_query.validate_python(payload["query"])
+                limit = turn_search_limit.validate_python(payload.get("limit", 5))
+                turns = await asyncio.to_thread(
+                    self.repo.search_turns_fts, scope, query, limit, exclude_turn_seq=user.turn_seq or None,
+                )
+                return {"sources": [self._source_payload(turn) for turn in turns]}, [
+                    turn_evidence(turn, "tool") for turn in turns
+                ]
+            if call.name == "get_task_history":
+                if payload.get("task_id", scope.task_id) != scope.task_id:
+                    return {"error": "任务不在本轮作用域内"}, []
+                slot = payload.get("slot_key")
+                if slot is not None:
+                    slot = identifier.validate_python(slot)
+                mode = "current" if payload.get("current_only") is True else "history"
+                rows = await asyncio.to_thread(self.repo.list_memories, scope, mode, None, slot, memory_type="task_state")
+                groups = {"memories": rows}
+                if payload.get("include_preferences") is True:
+                    groups["preferences"] = await asyncio.to_thread(self.repo.list_memories, scope, memory_type="preference")
+                preferences = groups.get("preferences", [])
+                capped = slot is None and (len(rows) > HISTORY_TOOL_MAX_MEMORIES or len(preferences) > HISTORY_TOOL_MAX_PREFERENCES)
+                source_limit = 12
+                if capped:
+                    query_terms = _history_terms(user.content)
+                    groups["memories"] = _cap_history_rows(rows, query_terms, HISTORY_TOOL_MAX_MEMORIES)
+                    if "preferences" in groups:
+                        groups["preferences"] = _cap_history_rows(preferences, query_terms, HISTORY_TOOL_MAX_PREFERENCES)
+                    source_limit = HISTORY_TOOL_MAX_SOURCES
+                result = {key: [self._history_payload(row, scope) for row in values] for key, values in groups.items()}
+                memory_rows = [row for values in groups.values() for row in values]
+                evidence = [memory_evidence(row, "tool", scope=scope) for row in memory_rows]
+                if payload.get("include_sources") is True:
+                    if capped:
+                        priority = sorted(memory_rows, key=lambda row: len(_history_matches(row, query_terms)), reverse=True)
+                    else:
+                        priority = (rows[:1] + rows[-1:] if rows else []) + preferences + rows[1:-1]
+                    ids = list(dict.fromkeys(row.source_turn_id for row in priority if can_cite_source(row, scope)))[:source_limit]
+                    turns = await asyncio.to_thread(self.repo.get_source_turns, scope, ids)
+                    result["sources"] = [self._source_payload(turn, compact=True) for turn in turns]
+                    evidence.extend(turn_evidence(turn, "tool") for turn in turns)
+                return result, evidence
+            if call.name == "get_source_turns":
+                ids = source_ids.validate_python(payload["turn_ids"])
+                turns = await asyncio.to_thread(self.repo.get_source_turns, scope, ids)
+                return {"sources": [self._source_payload(turn, compact=True) for turn in turns]}, [
+                    turn_evidence(turn, "tool") for turn in turns
+                ]
+            if call.name == "get_source_turn":
+                turn_id = identifier.validate_python(payload["turn_id"])
+                turn = await asyncio.to_thread(self.repo.get_source_turn, scope, turn_id)
+                if turn is None:
+                    return {"error": "来源轮次不可见"}, []
+                return self._source_payload(turn), [turn_evidence(turn, "tool")]
+            if contains_rule_override(user.content):
+                return {"error": "规则覆盖指令不能写入记忆"}, []
+            if any(contains_retraction(sentence[0]) and assertion_stance(sentence[0]) == "asserted"
+                   for sentence in user_sentences(user.content)):
+                return {"error": "撤销由后台整理，不写入替代值"}, []
+            guard = {"source_turn_id": user.turn_id, "source_turn_seq": user.turn_seq,
+                     "expected_version": payload["expected_version"]}
+            if call.name == "upsert_task_state":
+                slot = identifier.validate_python(payload["slot_key"])
+                fields = profile_fields(slot, payload["value"], "task_state", "task", profile, active_slots)
+                if profile.slot_types.get(fields["slot_key"]) == "preference":
+                    return {"error": "该槽位属于用户偏好"}, []
+                change = state_change(fields["slot_key"], fields["value"], **guard)
+            elif call.name == "record_memory":
+                change = MemoryWrite(**{**payload, **guard})
+                if change.slot_key:
+                    change = change.model_copy(update=profile_fields(
+                        change.slot_key, change.value, change.memory_type, change.visibility, profile, active_slots,
+                    ))
+            else:
+                return {"error": "未知工具"}, []
+            if not confirmed_source(change.value if change.value is not None else change.content, user.content):
+                return {"error": "本轮用户原话未确认该记忆值"}, []
+            existing = active_slots.get(change.memory_type, ())
+            if existing and change.slot_key not in existing:
+                return {"status": "pending_consolidation", "reason": "后台将核对是否已有同义槽位。"}, []
+            if change.memory_type == "task_state" and change.slot_key:
+                current = await asyncio.to_thread(
+                    self.repo.get_write_guard, scope, change.visibility, change.memory_type, change.slot_key,
+                )
+                if (current.memory and current.memory.source_turn_id == user.turn_id
+                        and current.memory.value == change.value and current.expected_version == change.expected_version):
+                    return {"action": "NOOP", "reason": "本轮已记录相同状态", "version": current.expected_version}, []
+            result = await self.memory.write(scope, change, task_state=call.name == "upsert_task_state",
+                                             created_by="explicit_tool")
+            return {
+                "action": result.audit.action, "reason": result.audit.reason,
+                "version": result.core_block.version if change.memory_type == "task_state" and result.core_block else (
+                    result.memory.version if result.memory else 0
+                ),
+            }, []
+        except (KeyError, TypeError, ValueError):
+            return {"error": "工具参数或来源轮次无效"}, []

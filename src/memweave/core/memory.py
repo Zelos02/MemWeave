@@ -1,0 +1,928 @@
+"""Authoritative writes and retrieval over the storage interfaces."""
+
+import asyncio
+import logging
+import re
+import unicodedata
+from contextlib import nullcontext
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from functools import cache, partial
+from math import isfinite
+from time import perf_counter
+
+from memweave.llm import Embedding, Reranker
+from memweave.schemas import (
+    Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult, QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
+)
+from memweave.storage.base import StorageRepository, VectorStore
+from memweave.storage.lexical import _HAN, index_terms
+
+from .budget import can_cite_source, memory_evidence, turn_evidence
+from .entities import _singular, extract_local_entities
+from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
+from .router import route_query
+from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
+from .temporal import (
+    datetime_to_ms, extract_temporal_mentions, recorded_datetime, resolve_temporal_query,
+    temporal_query_terms,
+)
+
+logger = logging.getLogger(__name__)
+MAX_FRESHNESS_BONUS = 0.002
+RERANK_LIMIT = 20
+GRAPH_BOOST_WEIGHT = 0.25
+GRAPH_EXTRA_RERANK_SLOTS = 6
+TEMPORAL_CHANNEL_LIMIT = 15
+TEMPORAL_BOOST_WEIGHT = 0.25
+TEMPORAL_EXTRA_RERANK_SLOTS = 6
+_HAN_LETTER = re.compile(rf"[{_HAN}]").fullmatch
+MIN_ARCHIVAL_KEEP = 3
+CHANNEL_LIMIT = 15
+EMBEDDING_BATCH_SIZE = 10
+SESSION_FIRST_PASS_LIMIT = 2
+
+
+def _rrf(evidence: dict[str, Evidence], lexical: list[str], dense: list[str], dense_scores: dict[str, float]):
+    lexical_ranks = {key: rank for rank, key in enumerate(lexical, start=1)}
+    dense_ranks = {key: rank for rank, key in enumerate(dense, start=1)}
+    scored = []
+    for key in dict.fromkeys([*lexical, *dense]):
+        fts_rank, dense_rank = lexical_ranks.get(key), dense_ranks.get(key)
+        fts_rrf = 1 / (60 + fts_rank) if fts_rank else None
+        dense_rrf = 1 / (60 + dense_rank) if dense_rank else None
+        scored.append(evidence[key].model_copy(update={
+            "fts_rank": fts_rank, "dense_rank": dense_rank, "fts_rrf": fts_rrf, "dense_rrf": dense_rrf,
+            "rrf_score": (fts_rrf or 0) + (dense_rrf or 0), "dense_score": dense_scores.get(key) if dense_rank else None,
+        }))
+    return scored
+
+
+def _memory_scores(evidence: list[Evidence], mode: QueryMode) -> dict[str, float]:
+    sequences = [item.source_turn_seq for item in evidence]
+    oldest = min(sequences, default=0)
+    span = max(1, max(sequences, default=0) - oldest)
+    return {item.memory_id: (item.rrf_score or 0) + (
+        MAX_FRESHNESS_BONUS * (item.source_turn_seq - oldest) / span if mode == "current" else 0
+    ) for item in evidence}
+
+
+def _merge_turn_pairs(ranked: list[Evidence], pairs: dict[str, Turn]) -> list[Evidence]:
+    if not pairs:
+        return ranked
+    by_source = {item.turn_id: item for item in ranked if item.turn_id is not None}
+    assistant_by_user = {user.turn_id: assistant_id for assistant_id, user in pairs.items()}
+    merged, seen = [], set()
+    for item in ranked:
+        assistant_id = assistant_by_user.get(item.turn_id, item.turn_id)
+        if assistant_id in pairs:
+            if assistant_id in seen:
+                continue
+            seen.add(assistant_id)
+            user_id = pairs[assistant_id].turn_id
+            item = by_source[assistant_id].model_copy(update={
+                "paired_turn_id": user_id, "paired_candidate": by_source.get(user_id),
+            })
+        merged.append(item)
+    return merged
+
+
+def _diversify_sessions(ranked: list[Evidence], sources: dict[str, Turn]) -> list[Evidence]:
+    if len({sources[item.turn_id].session_id for item in ranked if item.turn_id in sources}) < 2:
+        return ranked
+    preferred, deferred, session_counts = [], [], {}
+    for item in ranked:
+        source = sources.get(item.turn_id)
+        if source is not None:
+            count = session_counts.get(source.session_id, 0)
+            if count >= SESSION_FIRST_PASS_LIMIT:
+                deferred.append(item)
+                continue
+            session_counts[source.session_id] = count + 1
+        preferred.append(item)
+    return [*preferred, *deferred]
+
+
+def _target(item: Evidence) -> Target:
+    return ("memory", item.memory_id) if item.kind == "memory" else ("turn", item.turn_id)
+
+
+def _merge_graph_rank(
+    ranked: list[Evidence], graph_hits: list[Evidence], normalized: dict[Target, float],
+) -> tuple[list[Evidence], list[Evidence]]:
+    """Return the local fusion order and the non-displacing provider pool."""
+    if not graph_hits:
+        return ranked, ranked[:RERANK_LIMIT]
+    graph = {_target(hit): hit for hit in graph_hits}
+    combined = {_target(item): item for item in ranked}
+    baseline = list(combined)
+    combined.update(graph)
+    graph_scores = {key: item.graph_score or 0.0 for key, item in graph.items()}
+    graph_max = max(graph_scores.values())
+    if graph_max <= 0:
+        return ranked, ranked[:RERANK_LIMIT]
+
+    def fusion(target: Target) -> float:
+        return normalized.get(target, 0.0) + GRAPH_BOOST_WEIGHT * graph_scores.get(target, 0.0) / graph_max
+
+    nominations = sorted((key for key in graph if graph_scores[key] > 0),
+                         key=graph_scores.__getitem__, reverse=True)
+    provider_head = baseline[:RERANK_LIMIT]
+    provider_targets = set(provider_head)
+    extra = [key for key in nominations if key not in provider_targets][:GRAPH_EXTRA_RERANK_SLOTS]
+
+    # Keep the established additive local ordering when provider scores are unavailable.
+    baseline_limit = RERANK_LIMIT - GRAPH_EXTRA_RERANK_SLOTS
+    preserved = set(baseline[:baseline_limit])
+    prefix = sorted(baseline[:5], key=fusion, reverse=True)
+    prefix += sorted(baseline[5:baseline_limit], key=fusion, reverse=True)
+    local_nominations = [key for key in nominations if key not in preserved][:GRAPH_EXTRA_RERANK_SLOTS]
+    admitted = set(local_nominations)
+    overflow = sorted((key for key in baseline[baseline_limit:] if key not in admitted), key=fusion, reverse=True)
+    available = RERANK_LIMIT - len(prefix) - len(local_nominations)
+    tail = sorted([*local_nominations, *overflow[:available]], key=fusion, reverse=True)
+    return ([combined[key] for key in (*prefix, *tail, *overflow[available:])],
+            [combined[key] for key in (*provider_head, *extra)])
+
+
+def _merge_auxiliary_ranks(
+    baseline: list[Evidence], graph_hits: list[Evidence], temporal_hits: list[Evidence],
+    normalized: dict[Target, float],
+) -> tuple[list[Evidence], list[Evidence]]:
+    graph_ranked, graph_pool = _merge_graph_rank(baseline, graph_hits, normalized)
+    if not temporal_hits:
+        return graph_ranked, graph_pool
+
+    graph = {_target(hit): hit for hit in graph_hits}
+    temporal = {_target(hit): hit for hit in temporal_hits}
+    pool_keys = [_target(item) for item in graph_pool]
+    admitted = set(pool_keys)
+    extras = [key for key in temporal if key not in admitted][:TEMPORAL_EXTRA_RERANK_SLOTS]
+    combined = {_target(item): item for item in [*graph_ranked, *graph_pool]}
+    for key in extras:
+        combined.setdefault(key, graph.get(key, temporal[key]))
+    for key, hit in temporal.items():
+        if key in combined:
+            combined[key] = combined[key].model_copy(update={"temporal_rank": hit.temporal_rank,
+                                                            "temporal_score": hit.temporal_score})
+
+    graph_max = max((item.graph_score or 0 for item in graph_hits), default=0) or 1
+    temporal_max = max(item.temporal_score for item in temporal_hits)
+
+    def fusion(key: Target) -> float:
+        item = combined[key]
+        return (normalized.get(key, 0.0) + GRAPH_BOOST_WEIGHT * (item.graph_score or 0) / graph_max
+                + TEMPORAL_BOOST_WEIGHT * (item.temporal_score or 0) / temporal_max)
+
+    # Protect the same leading baseline groups used by the graph's local fusion.
+    baseline_head = [_target(item) for item in baseline[:RERANK_LIMIT - GRAPH_EXTRA_RERANK_SLOTS]]
+    protected = set(baseline_head)
+    local_keys = [*sorted(baseline_head[:5], key=fusion, reverse=True),
+                  *sorted(baseline_head[5:], key=fusion, reverse=True),
+                  *sorted((key for key in combined if key not in protected), key=fusion, reverse=True)]
+    return [combined[key] for key in local_keys], [combined[key] for key in (*pool_keys, *extras)]
+
+
+def _time_affinity(span: TemporalSpan, start_ms: int, end_ms: int) -> float:
+    span_width = span.end_ms - span.start_ms + 1
+    query_width = end_ms - start_ms + 1
+    overlap = min(span.end_ms, end_ms) - max(span.start_ms, start_ms) + 1
+    center_distance = abs((span.start_ms + span.end_ms) - (start_ms + end_ms))
+    scale = max(query_width, span_width)
+    weight = 1.0 if span.span_kind == "event" else 0.7
+    return weight * (0.65 * overlap / min(query_width, span_width) + 0.35 * scale / (scale + center_distance))
+
+
+def _temporal_overlap_matcher(terms: set[str]):
+    """Score the query's lexical keys without building a full FTS document."""
+    identifiers = {_singular(bytes.fromhex(key[2:]).decode()) for key in terms
+                   if key.startswith("id") and not key.startswith("idh")}
+    hashes = {key for key in terms if key.startswith("idh")}
+    han = terms - {key for key in terms if key.startswith("id")}
+    total = len(identifiers) + len(hashes) + len(han)
+    aliases = []
+    for word in identifiers:
+        inflections = [word, word + "s", word + "es"]
+        if word.endswith("y"):
+            inflections.append(word[:-1] + "ies")
+        aliases.append(tuple(form for form in inflections if _singular(form) == word))
+    han_single = {key for key in han if len(key) == 1}
+    han_bigrams = han - han_single
+
+    def attached(char: str) -> bool:
+        # The tokenizer separates Han runs from adjacent identifiers.
+        return char.isalnum() and (char.isascii() or _HAN_LETTER(char) is None)
+
+    def word_present(text: str, forms: tuple[str, ...]) -> bool:
+        for form in forms:
+            start = text.find(form)
+            while start != -1:
+                end = start + len(form)
+                if not (start and attached(text[start - 1]) or end < len(text) and attached(text[end])):
+                    return True
+                start = text.find(form, start + 1)
+        return False
+
+    def overlap(content: str) -> float:
+        if not total:
+            return 0.0
+        if header := _RECORDED_HEADER.match(content):
+            content = f"{header['speaker']} {content[header.end():]}"
+        normalized = unicodedata.normalize("NFKC", content).casefold()
+        matches = sum(word_present(normalized, forms) for forms in aliases)
+        matches += sum(key in normalized for key in han_bigrams)
+        if hashes or han_single:
+            lexemes, indexed_ids = index_terms(normalized)
+            matches += len(hashes.intersection(indexed_ids.split())) + len(han_single.intersection(lexemes.split()))
+        return matches / total
+
+    return overlap
+
+
+def _record_candidate(
+    trace: list[EvidenceTrace], item: Evidence, stage: str, drop_reason: str | None,
+    *, rank: int, source_visible: bool = True, graph_path: list[str] | None = None,
+) -> None:
+    trace.append(EvidenceTrace(
+        stage=stage, drop_reason=drop_reason,
+        disposition="observed" if stage == "pre_rerank" else "selected" if drop_reason is None else "omitted",
+        turn_id=item.turn_id if source_visible else None, paired_turn_id=item.paired_turn_id if source_visible else None,
+        memory_id=item.memory_id, slot_key=item.slot_key, rank=rank, rerank_score=item.rerank_score,
+        graph_rank=item.graph_rank, graph_score=item.graph_score, graph_path=graph_path,
+        temporal_rank=item.temporal_rank, temporal_score=item.temporal_score,
+    ))
+
+
+@dataclass(slots=True)
+class _AuxiliaryHits:
+    items: list[Evidence] = field(default_factory=list)
+    memories: dict[str, Memory] = field(default_factory=dict)
+    turns: dict[str, Turn] = field(default_factory=dict)
+    paths: dict[Target, list[str]] = field(default_factory=dict)
+
+
+def _materialize_visible_memory(row, cached: Memory | None) -> Memory:
+    if cached is not None and (
+        cached.version, cached.status, cached.valid_from, cached.valid_to, cached.superseded_by,
+    ) == (row.version, row.status, row.valid_from, row.valid_to, row.superseded_by):
+        return cached
+    return row.materialize()
+
+
+class MemoryService:
+    def __init__(self, repo: StorageRepository, vectors: VectorStore, embedding: Embedding,
+                 reranker: Reranker | None = None, *, enable_entity_graph: bool = False,
+                 enable_temporal_index: bool = False):
+        self.repo, self.vectors, self.embedding = repo, vectors, embedding
+        self.reranker = reranker
+        self.enable_entity_graph = enable_entity_graph
+        self.enable_temporal_index = enable_temporal_index
+        self.index_write = asyncio.Lock()
+        self.turn_index_write = asyncio.Lock()
+
+    async def write(
+        self, scope: Scope, change: MemoryWrite, *, task_state=False, created_by="explicit_api"
+    ) -> MemoryWriteResult:
+        result = await asyncio.to_thread(
+            self.repo.write_memory, scope, change, task_state=task_state, created_by=created_by,
+        )
+        await self.sync_results([result])
+        if self.enable_temporal_index and result.memory is not None and result.audit.action in {"ADD", "UPDATE"}:
+            try:
+                source = await asyncio.to_thread(self.repo.get_source_turn, scope, change.source_turn_id)
+                await asyncio.to_thread(self.index_temporal_target, scope, result.memory, source=source)
+            except Exception:
+                logger.warning("Derived temporal index update failed for memory; authoritative data was committed",
+                               exc_info=True)
+        return result
+
+    async def sync_results(self, results: list[MemoryWriteResult]) -> None:
+        memories = [entry.memory for entry in results if entry.memory and entry.audit.action in {"ADD", "UPDATE"}]
+        if not memories:
+            return
+        try:
+            async with self.index_write:
+                vectors = await self.embedding.embed([memory.content for memory in memories])
+                for memory, vector in zip(memories, vectors, strict=True):
+                    await asyncio.to_thread(self.vectors.upsert, memory, vector)
+        except Exception:
+            logger.warning("Derived index update failed; SQLite committed %d changes", len(memories), exc_info=True)
+
+    async def search(
+        self, scope: Scope, query: str, mode: QueryMode = "current",
+        as_of: datetime | None = None, slot_key: str | None = None, limit: int = 5,
+        *, allow_dense: bool = True, use_rerank: bool = False,
+    ) -> tuple[list[Evidence], list[Memory]]:
+        if (mode in {"history", "as_of"} and slot_key) or not query.strip():
+            matches = await asyncio.to_thread(self.repo.list_memories, scope, mode, as_of, slot_key)
+            if mode != "history":
+                matches = matches[:limit]
+            return [memory_evidence(item) for item in matches], matches
+
+        pool = max(25, limit * 4)
+        lexical_search = asyncio.to_thread(self.repo.search_fts, scope, query, mode, as_of, slot_key, pool)
+        if allow_dense:
+            lexical, (dense, _) = await asyncio.gather(lexical_search, self._dense_routes(scope, query, pool, 0))
+        else:
+            lexical, dense = await lexical_search, []
+        scored, authorized = await self._score_memories(scope, mode, as_of, slot_key, lexical, dense)
+        ranks = _memory_scores(scored, mode)
+        scored.sort(key=lambda item: ranks[item.memory_id], reverse=True)
+        if use_rerank and self.reranker is not None and len(scored) > 1:
+            scored = await self._rerank(query, scored)
+        return scored, [authorized[item.memory_id] for item in scored[:limit]]
+
+    async def search_joint(
+        self, scope: Scope, query: str, *, mode: QueryMode, as_of: datetime | None, before_seq: int | None,
+        exclude_turn_ids: set[str], limit: int, has_memories: bool, has_history: bool,
+        trace: list[EvidenceTrace] | None = None,
+        temporal_query: TemporalQuery | None = None,
+    ) -> tuple[list[Evidence], list[Memory | Turn], dict[str, Turn], dict[str, Turn]]:
+        """Retrieve the joint ranking and L3 shortlist. Trace ranks are one-based within each stage."""
+        if self.enable_temporal_index:
+            if temporal_query is None:
+                temporal_query = route_query(query).temporal_query
+        else:
+            temporal_query = None
+        if not query.strip() or (not has_memories and not has_history and mode == "current" and temporal_query is None):
+            return [], [], {}, {}
+
+        memory_pool = max(25, limit * 4)
+        turn_pool = max(40, min(200, limit * 4 + len(exclude_turn_ids))) if has_history else 0
+        memory_fts = asyncio.to_thread(self.repo.search_fts, scope, query, mode, as_of, None, memory_pool)
+        memory_dense = has_memories or (has_history and mode != "current")
+        dense = self._dense_routes(scope, query, memory_pool if memory_dense else 0, turn_pool)
+        if has_history:
+            turns_fts = asyncio.to_thread(self.repo.search_turns_fts, scope, query, turn_pool, exclude_turn_seq=before_seq)
+            lexical, (memory_hits, turn_hits), raw_lexical = await asyncio.gather(memory_fts, dense, turns_fts)
+            (memories, authorized), (turns, raw) = await asyncio.gather(
+                self._score_memories(scope, mode, as_of, None, lexical, memory_hits, before_seq=before_seq, trace=trace),
+                self._score_turns(scope, mode, as_of, before_seq, exclude_turn_ids, raw_lexical, turn_hits, trace=trace),
+            )
+        else:
+            lexical, (memory_hits, _) = await asyncio.gather(memory_fts, dense)
+            memories, authorized = await self._score_memories(
+                scope, mode, as_of, None, lexical, memory_hits, before_seq=before_seq, trace=trace,
+            )
+            turns, raw = [], {}
+
+        memory_scores = _memory_scores(memories, mode)
+        memories.sort(key=lambda item: memory_scores[item.memory_id], reverse=True)
+        turns.sort(key=lambda item: item.rrf_score, reverse=True)
+        if trace is not None:
+            for rank, item in enumerate(memories[CHANNEL_LIMIT:], start=CHANNEL_LIMIT + 1):
+                _record_candidate(trace, item, "memory_channel", "channel_limit", rank=rank,
+                                  source_visible=can_cite_source(authorized[item.memory_id], scope))
+            for rank, item in enumerate(turns[CHANNEL_LIMIT:], start=CHANNEL_LIMIT + 1):
+                _record_candidate(trace, item, "turn_channel", "channel_limit", rank=rank)
+        use_auxiliary = self.enable_entity_graph or temporal_query is not None
+        known = {_target(item): item for item in [*memories, *turns]} if use_auxiliary else {}
+        memories, turns = memories[:CHANNEL_LIMIT], turns[:CHANNEL_LIMIT]
+        local_memory = memory_scores[memories[0].memory_id] if memories else 1.0
+        local_turn = turns[0].rrf_score if turns else 1.0
+        # Normalize within a channel so a semantic-only hit can compete with the other channel's hybrid scores.
+        def normalized(item: Evidence) -> float:
+            return memory_scores[item.memory_id] / local_memory if item.kind == "memory" else item.rrf_score / local_turn
+
+        ranked = sorted([*memories, *turns], key=normalized, reverse=True)
+        rerank_pool = ranked[:RERANK_LIMIT]
+        graph_result = temporal_result = None
+        joint_auxiliary = self.enable_entity_graph and temporal_query is not None
+        graph_trace = [] if joint_auxiliary and trace is not None else trace
+        temporal_trace = [] if joint_auxiliary and trace is not None else trace
+        graph_request = temporal_request = None
+        if self.enable_entity_graph:
+            graph_request = partial(
+                self._graph_hits,
+                scope, query, mode, as_of, before_seq, exclude_turn_ids, ranked[:3],
+                known, authorized, raw, graph_trace,
+            )
+        if temporal_query is not None:
+            temporal_request = partial(
+                self._temporal_hits,
+                scope, query, temporal_query, mode, as_of, before_seq, exclude_turn_ids, ranked[:5],
+                known, authorized, raw, temporal_trace,
+            )
+        if graph_request is not None and temporal_request is not None:
+            auxiliary_started = perf_counter()
+            if self._parallel_joint_reads():
+                graph_result, temporal_result = await asyncio.gather(
+                    asyncio.to_thread(graph_request, started=auxiliary_started),
+                    asyncio.to_thread(temporal_request, started=auxiliary_started),
+                )
+            else:
+                graph_result, temporal_result = await asyncio.to_thread(
+                    self._read_joint_snapshot, graph_request, temporal_request, auxiliary_started,
+                )
+            joint_ms = (perf_counter() - auxiliary_started) * 1000
+            if trace is not None:
+                trace.extend(graph_trace)
+                trace.extend(temporal_trace)
+                trace.append(EvidenceTrace(stage="auxiliary_summary", disposition="observed",
+                                           temporal_joint_elapsed_ms=joint_ms))
+        elif graph_request is not None:
+            graph_result = await asyncio.to_thread(graph_request, started=perf_counter())
+        elif temporal_request is not None:
+            temporal_result = await asyncio.to_thread(temporal_request, started=perf_counter())
+        for channel in (graph_result, temporal_result):
+            if channel is not None:
+                authorized.update(channel.memories)
+                raw.update(channel.turns)
+        if use_auxiliary:
+            ranked, rerank_pool = _merge_auxiliary_ranks(
+                ranked, graph_result.items if graph_result is not None else [],
+                temporal_result.items if temporal_result is not None else [],
+                {key: normalized(row) for key, row in known.items()},
+            )
+        graph_paths = graph_result.paths if graph_result is not None else {}
+        if trace is not None:
+            for rank, item in enumerate(rerank_pool, start=1):
+                _record_candidate(trace, item, "pre_rerank", None, rank=rank,
+                                  source_visible=item.kind != "memory" or can_cite_source(authorized[item.memory_id], scope),
+                                  graph_path=graph_paths.get(_target(item)))
+        source_candidates = [*ranked, *rerank_pool] if use_auxiliary and self.reranker is not None else ranked
+        source_ids = list(dict.fromkeys(
+            item.turn_id for item in source_candidates
+            if item.kind == "memory" and can_cite_source(authorized[item.memory_id], scope)
+        ))
+        assistant_turns = {item.turn_id: raw[item.turn_id] for item in source_candidates
+                           if item.kind == "turn" and is_assistant_turn(raw[item.turn_id])}
+        sources, pairs = await asyncio.gather(
+            asyncio.to_thread(self.repo.get_visible_turns, scope, source_ids, before_seq=before_seq, as_of=as_of),
+            self._preceding_users(scope, mode, as_of, exclude_turn_ids, assistant_turns, trace=trace),
+        )
+        sources_by_id = {turn.turn_id: turn for turn in sources}
+        top1_score = 0.0
+        if self.reranker is not None and len(rerank_pool) > 1:
+            ranked = await self._rerank(query, ranked, [
+                memory_rerank_text(authorized[item.memory_id], sources_by_id.get(item.turn_id))
+                if item.kind == "memory" else item.content for item in rerank_pool
+            ], pool=rerank_pool if use_auxiliary else None)
+            top1_score = max(
+                (item.rerank_score for item in ranked
+                 if item.rerank_score is not None and isfinite(item.rerank_score)),
+                default=0.0,
+            )
+
+        seen_sources = set()
+        distinct = []
+        for rank, item in enumerate(ranked, start=1):
+            memory = authorized[item.memory_id] if item.kind == "memory" else None
+            if memory is not None and not can_cite_source(memory, scope):
+                item = item.model_copy(update={"turn_id": None, "source_turn_seq": None})
+            if item.turn_id is not None:
+                if item.turn_id in seen_sources:
+                    if trace is not None:
+                        _record_candidate(trace, item, "reranked_pool", "deduped_source", rank=rank)
+                    continue
+                seen_sources.add(item.turn_id)
+            distinct.append(item)
+        # A memory can outrank its identical raw source. Only raw representatives expand into a pair.
+        pairs = {item.turn_id: pairs[item.turn_id] for item in distinct if item.kind == "turn" and item.turn_id in pairs}
+        ranked = _diversify_sessions(_merge_turn_pairs(distinct, pairs), sources_by_id | raw)
+        head = ranked[:limit]
+        if trace is not None:
+            for rank, item in enumerate(ranked[limit:], start=limit + 1):
+                _record_candidate(trace, item, "shortlist", "retrieval_limit", rank=rank)
+        if top1_score > 0:
+            cutoff = max(0.15, top1_score * 0.25)
+            pruned_head = []
+            for rank, item in enumerate(head, start=1):
+                if rank <= MIN_ARCHIVAL_KEEP or item.rerank_score is None or item.rerank_score >= cutoff:
+                    pruned_head.append(item)
+                elif trace is not None:
+                    _record_candidate(trace, item, "shortlist", "rerank_tail_pruned", rank=rank)
+            head = pruned_head
+        selected = [authorized[item.memory_id] if item.kind == "memory" else raw[item.turn_id] for item in head]
+        if trace is not None:
+            for rank, item in enumerate(head, start=1):
+                _record_candidate(trace, item, "selected_for_assembly", None, rank=rank)
+        return ranked, selected, sources_by_id, {item.turn_id: pairs[item.turn_id] for item in head if item.turn_id in pairs}
+
+    def _parallel_joint_reads(self) -> bool:
+        return True
+
+    def _read_joint_snapshot(self, graph_request, temporal_request, started):
+        with self.repo.read_snapshot():
+            graph = graph_request(started=started)
+            temporal = temporal_request(started=perf_counter())
+        return graph, temporal
+
+    def _graph_hits(self, scope, query, mode, as_of, before_seq, excluded, bridges, known,
+                    authorized, raw, trace, *, started) -> _AuxiliaryHits:
+        read_ms = ppr_ms = cold_ms = None
+        storage_timing = {}
+        result = _AuxiliaryHits()
+        try:
+            keys = {entity.norm_key for entity in extract_local_entities(query)}
+            bridge_targets = [_target(item) for item in bridges if item.kind != "memory"
+                              or can_cite_source(authorized[item.memory_id], scope)]
+            read_started = perf_counter()
+            read_options = {"timings": storage_timing} if trace is not None else {}
+            with self.repo.read_snapshot() if keys or bridge_targets else nullcontext():
+                opened = perf_counter()
+                edges = self.repo.get_seeded_entity_edges(scope, sorted(keys), bridge_targets,
+                                                          before_seq=before_seq, projected=True, **read_options)
+                ppr_started = perf_counter()
+                read_ms = (ppr_started - read_started) * 1000
+                nominations = personalize_entity_graph(edges, keys, bridge_targets, limit=GRAPH_CHANNEL_LIMIT * 4)
+                ppr_finished = perf_counter()
+                ppr_ms = (ppr_finished - ppr_started) * 1000
+                cold_ms = (ppr_finished - started) * 1000
+                memory_ids = [key for item in nominations for kind, key in (item.target,) if kind == "memory"]
+                turn_ids = [key for item in nominations for kind, key in (item.target,)
+                            if kind == "turn" and key not in excluded]
+                memories, turns, inactive = self.repo.get_visible_targets(
+                    scope, memory_ids, turn_ids, query_mode=mode, as_of=as_of, before_seq=before_seq,
+                ) if memory_ids or turn_ids else ([], [], set())
+                visible_memories = {item.memory_id: item for item in memories
+                                    if can_cite_source(item, scope) and item.source_turn_id not in excluded
+                                    and (before_seq is None or item.source_turn_seq < before_seq)
+                                    and (mode != "current" or item.status == "active")}
+                visible_turns = {item.turn_id: item for item in turns if item.turn_id not in excluded
+                                 and item.content.strip() and can_cite_source(item, scope)
+                                 and (before_seq is None or item.turn_seq < before_seq)
+                                 and (as_of is None or item.created_at <= as_of)}
+                inactive.intersection_update(visible_turns)
+                for nomination in nominations:
+                    kind, key = nomination.target
+                    if kind == "memory" and key in visible_memories:
+                        memory = _materialize_visible_memory(visible_memories[key], authorized.get(key))
+                        result.memories[key] = memory
+                        candidate = known.get(nomination.target) or memory_evidence(memory)
+                    elif kind == "turn" and key in visible_turns and key not in inactive:
+                        turn = raw.get(key) or visible_turns[key].materialize()
+                        result.turns[key] = turn
+                        candidate = known.get(nomination.target) or turn_evidence(turn, "L3")
+                    else:
+                        if trace is not None and key in inactive:
+                            trace.append(EvidenceTrace(stage="graph_eligibility", drop_reason="inactive_superseded_guard",
+                                                       turn_id=key))
+                        continue
+                    result.items.append(candidate.model_copy(update={
+                        "graph_rank": len(result.items) + 1, "graph_score": nomination.score,
+                        "rrf_score": candidate.rrf_score or 0.0,
+                    }))
+                    result.paths[nomination.target] = nomination.path
+                    if len(result.items) == GRAPH_CHANNEL_LIMIT:
+                        break
+        except Exception:
+            logger.warning("Entity graph retrieval failed; using dense and lexical results", exc_info=True)
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="graph_summary", drop_reason="entity_graph_unavailable", ppr_ms=ppr_ms,
+                                           graph_read_ms=read_ms, graph_cold_ms=cold_ms,
+                                           graph_elapsed_ms=(perf_counter() - started) * 1000))
+            return _AuxiliaryHits()
+        if trace is not None:
+            trace.append(EvidenceTrace(stage="graph_summary", disposition="observed", ppr_ms=ppr_ms,
+                                       graph_read_ms=read_ms, graph_cold_ms=cold_ms, graph_edge_count=len(edges),
+                                       graph_connection_ms=(opened - read_started) * 1000
+                                       + storage_timing.get("connection_ms", 0.0),
+                                       graph_sql_ms=storage_timing.get("sql_ms"),
+                                       graph_construct_ms=storage_timing.get("construct_ms"),
+                                       graph_elapsed_ms=(perf_counter() - started) * 1000))
+        return result
+
+    def _temporal_hits(
+        self, scope, query, temporal_query, mode, as_of, before_seq, excluded, seeds, known, authorized, raw, trace,
+        *, started,
+    ) -> _AuxiliaryHits:
+        anchor_ms = None
+        resolved = temporal_query
+        storage_timing = {}
+        read_ms = anchor_read_ms = visibility_ms = scoring_ms = snapshot_connection_ms = 0.0
+        result = _AuxiliaryHits()
+        failure = None
+
+        def read_authorized():
+            nonlocal anchor_ms, resolved, read_ms, anchor_read_ms, visibility_ms
+            if temporal_query.relative_spec is not None:
+                anchor_started = perf_counter()
+                anchor_ms = (datetime_to_ms(as_of) if as_of is not None
+                             else self.repo.get_latest_recorded_ms(scope, before_seq=before_seq))
+                if anchor_ms is None:
+                    anchor_ms = datetime_to_ms(datetime.now(UTC))
+                resolved = resolve_temporal_query(temporal_query, anchor_ms)
+                anchor_read_ms = (perf_counter() - anchor_started) * 1000
+            if resolved is None or resolved.start_ms is None or resolved.end_ms is None:
+                return [], {}, {}, set()
+
+            read_started = perf_counter()
+            spans = self.repo.search_temporal_spans(
+                scope, resolved.start_ms, resolved.end_ms, before_seq=before_seq,
+                as_of=as_of, timings=storage_timing if trace is not None else None,
+            )
+            read_ms = (perf_counter() - read_started) * 1000
+            memory_ids = list(dict.fromkeys(span.target_id for span in spans if span.target_kind == "memory"))
+            turn_ids = list(dict.fromkeys(span.target_id for span in spans
+                                         if span.target_kind == "turn" and span.target_id not in excluded))
+            memories, turns, inactive = self.repo.get_temporal_targets(
+                scope, memory_ids, turn_ids, query_mode=mode, before_seq=before_seq, as_of=as_of, projected=True,
+            ) if memory_ids or turn_ids else ([], [], set())
+            visible_memories = {item.memory_id: item for item in memories
+                                if can_cite_source(item, scope) and item.source_turn_id not in excluded
+                                and (before_seq is None or item.source_turn_seq < before_seq)
+                                and (as_of is None or item.valid_from <= as_of)
+                                and (mode != "current" or item.status == "active")}
+            visible_turns = {item.turn_id: item for item in turns
+                             if can_cite_source(item, scope) and item.turn_id not in excluded and item.content.strip()
+                             and (before_seq is None or item.turn_seq < before_seq)
+                             and (as_of is None or item.created_at <= as_of)}
+            visibility_ms = (perf_counter() - read_started) * 1000 - read_ms
+            return spans, visible_memories, visible_turns, inactive
+
+        def score_targets(spans, visible_memories, visible_turns, inactive):
+            nonlocal scoring_ms
+            if not spans:
+                return
+            scoring_started = perf_counter()
+            best = {}
+            for span in spans:
+                kind, key = span.target_kind, span.target_id
+                visible = visible_memories.get(key) if kind == "memory" else visible_turns.get(key)
+                if visible is None or (kind == "turn" and key in inactive):
+                    continue
+                affinity = _time_affinity(span, resolved.start_ms, resolved.end_ms)
+                target = (kind, key)
+                if target not in best or affinity > best[target][0]:
+                    best[target] = (affinity, span.span_kind, visible)
+
+            overlap = cache(_temporal_overlap_matcher(temporal_query_terms(query) if best else set()))
+            seeds_by_session = {}
+            for seed in seeds:
+                row = authorized.get(seed.memory_id) if seed.kind == "memory" else raw.get(seed.turn_id)
+                if row is not None and can_cite_source(row, scope):
+                    seq = row.turn_seq if isinstance(row, Turn) else row.source_turn_seq
+                    seeds_by_session.setdefault(row.session_id, []).append(seq)
+            scored = []
+            for target, (affinity, span_kind, visible) in best.items():
+                score = affinity * (0.35 + 0.65 * overlap(visible.content))
+                seq = visible.source_turn_seq if target[0] == "memory" else visible.turn_seq
+                distance = min((abs(seq - seed) for seed in seeds_by_session.get(visible.session_id, ())),
+                               default=float("inf"))
+                scored.append((score, distance, target, span_kind, visible))
+            # Date and lexical score win. Ties favor nearby context in the same conversation.
+            scored.sort(key=lambda item: (-item[0], item[1]))
+
+            if trace is not None:
+                trace.extend(EvidenceTrace(stage="temporal_eligibility", turn_id=key,
+                                           drop_reason="inactive_superseded_guard")
+                             for key in visible_turns if key in inactive)
+            for rank, (score, _, target, span_kind, projection) in enumerate(scored[:TEMPORAL_CHANNEL_LIMIT], start=1):
+                kind, key = target
+                if kind == "memory":
+                    memory = _materialize_visible_memory(projection, authorized.get(key))
+                    result.memories[key] = memory
+                    candidate = known.get(target) or memory_evidence(memory)
+                else:
+                    turn = raw.get(key) or projection.materialize()
+                    result.turns[key] = turn
+                    candidate = known.get(target) or turn_evidence(turn, "L3")
+                hit = candidate.model_copy(update={"temporal_rank": rank, "temporal_score": score,
+                                                   "rrf_score": candidate.rrf_score or 0.0})
+                result.items.append(hit)
+                if trace is not None:
+                    trace.append(EvidenceTrace(stage="temporal_channel", disposition="observed", rank=rank,
+                                               turn_id=hit.turn_id, memory_id=hit.memory_id, temporal_rank=rank,
+                                               temporal_score=score, temporal_span_kind=span_kind))
+            scoring_ms = (perf_counter() - scoring_started) * 1000
+
+        try:
+            opening = perf_counter()
+            with self.repo.temporal_read_snapshot():
+                opened = perf_counter()
+                score_targets(*read_authorized())
+                closing = perf_counter()
+            snapshot_connection_ms = (opened - opening + perf_counter() - closing) * 1000
+        except Exception:
+            logger.warning("Temporal retrieval failed; using available retrieval channels", exc_info=True)
+            result = _AuxiliaryHits()
+            failure = "temporal_index_unavailable"
+        if trace is not None:
+            trace.append(EvidenceTrace(
+                stage="temporal_summary", disposition="omitted" if failure else "observed", drop_reason=failure,
+                temporal_read_ms=read_ms, temporal_elapsed_ms=(perf_counter() - started) * 1000,
+                temporal_hit_count=len(result.items), temporal_anchor_ms=anchor_ms,
+                temporal_query_start_ms=resolved.start_ms if resolved else None,
+                temporal_query_end_ms=resolved.end_ms if resolved else None,
+                temporal_connection_ms=snapshot_connection_ms + storage_timing.get("connection_ms", 0.0),
+                temporal_sql_ms=storage_timing.get("sql_ms"),
+                temporal_construct_ms=storage_timing.get("construct_ms"),
+                temporal_anchor_read_ms=anchor_read_ms, temporal_visibility_ms=visibility_ms,
+                temporal_scoring_ms=scoring_ms,
+            ))
+        return result
+
+    def index_temporal_target(
+        self, scope: Scope, target: Turn | Memory, *, source: Turn | None = None,
+        explicit_occurred: tuple[str | None, str | None] = (None, None),
+    ) -> int:
+        if not target.content.strip():
+            return 0
+        if isinstance(target, Turn):
+            kind, key, seq, created_at = "turn", target.turn_id, target.turn_seq, target.created_at
+        else:
+            kind, key, seq, created_at = "memory", target.memory_id, target.source_turn_seq, target.valid_from
+        anchor = (recorded_datetime(source.content) or source.created_at) if source is not None else None
+        spans = extract_temporal_mentions(target.content, fallback_created_at=created_at, recorded_anchor=anchor,
+                                          explicit_occurred=explicit_occurred)
+        return self.repo.upsert_temporal_spans(scope, kind, key, seq, spans)
+
+    async def backfill_temporal_index(self, scope: Scope) -> dict[str, int]:
+        """Build occurrence spans from existing records without invoking any model."""
+        def build():
+            turns = {turn.turn_id: turn for turn in self.repo.list_task_turns(scope)}
+            memories = self.repo.list_task_memories(scope)
+            turn_spans = sum(self.index_temporal_target(scope, turn) for turn in turns.values())
+            memory_spans = sum(self.index_temporal_target(scope, memory, source=turns.get(memory.source_turn_id))
+                               for memory in memories)
+            return {"turn_spans": turn_spans, "memory_spans": memory_spans,
+                    "inserted_spans": turn_spans + memory_spans}
+
+        return await asyncio.to_thread(build)
+
+    async def backfill_entity_graph(self, scope: Scope) -> dict[str, int]:
+        """Build graph links from authoritative task text without model or embedding calls."""
+        def build():
+            turns = self.repo.list_task_turns(scope)
+            memories = self.repo.list_task_memories(scope)
+            inserted = 0
+            for turn in turns:
+                entities = extract_local_entities(turn.content)
+                if entities:
+                    inserted += self.repo.upsert_entity_links(scope, "turn", turn.turn_id, turn.turn_seq, entities)
+            for memory in memories:
+                entities = extract_local_entities(memory.content)
+                if entities:
+                    inserted += self.repo.upsert_entity_links(scope, "memory", memory.memory_id,
+                                                              memory.source_turn_seq, entities)
+            edges = self.repo.get_task_entity_edges(scope)
+            nodes = {edge.entity_id for edge in edges}
+            targets = {(edge.target_kind, edge.target_id) for edge in edges}
+            return {"entity_nodes": len(nodes), "target_nodes": len(targets), "edges": len(edges),
+                    "inserted_edges": inserted}
+
+        return await asyncio.to_thread(build)
+
+    async def _preceding_users(self, scope, mode, as_of, excluded, assistants, *, trace=None):
+        if not assistants:
+            return {}
+        preceding = await asyncio.to_thread(self.repo.get_preceding_turns, scope, list(assistants), as_of=as_of)
+        pairs = {
+            assistant_id: user for assistant_id, user in preceding.items()
+            if user.turn_id not in excluded and user.role == "user" and not is_assistant_turn(user)
+            and can_cite_source(user, scope) and user.session_id == assistants[assistant_id].session_id
+            and user.turn_seq < assistants[assistant_id].turn_seq and (as_of is None or user.created_at <= as_of)
+        }
+        if mode == "current" and pairs:
+            inactive = await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope,
+                                               [user.turn_id for user in pairs.values()])
+            if trace is not None:
+                trace.extend(EvidenceTrace(stage="preceding_user", drop_reason="inactive_superseded_guard",
+                                           turn_id=user.turn_id, paired_turn_id=assistant_id)
+                             for assistant_id, user in pairs.items() if user.turn_id in inactive)
+            pairs = {assistant_id: user for assistant_id, user in pairs.items() if user.turn_id not in inactive}
+        return pairs
+
+    async def _score_memories(self, scope, mode, as_of, slot_key, lexical, dense, *, before_seq=None, trace=None):
+        versions = {hit.memory_id: hit.version for hit in dense}
+        dense_scores = {hit.memory_id: hit.score for hit in dense}
+        # A stale derived version cannot alter the authoritative result.
+        ids = list(dict.fromkeys([*versions, *(item.memory_id for item in lexical)]))
+        rows = await asyncio.to_thread(self.repo.get_visible_memories, scope, ids, mode, as_of, slot_key) if ids else []
+        if before_seq is not None:
+            rows = [item for item in rows if item.source_turn_seq < before_seq]
+        authorized = {item.memory_id: item for item in rows}
+        if trace is not None:
+            # A filtered vector hit is not authoritative enough to expose its ID.
+            trace.extend(EvidenceTrace(stage="memory_eligibility", drop_reason="source_ineligible")
+                         for key in ids if key not in authorized)
+        lexical_ids = [item.memory_id for item in lexical if item.memory_id in authorized]
+        dense_ids = [key for key, version in versions.items() if key in authorized and authorized[key].version == version]
+        evidence = {key: memory_evidence(item) for key, item in authorized.items()}
+        return _rrf(evidence, lexical_ids, dense_ids, dense_scores), authorized
+
+    async def _score_turns(self, scope, mode, as_of, before_seq, excluded, lexical, dense, *, trace=None):
+        dense_scores = {hit.turn_id: hit.score for hit in dense}
+        ids = [key for key in dict.fromkeys([*dense_scores, *(turn.turn_id for turn in lexical)]) if key not in excluded]
+        if trace is not None:
+            trace.extend(EvidenceTrace(stage="turn_eligibility", drop_reason="working_window_source", turn_id=turn.turn_id)
+                         for turn in lexical if turn.turn_id in excluded and can_cite_source(turn, scope))
+        if not ids:
+            return [], {}
+        rows = await asyncio.to_thread(self.repo.get_visible_turns, scope, ids, before_seq=before_seq, as_of=as_of)
+        inactive = (await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, [turn.turn_id for turn in rows])
+                    if mode == "current" and rows else set())
+        authorized = {turn.turn_id: turn for turn in rows if turn.content.strip() and turn.turn_id not in inactive}
+        if trace is not None:
+            visible_ids = {turn.turn_id for turn in rows}
+            trace.extend(EvidenceTrace(stage="turn_eligibility", drop_reason="source_ineligible")
+                         for key in ids if key not in visible_ids)
+            trace.extend(EvidenceTrace(stage="turn_eligibility", turn_id=turn.turn_id,
+                                       drop_reason="inactive_superseded_guard" if turn.turn_id in inactive else "empty_source")
+                         for turn in rows if turn.turn_id not in authorized)
+        lexical_ids = [turn.turn_id for turn in lexical if turn.turn_id in authorized]
+        dense_ids = [key for key in dense_scores if key in authorized]
+        evidence = {key: turn_evidence(turn, "L3") for key, turn in authorized.items()}
+        return _rrf(evidence, lexical_ids, dense_ids, dense_scores), authorized
+
+    async def _rerank(
+        self, query: str, scored: list[Evidence], documents: list[str] | None = None,
+        *, pool: list[Evidence] | None = None,
+    ) -> list[Evidence]:
+        head = scored[:RERANK_LIMIT] if pool is None else pool
+        try:
+            scores = await self.reranker.rerank(query, documents if documents is not None else [item.content for item in head])
+            ranked = [item.model_copy(update={"rerank_score": score}) for item, score in zip(head, scores, strict=True)]
+            ranked.sort(key=lambda item: item.rerank_score, reverse=True)
+            if pool is None:
+                return [*ranked, *scored[RERANK_LIMIT:]]
+            reranked_targets = {_target(item) for item in head}
+            return [*ranked, *(item for item in scored if _target(item) not in reranked_targets)]
+        except Exception as exc:
+            logger.warning("Reranking failed; using local scores (%s)", type(exc).__name__)
+            return scored
+
+    async def _dense_routes(self, scope: Scope, query: str, memory_limit: int, turn_limit: int):
+        if turn_limit and not memory_limit:
+            try:
+                has_indexed_turns = await asyncio.to_thread(self.vectors.has_turn_vectors, scope)
+            except Exception:
+                logger.warning("Turn index availability check failed; using lexical retrieval", exc_info=True)
+                has_indexed_turns = False
+            if not has_indexed_turns:
+                return [], []
+        if not memory_limit and not turn_limit:
+            return [], []
+        try:
+            vector, = await self.embedding.embed([query])
+        except Exception:
+            logger.warning("Query embedding unavailable; using lexical retrieval", exc_info=True)
+            return [], []
+        return await asyncio.gather(
+            self._vector_hits(scope, vector, memory_limit, turns=False),
+            self._vector_hits(scope, vector, turn_limit, turns=True),
+        )
+
+    async def _vector_hits(self, scope, vector, limit, *, turns):
+        if not limit:
+            return []
+        try:
+            search = self.vectors.search_turns if turns else self.vectors.search
+            return await asyncio.to_thread(search, scope, vector, limit)
+        except Exception:
+            logger.warning("Derived %s index unavailable; using lexical retrieval", "turn" if turns else "memory", exc_info=True)
+            return []
+
+    async def index_turns(self, scope: Scope, turns: list[Turn], *, concurrency: int = 1) -> dict[str, list[float]]:
+        """Index missing scoped turns and return the vectors already stored or newly created."""
+        if concurrency < 1:
+            raise ValueError("Embedding concurrency must be positive")
+        scoped = {turn.turn_id: turn for turn in turns if turn.content.strip() and can_cite_source(turn, scope)}
+        if not scoped:
+            return {}
+        async with self.turn_index_write:
+            indexed = await asyncio.to_thread(self.vectors.get_turn_vectors, scope, list(scoped))
+            known = {scoped[key].content: vector for key, vector in indexed.items()}
+            missing = {}
+            reused = []
+            for key, turn in scoped.items():
+                if key in indexed:
+                    continue
+                if turn.content in known:
+                    reused.append((turn, known[turn.content]))
+                else:
+                    missing.setdefault(turn.content, []).append(turn)
+            if reused:
+                await asyncio.to_thread(self.vectors.upsert_turns, reused)
+                indexed.update((turn.turn_id, vector) for turn, vector in reused)
+
+            texts = list(missing)
+            batches = [texts[start:start + EMBEDDING_BATCH_SIZE] for start in range(0, len(texts), EMBEDDING_BATCH_SIZE)]
+            for start in range(0, len(batches), concurrency):
+                group = batches[start:start + concurrency]
+                replies = await asyncio.gather(*(self.embedding.embed(batch) for batch in group))
+                entries = [(turn, vector) for batch, vectors in zip(group, replies, strict=True)
+                           for text, vector in zip(batch, vectors, strict=True) for turn in missing[text]]
+                await asyncio.to_thread(self.vectors.upsert_turns, entries)
+                indexed.update((turn.turn_id, vector) for turn, vector in entries)
+        return {key: indexed[key] for key in scoped}
+
+    async def rebuild_vector_index(self) -> int:
+        async with self.index_write, self.turn_index_write:
+            memories, turns = await asyncio.gather(
+                asyncio.to_thread(self.repo.iter_memories), asyncio.to_thread(self.repo.iter_turns),
+            )
+            entries = await self._embed_rows(memories)
+            turn_entries = await self._embed_rows([turn for turn in turns if turn.content.strip()])
+            indexed = await asyncio.to_thread(self.vectors.rebuild, entries, len(entries[0][1]) if entries else None)
+            await asyncio.to_thread(self.vectors.rebuild_turns, turn_entries, len(turn_entries[0][1]) if turn_entries else None)
+            return indexed
+
+    async def _embed_rows(self, rows):
+        unique = list(dict.fromkeys(row.content for row in rows))
+        vectors = {}
+        for start in range(0, len(unique), EMBEDDING_BATCH_SIZE):
+            batch = unique[start:start + EMBEDDING_BATCH_SIZE]
+            vectors.update(zip(batch, await self.embedding.embed(batch), strict=True))
+        return [(row, vectors[row.content]) for row in rows]

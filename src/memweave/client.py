@@ -1,0 +1,445 @@
+"""Synchronous and asynchronous clients for the MemWeave HTTP API."""
+
+import asyncio
+import json
+from collections.abc import AsyncGenerator, Generator, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import aclosing, closing
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+
+from .schemas import ChatStrategy, MemoryWrite, QueryMode, Scope
+
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
+JSON = dict[str, Any]
+ScopeInput = Scope | Mapping[str, Any]
+MemoryChange = MemoryWrite | Mapping[str, Any]
+ChatEvent = tuple[str, JSON]
+API = "/api/v1"
+
+
+class MemWeaveAPIError(Exception):
+    """An HTTP or application failure with the original response body."""
+
+    def __init__(self, status_code: int, detail: Any, body: Any):
+        self.status_code = status_code
+        self.detail = detail
+        self.body = body
+        super().__init__(f"MemWeave request failed ({status_code}): {detail}")
+
+
+@dataclass(slots=True)
+class ChatReply:
+    """Final answer and the events emitted while producing it."""
+
+    text: str = ""
+    user_turn: JSON | None = None
+    assistant_turn: JSON | None = None
+    telemetry: JSON | None = None
+    events: list[ChatEvent] = field(default_factory=list)
+
+
+def _scope(scope: ScopeInput) -> JSON:
+    return Scope.model_validate(scope).model_dump(mode="json")
+
+
+def _change(scope: ScopeInput, change: MemoryChange) -> JSON:
+    values = MemoryWrite.model_validate(change).model_dump(mode="json")
+    return {**values, **_scope(scope)}
+
+
+def _search(scope, query, query_mode, as_of, slot_key, limit):
+    timestamp = as_of.isoformat() if isinstance(as_of, datetime) else as_of
+    return {**_scope(scope), "query": query, "query_mode": query_mode, "as_of": timestamp,
+            "slot_key": slot_key, "limit": limit}
+
+
+def _profile(profile_id: str | None) -> JSON:
+    return {} if profile_id is None else {"profile_id": profile_id}
+
+
+def _chat(scope, message, strategy, profile_id):
+    return {**_scope(scope), "message": message, "strategy": strategy, **_profile(profile_id)}
+
+
+def _task_path(scope: JSON, tail: str) -> str:
+    return f"{API}/tasks/{quote(scope['task_id'], safe='')}/{tail}"
+
+
+def _state(scope, slot_key, value, expected_version, source_turn_id, source_turn_seq, profile_id):
+    body = _scope(scope)
+    path = _task_path(body, "state")
+    body.update(slot_key=slot_key, value=value, expected_version=expected_version,
+                source_turn_id=source_turn_id, source_turn_seq=source_turn_seq, **_profile(profile_id))
+    return path, body
+
+
+def _history(scope, slot_key):
+    params = _scope(scope)
+    if slot_key is not None:
+        params["slot_key"] = slot_key
+    return _task_path(params, "history"), params
+
+
+def _mcp_request(tool_name, arguments, request_id):
+    return {"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+            "params": {"name": tool_name, "arguments": dict(arguments)}}
+
+
+def _mcp_tool_error(result: JSON) -> Any:
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict) and "error" in structured:
+        return structured["error"]
+    for entry in result.get("content") or ():
+        if isinstance(entry, dict) and isinstance(text := entry.get("text"), str):
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                return text
+            if isinstance(parsed, dict) and "error" in parsed:
+                return parsed["error"]
+            return text
+    return result
+
+
+def _detail(body: Any, fallback: str) -> Any:
+    if isinstance(body, dict):
+        if "detail" in body:
+            return body["detail"]
+        if isinstance(error := body.get("error"), dict):
+            return error.get("message", error)
+        if isinstance(result := body.get("result"), dict) and result.get("isError"):
+            return _mcp_tool_error(result)
+    return body or fallback
+
+
+def _raise_http_error(response: httpx.Response) -> None:
+    if not response.is_success:
+        try:
+            body = response.json()
+        except ValueError:
+            body = response.text
+        raise MemWeaveAPIError(response.status_code, _detail(body, response.reason_phrase), body)
+
+
+def _json_response(response: httpx.Response) -> JSON:
+    _raise_http_error(response)
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise MemWeaveAPIError(response.status_code, "Expected a JSON response", response.text) from exc
+    if not isinstance(body, dict):
+        raise MemWeaveAPIError(response.status_code, "Expected a JSON object", body)
+    return body
+
+
+def _mcp_response(response: httpx.Response, request_id: str | int) -> JSON:
+    body = _json_response(response)
+    if body.get("jsonrpc") != "2.0" or type(body.get("id")) is not type(request_id) or body["id"] != request_id:
+        raise MemWeaveAPIError(response.status_code, "Unexpected MCP response envelope", body)
+    if "error" in body:
+        raise MemWeaveAPIError(response.status_code, _detail(body, "MCP request failed"), body)
+    result = body.get("result")
+    if not isinstance(result, dict):
+        raise MemWeaveAPIError(response.status_code, "Missing MCP tool result", body)
+    if result.get("isError"):
+        raise MemWeaveAPIError(response.status_code, _mcp_tool_error(result), body)
+    return result
+
+
+class _SSEDecoder:
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        self.event = "message"
+        self.data: list[str] = []
+
+    def feed(self, line: str) -> ChatEvent | None:
+        if not line:
+            event, data = self.event, self.data
+            self.event, self.data = "message", []
+            if data:
+                raw = "\n".join(data)
+                try:
+                    body = json.loads(raw)
+                except ValueError as exc:
+                    raise MemWeaveAPIError(self.status_code, "Invalid JSON in chat event", raw) from exc
+                if not isinstance(body, dict):
+                    raise MemWeaveAPIError(self.status_code, "Expected a chat event data object", body)
+                return event, body
+        else:
+            field_name, _, value = line.partition(":")
+            if field_name == "event":
+                self.event = value.removeprefix(" ")
+            elif field_name == "data":
+                self.data.append(value.removeprefix(" "))
+        return None
+
+
+class _ChatAssembly:
+    def __init__(self):
+        self.reply = ChatReply()
+        self.parts: list[str] = []
+        self.done = False
+
+    def add(self, event: ChatEvent) -> None:
+        name, data = event
+        self.reply.events.append(event)
+        if name == "delta":
+            text = data.get("text")
+            if not isinstance(text, str):
+                raise MemWeaveAPIError(200, "Missing text in chat delta", data)
+            self.parts.append(text)
+        elif name == "status" and data.get("reset_draft"):
+            self.parts.clear()
+        elif name == "user_turn":
+            self.reply.user_turn = data
+        elif name == "telemetry":
+            self.reply.telemetry = data
+        elif name == "done":
+            self.done = True
+            self.reply.user_turn = data.get("user_turn", self.reply.user_turn)
+            self.reply.assistant_turn = data.get("assistant_turn")
+            self.reply.telemetry = data.get("telemetry", self.reply.telemetry)
+        elif name == "error":
+            raise MemWeaveAPIError(200, _detail(data, "Chat stream failed"), data)
+
+    def result(self) -> ChatReply:
+        if not self.done:
+            raise MemWeaveAPIError(200, "Chat stream ended before the done event", {"events": self.reply.events})
+        self.reply.text = "".join(self.parts)
+        if not self.parts and self.reply.assistant_turn is not None:
+            self.reply.text = self.reply.assistant_turn.get("content", "")
+        return self.reply
+
+
+class _SyncASGITransport(httpx.BaseTransport):
+    """Run HTTPX's buffered in-process ASGI transport on a dedicated event loop."""
+
+    def __init__(self, transport: httpx.ASGITransport):
+        self.transport = transport
+        self.executor = ThreadPoolExecutor(max_workers=1)
+        self.runner = asyncio.Runner()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        async_request = httpx.Request(request.method, request.url, headers=request.headers,
+                                      content=request.read(), extensions=request.extensions)
+
+        async def send():
+            response = await self.transport.handle_async_request(async_request)
+            try:
+                body = b"".join([chunk async for chunk in response.aiter_raw()])
+                return httpx.Response(response.status_code, headers=response.headers,
+                                      content=body, extensions=response.extensions)
+            finally:
+                await response.aclose()
+
+        return self.executor.submit(self.runner.run, send()).result()
+
+    def close(self) -> None:
+        def close_transport():
+            try:
+                self.runner.run(self.transport.aclose())
+            finally:
+                self.runner.close()
+
+        try:
+            self.executor.submit(close_transport).result()
+        finally:
+            self.executor.shutdown()
+
+
+class _Endpoint:
+    def __init__(self, base_url, api_key, client_base_url):
+        resolved = client_base_url if client_base_url and base_url == DEFAULT_BASE_URL else base_url
+        self.base_url = str(httpx.URL(resolved)).rstrip("/")
+        self.headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+    def url(self, path: str) -> str:
+        return self.base_url + path
+
+    def request_headers(self, accept: str) -> dict[str, str]:
+        return {**self.headers, "Accept": accept}
+
+
+class MemWeaveClient:
+    """Blocking HTTP/SSE client. Injected clients remain owned by the caller.
+
+    HTTP requests stream normally. An injected ``ASGITransport`` retains HTTPX's
+    buffered in-process behavior and requires the caller to start the ASGI app.
+    """
+
+    def __init__(
+        self, base_url: str = DEFAULT_BASE_URL, *, api_key: str = "", timeout: float | httpx.Timeout = 60.0,
+        transport: httpx.BaseTransport | httpx.ASGITransport | None = None, client: httpx.Client | None = None,
+    ):
+        if transport is not None and client is not None:
+            raise ValueError("Provide transport or client, not both")
+        self._endpoint = _Endpoint(base_url, api_key, str(client.base_url) if client is not None else "")
+        self._owns_client = client is None
+        adapter = _SyncASGITransport(transport) if isinstance(transport, httpx.ASGITransport) else transport
+        self._client = client if client is not None else httpx.Client(timeout=timeout, transport=adapter)
+
+    def __enter__(self) -> "MemWeaveClient":
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._owns_client:
+            self._client.close()
+
+    def _json(self, method, path, **kwargs) -> JSON:
+        response = self._client.request(method, self._endpoint.url(path),
+                                        headers=self._endpoint.request_headers("application/json"), **kwargs)
+        return _json_response(response)
+
+    def health(self) -> JSON:
+        return self._json("GET", "/healthz")
+
+    def profiles(self) -> JSON:
+        return self._json("GET", f"{API}/profiles")
+
+    def chat_stream(self, scope: ScopeInput, message: str, *, strategy: ChatStrategy = "memweave",
+                    profile_id: str | None = None) -> Generator[ChatEvent, None, None]:
+        with self._client.stream("POST", self._endpoint.url(f"{API}/chat/stream"),
+                                 headers=self._endpoint.request_headers("text/event-stream"),
+                                 json=_chat(scope, message, strategy, profile_id)) as response:
+            if not response.is_success:
+                response.read()
+            _raise_http_error(response)
+            parser = _SSEDecoder(response.status_code)
+            for line in response.iter_lines():
+                if (event := parser.feed(line)) is not None:
+                    yield event
+
+    def chat(self, scope: ScopeInput, message: str, *, strategy: ChatStrategy = "memweave",
+             profile_id: str | None = None) -> ChatReply:
+        assembly = _ChatAssembly()
+        with closing(self.chat_stream(scope, message, strategy=strategy, profile_id=profile_id)) as stream:
+            for event in stream:
+                assembly.add(event)
+        return assembly.result()
+
+    def search_memories(self, scope: ScopeInput, query: str, *, query_mode: QueryMode = "current",
+                        as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5) -> JSON:
+        return self._json("POST", f"{API}/memories/search", json=_search(scope, query, query_mode, as_of, slot_key, limit))
+
+    def write_memory(self, scope: ScopeInput, change: MemoryChange) -> JSON:
+        return self._json("POST", f"{API}/memories", json=_change(scope, change))
+
+    def update_task_state(self, scope: ScopeInput, slot_key: str, value: Any, *, expected_version: int,
+                          source_turn_id: str, source_turn_seq: int, profile_id: str | None = None) -> JSON:
+        path, body = _state(scope, slot_key, value, expected_version, source_turn_id, source_turn_seq, profile_id)
+        return self._json("PATCH", path, json=body)
+
+    def get_task_history(self, scope: ScopeInput, *, slot_key: str | None = None) -> JSON:
+        path, params = _history(scope, slot_key)
+        return self._json("GET", path, params=params)
+
+    def get_source_turn(self, scope: ScopeInput, turn_id: str) -> JSON:
+        return self._json("GET", f"{API}/turns/{quote(turn_id, safe='')}", params=_scope(scope))
+
+    def consolidate(self, *, profile_id: str | None = None) -> JSON:
+        return self._json("POST", f"{API}/admin/consolidate", json=_profile(profile_id) or None)
+
+    def consolidation_status(self) -> JSON:
+        return self._json("GET", f"{API}/admin/consolidation-status")
+
+    def mcp_call(self, tool_name: str, arguments: Mapping[str, Any], *, request_id: str | int = 1) -> JSON:
+        response = self._client.post(self._endpoint.url("/mcp"),
+                                     headers=self._endpoint.request_headers("application/json, text/event-stream"),
+                                     json=_mcp_request(tool_name, arguments, request_id))
+        return _mcp_response(response, request_id)
+
+
+class AsyncMemWeaveClient:
+    """Async client. Injected clients remain owned by the caller."""
+
+    def __init__(
+        self, base_url: str = DEFAULT_BASE_URL, *, api_key: str = "", timeout: float | httpx.Timeout = 60.0,
+        transport: httpx.AsyncBaseTransport | None = None, client: httpx.AsyncClient | None = None,
+    ):
+        if transport is not None and client is not None:
+            raise ValueError("Provide transport or client, not both")
+        self._endpoint = _Endpoint(base_url, api_key, str(client.base_url) if client is not None else "")
+        self._owns_client = client is None
+        self._client = client if client is not None else httpx.AsyncClient(timeout=timeout, transport=transport)
+
+    async def __aenter__(self) -> "AsyncMemWeaveClient":
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback) -> None:
+        await self.aclose()
+
+    async def aclose(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
+
+    async def _json(self, method, path, **kwargs) -> JSON:
+        response = await self._client.request(method, self._endpoint.url(path),
+                                              headers=self._endpoint.request_headers("application/json"), **kwargs)
+        return _json_response(response)
+
+    async def chat_stream(self, scope: ScopeInput, message: str, *, strategy: ChatStrategy = "memweave",
+                          profile_id: str | None = None) -> AsyncGenerator[ChatEvent, None]:
+        async with self._client.stream("POST", self._endpoint.url(f"{API}/chat/stream"),
+                                       headers=self._endpoint.request_headers("text/event-stream"),
+                                       json=_chat(scope, message, strategy, profile_id)) as response:
+            if not response.is_success:
+                await response.aread()
+            _raise_http_error(response)
+            parser = _SSEDecoder(response.status_code)
+            async for line in response.aiter_lines():
+                if (event := parser.feed(line)) is not None:
+                    yield event
+
+    async def chat(self, scope: ScopeInput, message: str, *, strategy: ChatStrategy = "memweave",
+                   profile_id: str | None = None) -> ChatReply:
+        assembly = _ChatAssembly()
+        async with aclosing(self.chat_stream(scope, message, strategy=strategy, profile_id=profile_id)) as stream:
+            async for event in stream:
+                assembly.add(event)
+        return assembly.result()
+
+    async def health(self) -> JSON:
+        return await self._json("GET", "/healthz")
+
+    async def profiles(self) -> JSON:
+        return await self._json("GET", f"{API}/profiles")
+
+    async def search_memories(self, scope: ScopeInput, query: str, *, query_mode: QueryMode = "current",
+                              as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5) -> JSON:
+        return await self._json("POST", f"{API}/memories/search", json=_search(scope, query, query_mode, as_of, slot_key, limit))
+
+    async def write_memory(self, scope: ScopeInput, change: MemoryChange) -> JSON:
+        return await self._json("POST", f"{API}/memories", json=_change(scope, change))
+
+    async def update_task_state(self, scope: ScopeInput, slot_key: str, value: Any, *, expected_version: int,
+                                source_turn_id: str, source_turn_seq: int, profile_id: str | None = None) -> JSON:
+        path, body = _state(scope, slot_key, value, expected_version, source_turn_id, source_turn_seq, profile_id)
+        return await self._json("PATCH", path, json=body)
+
+    async def get_task_history(self, scope: ScopeInput, *, slot_key: str | None = None) -> JSON:
+        path, params = _history(scope, slot_key)
+        return await self._json("GET", path, params=params)
+
+    async def get_source_turn(self, scope: ScopeInput, turn_id: str) -> JSON:
+        return await self._json("GET", f"{API}/turns/{quote(turn_id, safe='')}", params=_scope(scope))
+
+    async def consolidate(self, *, profile_id: str | None = None) -> JSON:
+        return await self._json("POST", f"{API}/admin/consolidate", json=_profile(profile_id) or None)
+
+    async def consolidation_status(self) -> JSON:
+        return await self._json("GET", f"{API}/admin/consolidation-status")
+
+    async def mcp_call(self, tool_name: str, arguments: Mapping[str, Any], *, request_id: str | int = 1) -> JSON:
+        response = await self._client.post(self._endpoint.url("/mcp"),
+                                           headers=self._endpoint.request_headers("application/json, text/event-stream"),
+                                           json=_mcp_request(tool_name, arguments, request_id))
+        return _mcp_response(response, request_id)

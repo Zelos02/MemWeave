@@ -1,0 +1,4015 @@
+{
+  "provider_requests": 0,
+  "method": "Existing reports provide the historical Top 5, injected and truncated source IDs. Scoped authority copies prove current source state. FTS-only trials run the same lexical ranking for each policy. They do not reproduce the old dense retrieval or external rerank without those original query vectors and scores. The saved Top 5 prefix trials test L0 with unknown lower-ranked candidates omitted and without scores. An unobserved stage is left unknown. Remaining budget and standalone archive costs are reconstructed with a local-only token counter and current prompt template.",
+  "cases": [
+    {
+      "question_id": "conv-26:84",
+      "dataset": "locomo",
+      "query_mode": "current",
+      "expected_evidence": [
+        "D2:5"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "D1:16",
+          "D2:3",
+          "D3:20",
+          "D10:22",
+          "D12:20"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "D1:9",
+          "D2:8",
+          "D2:12",
+          "D7:5",
+          "D6:7",
+          "D7:24",
+          "D14:35",
+          "D12:20",
+          "D15:9",
+          "D15:11",
+          "D17:13",
+          "D17:16",
+          "D5:3",
+          "D2:3",
+          "D2:5",
+          "D1:16",
+          "D3:20",
+          "D10:22",
+          "D6:16",
+          "D3:14"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "D1:16",
+          "D2:3",
+          "D3:20",
+          "D10:22",
+          "D12:20"
+        ],
+        "top5_source_pairs": [],
+        "injected_source_ids": [
+          "D2:3",
+          "D10:22",
+          "D18:19",
+          "D12:20",
+          "D7:24",
+          "D1:16",
+          "D3:20",
+          "D6:16",
+          "D3:14"
+        ],
+        "truncated_source_ids": [],
+        "assembly_layer_tokens": {
+          "L0": 151,
+          "L1": 0,
+          "L2": 0,
+          "L3": 897
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 291,
+      "saved_evidence_observations": {
+        "D2:5": {
+          "observation": "lost_from_v2_stable_injection_prefix_v3_1_stage_unknown",
+          "current_core_slots": [
+            "melanie_daily_me_time_activities"
+          ],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 104,
+            "active_memory_tokens": [
+              119
+            ]
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [
+            "D2:5"
+          ],
+          "l0_tokens": 166,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+              "slot_key": "melanie_daily_me_time_activities",
+              "source_ref": "D2:5",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "7": {
+          "injected_gold_in_l0": [
+            "D2:5"
+          ],
+          "l0_tokens": 186,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+              "slot_key": "melanie_daily_me_time_activities",
+              "source_ref": "D2:5",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "8": {
+          "injected_gold_in_l0": [
+            "D2:5"
+          ],
+          "l0_tokens": 215,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+              "slot_key": "melanie_daily_me_time_activities",
+              "source_ref": "D2:5",
+              "paired_source_ref": null
+            }
+          ]
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "D17:14",
+          "D13:2",
+          "D17:22",
+          "D11:13",
+          "D2:4",
+          "D10:22",
+          "D2:3",
+          "D8:27",
+          "D12:13",
+          "D13:6",
+          "D16:6",
+          "D7:24",
+          "D8:20",
+          "D16:8",
+          "D15:26",
+          "D3:12",
+          "D10:20",
+          "D7:18",
+          "D18:5",
+          "D3:17",
+          "D19:6",
+          "D9:3",
+          "D8:29",
+          "D13:12",
+          "D8:22",
+          "D3:14",
+          "D7:16",
+          "D13:8",
+          "D8:32"
+        ],
+        "retrieval_trace": [],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 143,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:16": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip",
+              "melanie_abstract_painting_intent"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 165,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D2:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:16": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_daily_me_time_activities",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip",
+              "melanie_abstract_painting_intent"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 193,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [
+              "D2:5"
+            ],
+            "rescued_gold": [
+              "D2:5"
+            ],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 143,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 143,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "D10:22": [
+                "L0",
+                "L3"
+              ],
+              "D2:3": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D12:20": [
+                "L0"
+              ],
+              "D17:14": [
+                "L3"
+              ],
+              "D13:2": [
+                "L3"
+              ],
+              "D17:22": [
+                "L3"
+              ],
+              "D11:13": [
+                "L3"
+              ],
+              "D2:4": [
+                "L3"
+              ],
+              "D8:27": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_family_support_value",
+              "melanie_self_care_importance",
+              "melanie_art_muses",
+              "melanie_family_importance_value",
+              "melanie_running_plan",
+              "melanie_planning_summer_trip"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 143,
+              "L1": 0,
+              "L2": 0,
+              "L3": 851
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "e6905a7a-7a68-4dc9-9175-d8abd9610c51",
+                "slot_key": "melanie_daily_me_time_activities",
+                "source_ref": "D2:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    },
+    {
+      "question_id": "conv-26:27",
+      "dataset": "locomo",
+      "query_mode": "current",
+      "expected_evidence": [
+        "D7:5",
+        "D7:9"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "D5:3",
+          "D7:7",
+          "D16:11",
+          "D1:9",
+          "D17:19"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "D1:9",
+          "D2:8",
+          "D2:12",
+          "D7:5",
+          "D6:7",
+          "D7:24",
+          "D14:35",
+          "D12:20",
+          "D15:9",
+          "D15:11",
+          "D17:13",
+          "D17:16",
+          "D5:3",
+          "D2:3",
+          "D2:5",
+          "D7:7",
+          "D16:11",
+          "D17:19",
+          "D2:14",
+          "D13:1",
+          "D16:5"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "D5:3",
+          "D7:7",
+          "D16:11",
+          "D1:9",
+          "D17:19"
+        ],
+        "top5_source_pairs": [],
+        "injected_source_ids": [
+          "D5:3",
+          "D16:11",
+          "D14:27",
+          "D19:9",
+          "D1:9",
+          "D17:13",
+          "D7:7",
+          "D17:19",
+          "D2:14",
+          "D13:1",
+          "D16:5"
+        ],
+        "truncated_source_ids": [],
+        "assembly_layer_tokens": {
+          "L0": 184,
+          "L1": 0,
+          "L2": 0,
+          "L3": 922
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 265,
+      "saved_evidence_observations": {
+        "D7:5": {
+          "observation": "lost_from_v2_stable_injection_prefix_v3_1_stage_unknown",
+          "current_core_slots": [
+            "caroline_career_interest",
+            "caroline_counseling_focus"
+          ],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 107,
+            "active_memory_tokens": [
+              108,
+              110
+            ]
+          }
+        },
+        "D7:9": {
+          "observation": "absent_from_saved_top5_and_injection_exact_stage_unknown",
+          "current_core_slots": [
+            "caroline_reading_love"
+          ],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 126,
+            "active_memory_tokens": [
+              100
+            ]
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [
+            "D7:5"
+          ],
+          "l0_tokens": 173,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+              "slot_key": "caroline_counseling_focus",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+              "slot_key": "caroline_reading_love",
+              "source_ref": "D7:9",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+              "slot_key": "caroline_career_interest",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "7": {
+          "injected_gold_in_l0": [
+            "D7:5"
+          ],
+          "l0_tokens": 198,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+              "slot_key": "caroline_reading_love",
+              "source_ref": "D7:9",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+              "slot_key": "caroline_career_interest",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+              "slot_key": "caroline_counseling_focus",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "8": {
+          "injected_gold_in_l0": [
+            "D7:5"
+          ],
+          "l0_tokens": 214,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+              "slot_key": "caroline_reading_love",
+              "source_ref": "D7:9",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+              "slot_key": "caroline_career_interest",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            },
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+              "slot_key": "caroline_counseling_focus",
+              "source_ref": "D7:5",
+              "paired_source_ref": null
+            }
+          ]
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "D15:28",
+          "D1:9",
+          "D17:19",
+          "D13:1",
+          "D18:7",
+          "D6:10",
+          "D13:6",
+          "D4:14",
+          "D16:13",
+          "D14:19",
+          "D8:37",
+          "D10:3",
+          "D7:8",
+          "D14:15",
+          "D17:23",
+          "D3:1",
+          "D2:14",
+          "D19:1",
+          "D19:9",
+          "D7:7",
+          "D11:7",
+          "D13:11",
+          "D14:5",
+          "D14:16"
+        ],
+        "retrieval_trace": [],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 208,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 231,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_painting_expression",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 249,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 208,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 208,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "D15:28": [
+                "L0",
+                "L3"
+              ],
+              "D16:13": [
+                "L0"
+              ],
+              "D14:15": [
+                "L0"
+              ],
+              "D17:23": [
+                "L0"
+              ],
+              "D19:9": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0",
+                "L3"
+              ],
+              "D17:19": [
+                "L3"
+              ],
+              "D13:1": [
+                "L3"
+              ],
+              "D18:7": [
+                "L3"
+              ],
+              "D6:10": [
+                "L3"
+              ],
+              "D13:6": [
+                "L3"
+              ],
+              "D4:14": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_music_genre_taste",
+              "caroline_authentic_self_pride",
+              "caroline_lgbtq_support_value",
+              "caroline_art_self_discovery_value",
+              "caroline_gratitude_support_system",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 208,
+              "L1": 0,
+              "L2": 0,
+              "L3": 859
+            },
+            "history_budget": 2639,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2f5b2254-5854-4a1d-9bc6-5aaadc879491",
+                "slot_key": "caroline_career_interest",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "fafa4098-d744-4f2c-9a29-e565f53a2dd1",
+                "slot_key": "caroline_counseling_focus",
+                "source_ref": "D7:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "2bea194c-c710-4b93-812f-9473683c1372",
+                "slot_key": "caroline_reading_love",
+                "source_ref": "D7:9",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    },
+    {
+      "question_id": "conv-26:85",
+      "dataset": "locomo",
+      "query_mode": "current",
+      "expected_evidence": [
+        "D2:8"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "D2:14",
+          "D5:13",
+          "D12:17",
+          "D1:9",
+          "D19:1"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "D1:9",
+          "D2:8",
+          "D2:12",
+          "D7:5",
+          "D6:7",
+          "D7:24",
+          "D14:35",
+          "D12:20",
+          "D15:9",
+          "D15:11",
+          "D17:13",
+          "D17:16",
+          "D5:3",
+          "D2:3",
+          "D2:5",
+          "D2:14",
+          "D5:13",
+          "D12:17",
+          "D19:1",
+          "D2:7",
+          "D16:11"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "D2:14",
+          "D5:13",
+          "D12:17",
+          "D1:9",
+          "D19:1"
+        ],
+        "top5_source_pairs": [],
+        "injected_source_ids": [
+          "D1:9",
+          "D15:11",
+          "D12:20",
+          "D16:11",
+          "D13:11",
+          "D11:1",
+          "D2:14",
+          "D5:13",
+          "D12:17",
+          "D19:1",
+          "D2:7"
+        ],
+        "truncated_source_ids": [],
+        "assembly_layer_tokens": {
+          "L0": 155,
+          "L1": 0,
+          "L2": 0,
+          "L3": 901
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 287,
+      "saved_evidence_observations": {
+        "D2:8": {
+          "observation": "lost_from_v2_stable_injection_prefix_v3_1_stage_unknown",
+          "current_core_slots": [
+            "caroline_adoption_agency_research"
+          ],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 93,
+            "active_memory_tokens": [
+              113
+            ]
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 177,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+              "slot_key": "caroline_adoption_agency_research",
+              "source_ref": "D2:8",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "7": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 213,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "omitted",
+              "drop_reason": "l0_slot_cap",
+              "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+              "slot_key": "caroline_adoption_agency_research",
+              "source_ref": "D2:8",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "8": {
+          "injected_gold_in_l0": [
+            "D2:8"
+          ],
+          "l0_tokens": 230,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+              "slot_key": "caroline_adoption_agency_research",
+              "source_ref": "D2:8",
+              "paired_source_ref": null
+            }
+          ]
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "D15:11",
+          "D2:7",
+          "D12:20",
+          "D13:14",
+          "D17:20",
+          "D14:26",
+          "D10:12",
+          "D9:7",
+          "D7:18",
+          "D15:15",
+          "D11:1",
+          "D16:5",
+          "D17:19",
+          "D12:17",
+          "D18:5",
+          "D13:11",
+          "D7:24",
+          "D2:14",
+          "D5:13",
+          "D1:9",
+          "D9:15",
+          "D18:12",
+          "D11:10",
+          "D16:2",
+          "D6:4",
+          "D3:16",
+          "D7:14",
+          "D15:23",
+          "D12:5",
+          "D13:5"
+        ],
+        "retrieval_trace": [],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 141,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "caroline_education_career_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 161,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D15:23": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "caroline_education_career_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression",
+              "caroline_meaningful_song"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 183,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 141,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 141,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "D15:11": [
+                "L0",
+                "L3"
+              ],
+              "D12:20": [
+                "L0",
+                "L3"
+              ],
+              "D7:24": [
+                "L0"
+              ],
+              "D11:1": [
+                "L0"
+              ],
+              "D18:5": [
+                "L0"
+              ],
+              "D13:11": [
+                "L0"
+              ],
+              "D2:7": [
+                "L3"
+              ],
+              "D13:14": [
+                "L3"
+              ],
+              "D17:20": [
+                "L3"
+              ],
+              "D14:26": [
+                "L3"
+              ],
+              "D10:12": [
+                "L3"
+              ],
+              "D9:7": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "caroline_youth_center_talent_show",
+              "melanie_planning_summer_trip",
+              "melanie_running_plan",
+              "melanie_family_time_value",
+              "melanie_family_importance_value",
+              "caroline_painting_expression"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 141,
+              "L1": 0,
+              "L2": 0,
+              "L3": 855
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "omitted",
+                "drop_reason": "l0_slot_cap",
+                "memory_id": "69b91c59-a2de-4f2d-a069-f2d83dd4c04d",
+                "slot_key": "caroline_adoption_agency_research",
+                "source_ref": "D2:8",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    },
+    {
+      "question_id": "conv-26:11",
+      "dataset": "locomo",
+      "query_mode": "current",
+      "expected_evidence": [
+        "D3:13",
+        "D4:3"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "D3:13",
+          "D3:1",
+          "D15:21",
+          "D19:1",
+          "D7:11"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "D1:9",
+          "D2:8",
+          "D2:12",
+          "D7:5",
+          "D6:7",
+          "D7:24",
+          "D14:35",
+          "D12:20",
+          "D15:9",
+          "D15:11",
+          "D17:13",
+          "D17:16",
+          "D5:3",
+          "D2:3",
+          "D2:5",
+          "D3:13",
+          "D3:1",
+          "D15:21",
+          "D19:1",
+          "D7:11",
+          "D11:4",
+          "D19:9"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "D3:13",
+          "D3:1",
+          "D15:21",
+          "D19:1",
+          "D7:11"
+        ],
+        "top5_source_pairs": [],
+        "injected_source_ids": [
+          "D19:9",
+          "D15:9",
+          "D1:9",
+          "D7:5",
+          "D3:13",
+          "D3:1",
+          "D15:21",
+          "D19:1",
+          "D7:11",
+          "D11:4"
+        ],
+        "truncated_source_ids": [],
+        "assembly_layer_tokens": {
+          "L0": 172,
+          "L1": 0,
+          "L2": 0,
+          "L3": 907
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 281,
+      "saved_evidence_observations": {
+        "D3:13": {
+          "observation": "saved_injected",
+          "current_core_slots": [],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 133,
+            "active_memory_tokens": []
+          }
+        },
+        "D4:3": {
+          "observation": "absent_from_saved_top5_and_injection_exact_stage_unknown",
+          "current_core_slots": [],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 133,
+            "active_memory_tokens": [
+              121
+            ]
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 140,
+          "trace": []
+        },
+        "7": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 178,
+          "trace": []
+        },
+        "8": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 203,
+          "trace": []
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "D17:10",
+          "D7:12",
+          "D14:22",
+          "D16:8",
+          "D19:9",
+          "D15:21",
+          "D3:13",
+          "D4:5",
+          "D8:29",
+          "D3:1",
+          "D19:1",
+          "D17:8",
+          "D6:9",
+          "D7:8",
+          "D15:13",
+          "D6:7",
+          "D13:5",
+          "D10:15",
+          "D5:12",
+          "D9:6",
+          "D3:17",
+          "D3:16",
+          "D15:9",
+          "D7:27"
+        ],
+        "retrieval_trace": [
+          {
+            "stage": "turn_channel",
+            "layer": "L3",
+            "disposition": "omitted",
+            "drop_reason": "channel_limit",
+            "rank": 37,
+            "source_ref": "D4:3",
+            "paired_source_ref": null
+          },
+          {
+            "stage": "selected_for_assembly",
+            "layer": "L3",
+            "disposition": "selected",
+            "rank": 7,
+            "source_ref": "D3:13",
+            "paired_source_ref": null
+          }
+        ],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 165,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_community_help_value",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 187,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D1:9": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_community_help_value",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering",
+              "caroline_education_career_plan"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 207,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 165,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 165,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "D17:10": [
+                "L0",
+                "L3"
+              ],
+              "D16:8": [
+                "L0",
+                "L3"
+              ],
+              "D19:9": [
+                "L0",
+                "L3"
+              ],
+              "D6:7": [
+                "L0"
+              ],
+              "D15:9": [
+                "L0"
+              ],
+              "D7:12": [
+                "L3"
+              ],
+              "D14:22": [
+                "L3"
+              ],
+              "D15:21": [
+                "L3"
+              ],
+              "D3:13": [
+                "L3"
+              ],
+              "D4:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "melanie_reading_and_painting_coping",
+              "melanie_art_muses",
+              "caroline_gratitude_support_system",
+              "caroline_paying_support_forward",
+              "caroline_kids_library",
+              "caroline_youth_center_volunteering"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 165,
+              "L1": 0,
+              "L2": 0,
+              "L3": 854
+            },
+            "history_budget": 2641,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "D3:13",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [
+              "D3:13"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    },
+    {
+      "question_id": "0a995998",
+      "dataset": "longmemeval",
+      "query_mode": "current",
+      "expected_evidence": [
+        "answer_afa9873b_2:11",
+        "answer_afa9873b_3:7",
+        "answer_afa9873b_1:5"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_1:5",
+          "answer_afa9873b_1:7",
+          "answer_afa9873b_2:1",
+          "answer_afa9873b_3:7"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "f10be626:3",
+          "f10be626:7",
+          "f10be626:11",
+          "b10c041b_2:1",
+          "750b437b_3:3",
+          "750b437b_3:5",
+          "cf543226_2:11",
+          "sharegpt_0mQbhwr_0:3",
+          "sharegpt_0mQbhwr_0:5",
+          "ad3d0815_1:11",
+          "e6790684_1:7",
+          "e6790684_1:9",
+          "e6790684_1:11",
+          "f5a8b1d0_1:1",
+          "answer_afa9873b_2:1",
+          "answer_afa9873b_2:7",
+          "57da3d13:9",
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_1:5",
+          "answer_afa9873b_1:7",
+          "answer_afa9873b_3:7",
+          "439f9ed8_3:11",
+          "ultrachat_331531:5",
+          "answer_afa9873b_2:2"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_1:5",
+          "answer_afa9873b_1:8",
+          "answer_afa9873b_1:7",
+          "answer_afa9873b_2:2",
+          "answer_afa9873b_2:1",
+          "answer_afa9873b_3:8",
+          "answer_afa9873b_3:7",
+          "439f9ed8_3:11"
+        ],
+        "top5_source_pairs": [
+          [
+            "answer_afa9873b_1:5",
+            "answer_afa9873b_1:6"
+          ],
+          [
+            "answer_afa9873b_1:7",
+            "answer_afa9873b_1:8"
+          ],
+          [
+            "answer_afa9873b_2:1",
+            "answer_afa9873b_2:2"
+          ],
+          [
+            "answer_afa9873b_3:7",
+            "answer_afa9873b_3:8"
+          ]
+        ],
+        "injected_source_ids": [
+          "answer_afa9873b_1:7",
+          "answer_afa9873b_2:1",
+          "answer_afa9873b_3:7",
+          "answer_afa9873b_3:1",
+          "439f9ed8_3:9",
+          "afbd7193_2:1",
+          "answer_afa9873b_1:5",
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_1:8",
+          "answer_afa9873b_2:2"
+        ],
+        "truncated_source_ids": [
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_1:8",
+          "answer_afa9873b_2:2"
+        ],
+        "assembly_layer_tokens": {
+          "L0": 145,
+          "L1": 0,
+          "L2": 0,
+          "L3": 1179
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 1,
+      "saved_evidence_observations": {
+        "answer_afa9873b_2:11": {
+          "observation": "absent_from_saved_top5_and_injection_exact_stage_unknown",
+          "current_core_slots": [],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 121,
+            "active_memory_tokens": []
+          }
+        },
+        "answer_afa9873b_3:7": {
+          "observation": "saved_injected",
+          "current_core_slots": [
+            "zara_boots_return"
+          ],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 110,
+            "active_memory_tokens": [
+              114
+            ]
+          }
+        },
+        "answer_afa9873b_1:5": {
+          "observation": "saved_injected",
+          "current_core_slots": [],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 129,
+            "active_memory_tokens": []
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [
+            "answer_afa9873b_3:7"
+          ],
+          "l0_tokens": 131,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+              "slot_key": "zara_boots_return",
+              "source_ref": "answer_afa9873b_3:7",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "7": {
+          "injected_gold_in_l0": [
+            "answer_afa9873b_3:7"
+          ],
+          "l0_tokens": 160,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+              "slot_key": "zara_boots_return",
+              "source_ref": "answer_afa9873b_3:7",
+              "paired_source_ref": null
+            }
+          ]
+        },
+        "8": {
+          "injected_gold_in_l0": [
+            "answer_afa9873b_3:7"
+          ],
+          "l0_tokens": 201,
+          "trace": [
+            {
+              "stage": "assembly",
+              "layer": "L0",
+              "disposition": "selected",
+              "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+              "slot_key": "zara_boots_return",
+              "source_ref": "answer_afa9873b_3:7",
+              "paired_source_ref": null
+            }
+          ]
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "ultrachat_62232:13",
+          "answer_afa9873b_1:6",
+          "answer_afa9873b_3:8",
+          "answer_afa9873b_2:6",
+          "439f9ed8_3:9",
+          "85846900_2:6",
+          "answer_afa9873b_1:8",
+          "answer_afa9873b_2:2",
+          "f10be626:3",
+          "c7c10e58_1:3",
+          "750b437b_3:9",
+          "afbd7193_2:1",
+          "answer_afa9873b_3:2",
+          "ultrachat_331531:5",
+          "25091584_1:2",
+          "cf543226_2:11",
+          "e6790684_1:6",
+          "afbd7193_2:12",
+          "439f9ed8_3:11",
+          "85846900_2:9",
+          "750b437b_3:11",
+          "answer_afa9873b_1:4"
+        ],
+        "retrieval_trace": [
+          {
+            "stage": "reranked_pool",
+            "layer": "L3",
+            "disposition": "omitted",
+            "drop_reason": "deduped_source",
+            "rank": 7,
+            "source_ref": "answer_afa9873b_3:7",
+            "paired_source_ref": null
+          },
+          {
+            "stage": "selected_for_assembly",
+            "layer": "L3",
+            "disposition": "selected",
+            "rank": 2,
+            "source_ref": "answer_afa9873b_1:6",
+            "paired_source_ref": "answer_afa9873b_1:5"
+          },
+          {
+            "stage": "selected_for_assembly",
+            "layer": "L3",
+            "disposition": "selected",
+            "rank": 3,
+            "source_ref": "answer_afa9873b_3:8",
+            "paired_source_ref": "answer_afa9873b_3:7"
+          }
+        ],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 161,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1180
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "f10be626:3": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup",
+              "solo_trip_activity_preferences"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 182,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1180
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "f10be626:3": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup",
+              "solo_trip_activity_preferences",
+              "solo_trip_budget"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 189,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1180
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 161,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1308
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ],
+              "85846900_2:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 161,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1441
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "ultrachat_62232:13": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_3:7": [
+                "L0",
+                "L3"
+              ],
+              "439f9ed8_3:9": [
+                "L0",
+                "L3"
+              ],
+              "answer_afa9873b_1:7": [
+                "L0"
+              ],
+              "answer_afa9873b_2:1": [
+                "L0"
+              ],
+              "answer_afa9873b_1:5": [
+                "L3"
+              ],
+              "answer_afa9873b_1:6": [
+                "L3"
+              ],
+              "answer_afa9873b_3:8": [
+                "L3"
+              ],
+              "answer_afa9873b_2:5": [
+                "L3"
+              ],
+              "answer_afa9873b_2:6": [
+                "L3"
+              ],
+              "85846900_2:5": [
+                "L3"
+              ],
+              "85846900_2:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "invasive_species_prevention_awareness",
+              "zara_boots_return",
+              "sports_memorabilia_display_plan",
+              "sports_memorabilia_display_decoration",
+              "pickup_return_tracking_method",
+              "dry_cleaning_pickup"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 161,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1681
+            },
+            "history_budget": 2624,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L0",
+                "disposition": "selected",
+                "memory_id": "5e3c7232-c0c6-480c-889b-cafd40717fca",
+                "slot_key": "zara_boots_return",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_1:5",
+                "paired_source_ref": null
+              },
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_afa9873b_3:7",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [
+              "answer_afa9873b_1:5",
+              "answer_afa9873b_3:7"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    },
+    {
+      "question_id": "6a1eabeb",
+      "dataset": "longmemeval",
+      "query_mode": "current",
+      "expected_evidence": [
+        "answer_a25d4a91_1:5",
+        "answer_a25d4a91_2:1"
+      ],
+      "saved_v2": {
+        "top5_source_ids": [
+          "answer_a25d4a91_1:5",
+          "answer_a25d4a91_2:2",
+          "answer_a25d4a91_2:12",
+          "answer_a25d4a91_1:6",
+          "answer_a25d4a91_2:11"
+        ],
+        "top5_source_pairs": null,
+        "injected_source_ids": [
+          "6c456a5d:7",
+          "sharegpt_hcxvWC6_0:15",
+          "sharegpt_3Jpu3tr_13:13",
+          "sharegpt_Lz31LpH_0:1",
+          "sharegpt_ZWqMvoL_178:8",
+          "d8cc8b5c_5:7",
+          "d8cc8b5c_5:9",
+          "51a529d2_2:9",
+          "51a529d2_2:11",
+          "sharegpt_AtYlMSy_15:2",
+          "sharegpt_AtYlMSy_15:4",
+          "sharegpt_AtYlMSy_15:7",
+          "answer_a25d4a91_1:5",
+          "answer_a25d4a91_2:2",
+          "answer_a25d4a91_2:12",
+          "answer_a25d4a91_1:6"
+        ],
+        "truncated_source_ids": null,
+        "assembly_layer_tokens": null
+      },
+      "saved_v3_1": {
+        "top5_source_ids": [
+          "answer_a25d4a91_1:6",
+          "answer_a25d4a91_1:5",
+          "answer_a25d4a91_2:2",
+          "answer_a25d4a91_2:12",
+          "answer_a25d4a91_2:11",
+          "4aaf678f_3:1",
+          "5b71808d:9"
+        ],
+        "top5_source_pairs": [
+          [
+            "answer_a25d4a91_1:5",
+            "answer_a25d4a91_1:6"
+          ],
+          [
+            "answer_a25d4a91_2:11",
+            "answer_a25d4a91_2:12"
+          ]
+        ],
+        "injected_source_ids": [
+          "answer_a25d4a91_2:11",
+          "d8cc8b5c_5:7",
+          "ultrachat_561259:11",
+          "0b0bc8ae_2:1",
+          "answer_a25d4a91_1:5",
+          "answer_a25d4a91_1:6",
+          "answer_a25d4a91_2:2",
+          "answer_a25d4a91_2:12",
+          "4aaf678f_3:1"
+        ],
+        "truncated_source_ids": [
+          "answer_a25d4a91_1:6",
+          "answer_a25d4a91_2:2",
+          "answer_a25d4a91_2:12",
+          "4aaf678f_3:1"
+        ],
+        "assembly_layer_tokens": {
+          "L0": 142,
+          "L1": 0,
+          "L2": 0,
+          "L3": 1182
+        }
+      },
+      "estimated_saved_v3_1_remaining_l3": 0,
+      "saved_evidence_observations": {
+        "answer_a25d4a91_1:5": {
+          "observation": "saved_injected",
+          "current_core_slots": [],
+          "superseded_only": false,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 137,
+            "active_memory_tokens": []
+          }
+        },
+        "answer_a25d4a91_2:1": {
+          "observation": "inactive_superseded_guard",
+          "current_core_slots": [],
+          "superseded_only": true,
+          "standalone_archive_cost": {
+            "full_turn_tokens": 117,
+            "active_memory_tokens": []
+          }
+        }
+      },
+      "saved_top5_prefix_only_l0_trials": {
+        "6": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 68,
+          "trace": []
+        },
+        "7": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 68,
+          "trace": []
+        },
+        "8": {
+          "injected_gold_in_l0": [],
+          "l0_tokens": 68,
+          "trace": []
+        }
+      },
+      "lexical_replay": {
+        "ranked_source_refs": [
+          "86b8dc6e:7",
+          "answer_a25d4a91_2:12",
+          "answer_a25d4a91_1:6",
+          "answer_a25d4a91_2:2",
+          "d03995c6:3",
+          "9b3a7f2c_1:6",
+          "2ea6fda4_2:5",
+          "d8cc8b5c_5:7",
+          "d03995c6:7",
+          "59a6150d_1:1",
+          "ultrachat_561259:11",
+          "59a6150d_1:9",
+          "d8cc8b5c_5:9",
+          "4aaf678f_3:1",
+          "0a7c4f1c_1:11",
+          "4aaf678f_3:12",
+          "9b3a7f2c_1:1",
+          "d03995c6:9"
+        ],
+        "retrieval_trace": [
+          {
+            "stage": "turn_eligibility",
+            "layer": "L3",
+            "disposition": "omitted",
+            "drop_reason": "inactive_superseded_guard",
+            "source_ref": "answer_a25d4a91_2:1",
+            "paired_source_ref": null
+          },
+          {
+            "stage": "preceding_user",
+            "layer": "L3",
+            "disposition": "omitted",
+            "drop_reason": "inactive_superseded_guard",
+            "source_ref": "answer_a25d4a91_2:1",
+            "paired_source_ref": "answer_a25d4a91_2:2"
+          },
+          {
+            "stage": "selected_for_assembly",
+            "layer": "L3",
+            "disposition": "selected",
+            "rank": 3,
+            "source_ref": "answer_a25d4a91_1:6",
+            "paired_source_ref": "answer_a25d4a91_1:5"
+          }
+        ],
+        "single_parameter_trials": {
+          "v3_1_fts": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 146,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1182
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_7": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "d8cc8b5c_5:9": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_tea_gift_additions",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 175,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1182
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 7,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l0_slots_8": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "d8cc8b5c_5:9": [
+                "L0"
+              ],
+              "d03995c6:9": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_tea_gift_additions",
+              "extra_morning_time_plan",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 188,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1182
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 8,
+            "l3_percent": 45,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_50": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ],
+              "d03995c6:3": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 146,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1291
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 50,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_55": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ],
+              "d03995c6:3": [
+                "L3"
+              ],
+              "9b3a7f2c_1:5": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 146,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1417
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 55,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          },
+          "l3_soft_65": {
+            "injected_sources": {
+              "answer_a25d4a91_2:11": [
+                "L0",
+                "L3"
+              ],
+              "2ea6fda4_2:5": [
+                "L0"
+              ],
+              "d8cc8b5c_5:7": [
+                "L0"
+              ],
+              "ultrachat_561259:11": [
+                "L0"
+              ],
+              "86b8dc6e:7": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:12": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:5": [
+                "L3"
+              ],
+              "answer_a25d4a91_1:6": [
+                "L3"
+              ],
+              "answer_a25d4a91_2:2": [
+                "L3"
+              ],
+              "d03995c6:3": [
+                "L3"
+              ],
+              "9b3a7f2c_1:5": [
+                "L3"
+              ],
+              "9b3a7f2c_1:6": [
+                "L3"
+              ]
+            },
+            "selected_l0_slots": [
+              "charity_5k_personal_best_goal",
+              "charity_5k_training_goal",
+              "bathroom_fan_plan",
+              "grandma_birthday_gift_plan",
+              "grandma_contact_frequency",
+              "picky_eater_approach_fun"
+            ],
+            "assembly_layer_tokens": {
+              "L0": 146,
+              "L1": 0,
+              "L2": 0,
+              "L3": 1657
+            },
+            "history_budget": 2628,
+            "trace": [
+              {
+                "stage": "assembly",
+                "layer": "L3",
+                "disposition": "selected",
+                "source_ref": "answer_a25d4a91_1:5",
+                "paired_source_ref": null
+              }
+            ],
+            "l0_slots": 6,
+            "l3_percent": 65,
+            "injected_gold": [
+              "answer_a25d4a91_1:5"
+            ],
+            "rescued_gold": [],
+            "lost_gold": []
+          }
+        }
+      }
+    }
+  ]
+}

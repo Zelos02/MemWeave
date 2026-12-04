@@ -1,0 +1,450 @@
+"""REST, SSE and Studio composition root."""
+
+import asyncio
+import hmac
+import json
+import logging
+from contextlib import asynccontextmanager
+from datetime import datetime
+from ipaddress import ip_address
+from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, JsonValue, model_validator
+from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
+
+from memweave.agent.chat import TOOLS, ChatAgent, state_change
+from memweave.config import Settings
+from memweave.core.budget import TokenCounter
+from memweave.core.compactor import Compactor, FakeCompactor
+from memweave.core.memory import MemoryService
+from memweave.llm import (
+    ConsolidationModel, Embedding, FakeConsolidator, FakeEmbedding, FakeLLM, LLM,
+    OpenAIChat, OpenAIConsolidation, OpenAIEmbedding, OpenAIReranker, ProviderMetrics, Reranker, json_text,
+)
+from memweave.profiles import Profile, ProfileCatalog, ProfileId
+from memweave.schemas import ChatStrategy, Identifier, MemoryWrite, QueryMode, Scope
+from memweave.storage.base import StorageRepository, VectorStore
+from memweave.storage.qdrant_store import QdrantVectorStore
+from memweave.storage.sqlite_store import SQLiteRepository
+from memweave.worker.consolidation import ConsolidationWorker
+
+from .demo import run_demo
+from .mcp_server import MAX_FRAME, MCPHandler, MemoryTools, error_frame
+
+logger = logging.getLogger(__name__)
+WEB = Path(__file__).resolve().parents[1] / "web"
+
+
+def valid_mcp_origin(request: Request, api_key_required: bool) -> bool:
+    origins = request.headers.getlist("origin")
+    if not origins:
+        return True
+    if len(origins) != 1:
+        return False
+    try:
+        site = urlsplit(origins[0])
+        target = urlsplit(str(request.url))
+        if (site.scheme not in {"http", "https"} or not site.hostname or site.username is not None
+                or site.path or site.query or site.fragment or site.scheme != target.scheme
+                or site.hostname != target.hostname):
+            return False
+        default_port = 443 if site.scheme == "https" else 80
+        if (site.port or default_port) != (target.port or default_port):
+            return False
+        return api_key_required or site.hostname == "localhost" or ip_address(site.hostname).is_loopback
+    except ValueError:
+        return False
+
+
+class APIAccess:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            path = scope["path"]
+            mount = scope.get("root_path", "").rstrip("/")
+            if mount and path.startswith(mount + "/"):
+                path = path[len(mount):]
+            is_mcp = path.rstrip("/") == "/mcp"
+            if is_mcp or path == "/api/v1" or path.startswith("/api/v1/"):
+                request = Request(scope)
+                key = request.app.state.config.api_key
+                if key:
+                    headers = request.headers.getlist("authorization")
+                    parts = headers[0].split() if len(headers) == 1 else []
+                    if (len(parts) != 2 or parts[0].lower() != "bearer"
+                            or not hmac.compare_digest(parts[1].encode("utf-8"), key.encode("utf-8"))):
+                        response = JSONResponse({"detail": "Authentication required."}, status_code=401,
+                                                headers={"WWW-Authenticate": "Bearer"})
+                        await response(scope, receive, send)
+                        return
+                if is_mcp and not valid_mcp_origin(request, bool(key)):
+                    response = JSONResponse({"detail": "Origin is not authorized."}, status_code=403)
+                    await response(scope, receive, send)
+                    return
+        await self.app(scope, receive, send)
+
+
+class ChatRequest(Scope):
+    message: str = Field(min_length=1, max_length=100000)
+    strategy: ChatStrategy = "memweave"
+    profile_id: ProfileId | None = None
+
+
+class ConsolidationRequest(BaseModel):
+    profile_id: ProfileId | None = None
+
+
+class TaskPathScope(BaseModel):
+    tenant_id: Identifier = "default"
+    user_id: Identifier
+    project_id: Identifier
+    task_id: Identifier | None = None
+    session_id: Identifier
+    agent_id: Identifier = "context_manager"
+
+
+class StateRequest(TaskPathScope):
+    expected_version: int = Field(ge=0)
+    source_turn_id: Identifier
+    source_turn_seq: int = Field(gt=0)
+    slot_key: Identifier
+    value: JsonValue
+    profile_id: ProfileId | None = None
+
+
+class MemoryRequest(Scope, MemoryWrite):
+    pass
+
+
+class SearchRequest(Scope):
+    query: str = Field(default="", max_length=100000)
+    query_mode: QueryMode = "current"
+    as_of: datetime | None = None
+    slot_key: Identifier | None = None
+    limit: int = Field(default=5, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def validate_time(self):
+        if self.query_mode == "as_of" and (self.as_of is None or self.as_of.utcoffset() is None):
+            raise ValueError("as_of requires a timestamp with a timezone")
+        return self
+
+
+class HistoryQuery(TaskPathScope):
+    slot_key: Identifier | None = None
+
+
+class TurnsQuery(Scope):
+    limit: int = Field(default=100, ge=1, le=1000)
+
+
+def task_scope(scope: TaskPathScope, task_id: str) -> Scope:
+    if scope.task_id is not None and scope.task_id != task_id:
+        raise HTTPException(422, "task_id in request differs from the path")
+    try:
+        return Scope.model_validate({**scope.model_dump(), "task_id": task_id})
+    except ValueError as exc:
+        raise HTTPException(422, "Invalid task_id") from exc
+
+
+def request_profile(request: Request, profile_id: str | None) -> Profile:
+    try:
+        return request.app.state.profiles.resolve(profile_id)
+    except KeyError as exc:
+        raise HTTPException(422, "Unknown profile_id") from exc
+
+
+def require_tenant(request: Request, scope: Scope | TaskPathScope) -> None:
+    tenants = request.app.state.config.allowed_tenants
+    if tenants and scope.tenant_id not in tenants:
+        raise HTTPException(403, "Tenant is not authorized.")
+
+
+async def explicit_write(memory: MemoryService, scope: Scope, change: MemoryWrite, *, task_state=False):
+    try:
+        result = await memory.write(scope, change, task_state=task_state)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result.audit.action == "REJECTED_STALE":
+        raise HTTPException(409, jsonable_encoder(result))
+    return result
+
+
+def create_app(
+    settings: Settings | None = None, *, llm: LLM | None = None,
+    embedding: Embedding | None = None, consolidation: ConsolidationModel | None = None,
+    compaction: ConsolidationModel | None = None,
+    start_worker: bool = True, provider_metrics: ProviderMetrics | None = None,
+    allow_explicit_writes: bool | None = None,
+    reranker: Reranker | None = None,
+    provider_transport: httpx.AsyncBaseTransport | None = None,
+):
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        config = settings or Settings.from_env()
+        profiles = ProfileCatalog(config.profile, config.profile_path)
+        if config.mode == "openai":
+            if llm is None:
+                config.chat.require("CHAT")
+            if embedding is None:
+                config.embedding.require("EMBEDDING")
+            if consolidation is None or compaction is None:
+                config.consolidation.require("CONSOLIDATION")
+        async with httpx.AsyncClient(timeout=60, transport=provider_transport) as client:
+            chat_model = llm or (FakeLLM() if config.mode == "fake" else OpenAIChat(client, config.chat, provider_metrics))
+            vector_model = embedding or (FakeEmbedding() if config.mode == "fake" else OpenAIEmbedding(client, config.embedding, provider_metrics))
+            repo: StorageRepository
+            if config.postgres_dsn:
+                from memweave.storage.pg_store import PostgresRepository
+
+                repo = PostgresRepository(config.postgres_dsn, schema=config.postgres_schema)
+            else:
+                repo = SQLiteRepository(config.sqlite_path)
+            await asyncio.to_thread(repo.initialize)
+            try:
+                vectors: VectorStore
+                if config.vector_backend == "pgvector":
+                    from memweave.storage.pg_store import PgVectorStore
+
+                    vectors = PgVectorStore(repo)
+                else:
+                    vectors = QdrantVectorStore(
+                        config.qdrant_path, url=config.qdrant_url,
+                        api_key=config.qdrant_api_key, collection=config.qdrant_collection,
+                    )
+                try:
+                    ranking_model = reranker
+                    if ranking_model is None and config.mode == "openai" and config.rerank.base_url:
+                        ranking_model = OpenAIReranker(client, config.rerank, provider_metrics)
+                    memory = MemoryService(repo, vectors, vector_model, ranking_model,
+                                           enable_entity_graph=config.enable_entity_graph,
+                                           enable_temporal_index=config.enable_temporal_index)
+                    counter = (
+                        TokenCounter(config.token_encoding, calibrated=True) if config.mode == "openai" else TokenCounter()
+                    )
+                    consolidation_model = consolidation or (
+                        FakeConsolidator(counter) if config.mode == "fake"
+                        else OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
+                    )
+                    compaction_model = compaction or (
+                        FakeCompactor(counter) if config.mode == "fake"
+                        else OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
+                    )
+                    compactor = Compactor(repo, compaction_model, counter, config, counter(json_text(TOOLS)))
+                    worker = ConsolidationWorker(
+                        memory, consolidation_model, compactor, automatic=config.auto_consolidate,
+                        batch_size=config.batch_max_turns, idle_seconds=config.batch_idle_seconds, profiles=profiles,
+                    )
+                    app.state.config = config
+                    app.state.profiles = profiles
+                    app.state.memory = memory
+                    app.state.mcp = MCPHandler(MemoryTools(memory, counter, profiles, config.allowed_tenants), app.version)
+                    app.state.compactor = compactor
+                    app.state.consolidation = worker
+                    app.state.chat = ChatAgent(
+                        memory, chat_model, config, counter, worker.notify if start_worker else None,
+                        allow_explicit_writes=(
+                            config.allow_explicit_writes if allow_explicit_writes is None else allow_explicit_writes
+                        ),
+                        default_profile=profiles.default,
+                    )
+                    if start_worker:
+                        await worker.start()
+                    try:
+                        yield
+                    finally:
+                        if start_worker:
+                            await worker.stop()
+                finally:
+                    await asyncio.to_thread(vectors.close)
+            finally:
+                await asyncio.to_thread(repo.close)
+
+    app = FastAPI(title="MemWeave", version="4.4.0", lifespan=lifespan)
+    app.add_middleware(APIAccess)
+
+    @app.get("/healthz")
+    async def health():
+        return {"status": "ok"}
+
+    @app.post("/mcp")
+    async def mcp(request: Request):
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_FRAME:
+                return JSONResponse(error_frame(None, -32600, "Request exceeds the frame limit."), status_code=413)
+            body.extend(chunk)
+        status, result = await request.app.state.mcp.handle_http(
+            bytes(body), protocol_version=request.headers.get("mcp-protocol-version"),
+        )
+        return Response(status_code=status) if result is None else JSONResponse(result, status_code=status)
+
+    @app.get("/api/v1/profiles")
+    async def available_profiles(request: Request):
+        return request.app.state.profiles.public_view()
+
+    @app.post("/api/v1/chat/stream")
+    async def chat(body: ChatRequest, request: Request):
+        require_tenant(request, body)
+        if not body.message.strip():
+            raise HTTPException(422, "Message is empty")
+        profile = request_profile(request, body.profile_id)
+
+        async def frames():
+            scope = Scope.model_validate(body.model_dump())
+            async for name, payload in request.app.state.chat.events(scope, body.message, body.strategy, profile=profile):
+                yield f"event: {name}\ndata: {json_text(jsonable_encoder(payload))}\n\n"
+
+        return StreamingResponse(
+            frames(), media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.patch("/api/v1/tasks/{task_id}/state")
+    async def write_state(task_id: str, body: StateRequest, request: Request):
+        require_tenant(request, body)
+        scope = task_scope(body, task_id)
+        profile = request_profile(request, body.profile_id)
+        try:
+            change = state_change(
+                body.slot_key, body.value, expected_version=body.expected_version,
+                source_turn_id=body.source_turn_id, source_turn_seq=body.source_turn_seq,
+                profile=profile,
+            )
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid task state value") from exc
+        return await explicit_write(request.app.state.memory, scope, change, task_state=True)
+
+    @app.post("/api/v1/memories")
+    async def write_memory(body: MemoryRequest, request: Request):
+        require_tenant(request, body)
+        return await explicit_write(request.app.state.memory, body, body)
+
+    @app.post("/api/v1/memories/search")
+    async def search(body: SearchRequest, request: Request):
+        require_tenant(request, body)
+        candidates, memories = await request.app.state.memory.search(
+            body, body.query, body.query_mode, body.as_of, body.slot_key, body.limit, use_rerank=True,
+        )
+        return {"candidates": candidates, "memories": memories}
+
+    @app.get("/api/v1/tasks/{task_id}/history")
+    async def history(task_id: str, query: Annotated[HistoryQuery, Query()], request: Request):
+        require_tenant(request, query)
+        scope = task_scope(query, task_id)
+        repo: StorageRepository = request.app.state.memory.repo
+        audit, blocks = await asyncio.gather(
+            asyncio.to_thread(repo.task_history, scope, query.slot_key),
+            asyncio.to_thread(repo.get_core_blocks, scope),
+        )
+        return {"audit_logs": audit, "core_blocks": blocks}
+
+    @app.get("/api/v1/turns")
+    async def turns(query: Annotated[TurnsQuery, Query()], request: Request):
+        require_tenant(request, query)
+        repo: StorageRepository = request.app.state.memory.repo
+        return {"turns": await asyncio.to_thread(repo.recent_turns, query, query.limit)}
+
+    @app.get("/api/v1/turns/{turn_id}")
+    async def source(turn_id: str, scope: Annotated[Scope, Query()], request: Request):
+        require_tenant(request, scope)
+        repo: StorageRepository = request.app.state.memory.repo
+        turn = await asyncio.to_thread(repo.get_source_turn, scope, turn_id)
+        if turn is None:
+            raise HTTPException(404, "Source turn not found")
+        return turn
+
+    @app.get("/api/v1/sessions/summary")
+    async def session_summary(scope: Annotated[Scope, Query()], request: Request):
+        require_tenant(request, scope)
+        repo: StorageRepository = request.app.state.memory.repo
+        return {"summary": await asyncio.to_thread(repo.get_session_summary, scope)}
+
+    @app.get("/api/v1/tool-results/{result_id}")
+    async def tool_result(result_id: str, scope: Annotated[Scope, Query()], request: Request):
+        require_tenant(request, scope)
+        repo: StorageRepository = request.app.state.memory.repo
+        result = await asyncio.to_thread(repo.get_tool_result, scope, result_id)
+        if result is None:
+            raise HTTPException(404, "Tool result not found")
+        return result
+
+    @app.post("/api/v1/admin/rebuild-vector-index")
+    async def rebuild(request: Request):
+        try:
+            indexed = await request.app.state.memory.rebuild_vector_index()
+        except Exception as exc:
+            logger.exception("Derived index rebuild did not complete")
+            raise HTTPException(503, "Vector rebuild failed") from exc
+        return {"indexed": indexed}
+
+    @app.get("/api/v1/admin/consolidation-status")
+    async def consolidation_status(request: Request):
+        return await request.app.state.consolidation.status()
+
+    @app.post("/api/v1/admin/consolidate")
+    async def consolidate(request: Request, body: ConsolidationRequest | None = None):
+        profile = request_profile(request, body.profile_id) if body else None
+        return await request.app.state.consolidation.drain(profile=profile)
+
+    @app.post("/api/v1/admin/compact")
+    async def compact(scope: Scope, request: Request):
+        require_tenant(request, scope)
+        try:
+            return {"summary": await request.app.state.compactor.compact(scope)}
+        except Exception as exc:
+            logger.exception("Session compaction did not complete")
+            raise HTTPException(503, "Session compaction failed") from exc
+
+    @app.get("/api/v1/eval/latest")
+    async def latest_evaluation(
+        request: Request, report: Literal["latest", "phase3", "phase4"] = "latest",
+    ):
+        config = request.app.state.config
+        paths = {"phase3": config.eval_report, "phase4": config.phase4_eval_report}
+        try:
+            def read_report():
+                if report != "latest":
+                    return paths[report].read_text(encoding="utf-8")
+                available = [path for path in paths.values() if path.is_file()]
+                if not available:
+                    raise FileNotFoundError
+                return max(available, key=lambda path: path.stat().st_mtime_ns).read_text(encoding="utf-8")
+
+            data = json.loads(await asyncio.to_thread(read_report))
+            if not isinstance(data, dict) or not isinstance(data.get("summary"), dict):
+                raise ValueError("Report has no metrics summary")
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "No evaluation report for this selection") from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(503, "Evaluation report is unreadable") from exc
+        return data
+
+    @app.post("/api/v1/admin/demo")
+    async def demo(scope: Scope, request: Request):
+        require_tenant(request, scope)
+        if request.app.state.config.mode != "fake":
+            raise HTTPException(409, "The seeded demo is available in offline mode")
+        try:
+            return await run_demo(scope, request.app.state.chat, request.app.state.consolidation)
+        except RuntimeError as exc:
+            raise HTTPException(503, "The offline demo did not finish") from exc
+
+    @app.get("/", include_in_schema=False)
+    async def studio():
+        return FileResponse(WEB / "index.html")
+
+    app.mount("/studio", StaticFiles(directory=WEB, html=True), name="studio")
+    return app
+
+
+app = create_app()

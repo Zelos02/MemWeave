@@ -1,0 +1,46 @@
+{
+  "id": "qa_travel",
+  "label": "旅行回归夹具",
+  "recommended_slots": {
+    "budget": "预算，数值用阿拉伯数字",
+    "destination": "目的地，值仅包含地名",
+    "response_style": "用户级答复偏好"
+  },
+  "slot_aliases": {
+    "budget": [
+      "initial_budget",
+      "current_budget",
+      "travel_budget",
+      "trip_budget",
+      "overall_budget",
+      "total_budget",
+      "预算",
+      "总预算",
+      "初始预算",
+      "当前预算",
+      "行程预算"
+    ],
+    "destination": [
+      "travel_destination",
+      "trip_destination",
+      "目的地",
+      "旅行目的地",
+      "行程目的地"
+    ],
+    "response_style": [
+      "reply_style",
+      "answer_style",
+      "答复风格",
+      "回复风格",
+      "回答风格"
+    ]
+  },
+  "numeric_slots": [
+    "budget"
+  ],
+  "slot_types": {
+    "budget": "task_state",
+    "destination": "task_state",
+    "response_style": "preference"
+  }
+}

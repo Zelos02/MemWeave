@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-12-03T04:02:44.699164+00:00",
+  "phase": "phase4",
+  "complete": false,
+  "provider_mode": "openai",
+  "judge": "llm",
+  "account_check": {
+    "provider": "DeepSeek",
+    "http_status": 402,
+    "message": "Insufficient Balance"
+  },
+  "datasets": {
+    "locomo": {
+      "data_file": "locomo10.json",
+      "official_sources": {
+        "format": "https://github.com/snap-research/locomo#data",
+        "download": "https://github.com/snap-research/locomo/blob/main/data/locomo10.json"
+      },
+      "stratified": true,
+      "requested_questions": 20,
+      "sample_task_counts": {
+        "abstention": 4,
+        "multi-session": 4,
+        "open-domain": 4,
+        "single-session": 4,
+        "temporal-reasoning": 4
+      },
+      "corpora": 1,
+      "question_ids": [
+        "conv-26:0",
+        "conv-26:2",
+        "conv-26:3",
+        "conv-26:82",
+        "conv-26:152",
+        "conv-26:1",
+        "conv-26:14",
+        "conv-26:4",
+        "conv-26:83",
+        "conv-26:153",
+        "conv-26:5",
+        "conv-26:22",
+        "conv-26:7",
+        "conv-26:84",
+        "conv-26:154",
+        "conv-26:6",
+        "conv-26:27",
+        "conv-26:11",
+        "conv-26:85",
+        "conv-26:155"
+      ],
+      "complete": false,
+      "recoverable_scored_cases": 0,
+      "blocker": {
+        "http_status": 429,
+        "error": "Too Many Requests during answer/judge processing"
+      },
+      "comparison_metrics": null,
+      "complete_provider_usage": null
+    },
+    "longmemeval": {
+      "data_file": "longmemeval_s_cleaned.json",
+      "official_sources": {
+        "format": "https://github.com/xiaowu0162/LongMemEval#-dataset-format",
+        "download": "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned"
+      },
+      "stratified": true,
+      "requested_questions": 12,
+      "sample_task_counts": {
+        "abstention": 2,
+        "knowledge-update": 1,
+        "multi-session": 2,
+        "single-session-assistant": 1,
+        "single-session-preference": 2,
+        "single-session-user": 2,
+        "temporal-reasoning": 2
+      },
+      "corpora": 12,
+      "question_ids": [
+        "e47becba",
+        "0862e8bf_abs",
+        "0a995998",
+        "8a2466db",
+        "gpt4_59149c77",
+        "6a1eabeb",
+        "7161e7e2",
+        "118b2229",
+        "15745da0_abs",
+        "6d550036",
+        "06878be2",
+        "gpt4_f49edff3"
+      ],
+      "complete": false,
+      "recoverable_scored_cases": 0,
+      "blocker": {
+        "http_status": 402,
+        "error": "Insufficient Balance during live processing"
+      },
+      "comparison_metrics": null,
+      "complete_provider_usage": null,
+      "saved_replay": {
+        "manifest": "data\\benchmarks\\replay-checkpoint-402\\manifest.json",
+        "corpora": 6,
+        "source_turns": 2962,
+        "background_ledger_tokens": 1972312
+      }
+    }
+  }
+}

@@ -1,0 +1,1926 @@
+{
+  "provider_requests": 0,
+  "method": {
+    "frozen_assembly": "Archived rank traces hydrate scoped memories, turns and pairs from SQLite copies and use the v3.2 assembler. First-prompt estimates are checked against the saved layer, source and truncation lists. No subsequent tool transcript is reconstructed.",
+    "dense_naive_at_m": "The historical dense path discarded ranks past five before packing, and retained neither query vectors nor per-kind costs. M=5 values are exact saved recalls. For M>5, complete recall at five is still exact. The other dense equal-count values are null and have monotonic evidence bounds where defined.",
+    "same_budget_proxy": "FTS is a provider-free raw-turn sensitivity comparator with M turns and the same assembly history allowance. It is not the historical dense Naive-RAG ranking. Token splits count actual packed messages with the local calibrated tokenizer."
+  },
+  "datasets": {
+    "locomo": {
+      "source_report": "phase4_locomo_live_v3_2.json",
+      "questions": 20,
+      "annotated_questions": 16,
+      "primary_recall_at_5": 0.5,
+      "paired_recall_at_5": 0.5,
+      "expanded_turn_count_m": {
+        "5": 16
+      },
+      "naive_rag_exact_at_m_questions": 16,
+      "naive_rag_exact_at_m_subset_macro_recall": 0.46875,
+      "naive_rag_at_m_macro_recall_bounds": [
+        0.46875,
+        0.46875
+      ],
+      "frozen_prompt_matches_saved": 20,
+      "cases": [
+        {
+          "question_id": "conv-26:0",
+          "corpus_id": "conv-26",
+          "task": "temporal-reasoning",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D1:3"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "3054630c-8e60-47fe-9223-ac53354541f0",
+            "0df16b27-d90b-4a2b-b15f-0bc4e8524dcf",
+            "a668827c-5d55-43ba-a35b-61b6614a5218",
+            "6c8b9850-e2f3-4ffd-a695-853799bc8bef",
+            "717bb77c-18eb-4ea3-9a27-b87a35e9a1a1"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2792,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 261,
+              "L3_memory": 815,
+              "L3_raw_turn": 145,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 307,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D1:3",
+                "D1:7",
+                "D9:10",
+                "D10:5",
+                "D13:7"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2329,
+          "assembly_ms": 521.9787000023643,
+          "ttft_ms": 1833.455400003004,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:2",
+          "corpus_id": "conv-26",
+          "task": "open-domain",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D1:9",
+            "D1:11"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.5,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "96e788a7-e3ea-44cd-8c6a-b39ef240379f",
+            "73b92614-a091-4969-87f1-29fc62e0182d",
+            "7309f674-3cd3-4246-bdf3-99f2c3600351",
+            "7f1b3917-8977-4e1a-a5fa-3b394714418b",
+            "d8c85dff-999f-4e32-83de-968e2e611cd2"
+          ],
+          "naive_rag_recall_at_m": 0.5,
+          "naive_rag_recall_at_m_bounds": [
+            0.5,
+            0.5
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2788,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 157,
+              "L3_memory": 676,
+              "L3_raw_turn": 211,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.5,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 357,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:9",
+                "D4:14",
+                "D7:8",
+                "D10:20",
+                "D18:7"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2152,
+          "assembly_ms": 446.3706999995338,
+          "ttft_ms": 1397.1638000002713,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:3",
+          "corpus_id": "conv-26",
+          "task": "multi-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:8"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "35469d08-3fe5-482d-839e-b0d98ce8e499",
+            "aeb0947d-e133-4e0e-865b-c4c28cb23fb1",
+            "2e9d5114-6f87-43f8-a890-7cdbf084d909",
+            "5b758889-19d5-406b-95b1-0132ee7e31d4",
+            "73b92614-a091-4969-87f1-29fc62e0182d"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2797,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 209,
+              "L3_memory": 858,
+              "L3_raw_turn": 0,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 215,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D1:4",
+                "D1:17",
+                "D7:12",
+                "D8:20",
+                "D10:15"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2146,
+          "assembly_ms": 405.87740000046324,
+          "ttft_ms": 4223.767299998144,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:82",
+          "corpus_id": "conv-26",
+          "task": "single-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:2"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "ad140083-8f56-4b0a-9936-81af2d40f7db",
+            "bc94a728-b70c-4b7a-a086-17880d3eca39",
+            "b892916c-b14c-45d0-95a9-0279b4a4db4c",
+            "02c0aa10-2b2c-4383-afe3-79976cdebdad",
+            "653ea6e1-7f70-4571-ae0c-61547adc34c1"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2792,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 120,
+              "L3_memory": 673,
+              "L3_raw_turn": 239,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 262,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:1",
+                "D2:2",
+                "D8:20",
+                "D10:15",
+                "D12:5"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2117,
+          "assembly_ms": 416.1223000010068,
+          "ttft_ms": 1032.3764000022493,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:152",
+          "corpus_id": "conv-26",
+          "task": "abstention",
+          "evidence_unit": "turn",
+          "evidence_ids": [],
+          "status": "ok",
+          "primary_recall_at_5": null,
+          "paired_recall_at_5": null,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "bc94a728-b70c-4b7a-a086-17880d3eca39",
+            "6c8b9850-e2f3-4ffd-a695-853799bc8bef",
+            "6caf42cf-b9a4-4a8b-a3b7-0f289a36b5f5",
+            "2975e766-f2f2-44d4-a975-003fc6dbdfbf",
+            "e52de4dd-1389-42b3-bbdd-acaaa1020571"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": null,
+          "naive_rag_recall_at_m_status": "no_annotated_denominator",
+          "injection_hit_rate": null,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2792,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 196,
+              "L3_memory": 626,
+              "L3_raw_turn": 298,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": null,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": null,
+            "fts_same_m_proxy": {
+              "recall_at_m": null,
+              "injection_hit_rate": null,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 311,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:1",
+                "D2:2",
+                "D2:3",
+                "D10:15",
+                "D18:17"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2187,
+          "assembly_ms": 414.7798000012699,
+          "ttft_ms": 1597.6292000013927,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:1",
+          "corpus_id": "conv-26",
+          "task": "temporal-reasoning",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D1:12"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "84ddc4da-ee3c-4280-9f11-7bde3ee38e90",
+            "9c2a448a-9dab-46f7-91fc-824a62062581",
+            "687df975-1d71-4f56-9015-94b498e31f71",
+            "27d6eec4-dafa-4568-ab1b-f27527707bd6",
+            "bdc92c14-5c39-46f2-8614-59890f9f4376"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2796,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 168,
+              "L3_memory": 565,
+              "L3_raw_turn": 301,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 263,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D1:14",
+                "D8:18",
+                "D13:10",
+                "D14:6",
+                "D14:30"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2102,
+          "assembly_ms": 386.63739999901736,
+          "ttft_ms": 4089.092999998684,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:14",
+          "corpus_id": "conv-26",
+          "task": "open-domain",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D4:15",
+            "D3:5"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.5,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "ee9b29da-cad9-420b-8c1c-ee05f1588e84",
+            "a98bae27-b623-4563-ae99-8e87087be371",
+            "988f3bb5-1bbe-4a16-8c12-6b6febdc463c",
+            "cad3c06e-0b0f-44c0-89db-b60bc9df2e20",
+            "6c8b9850-e2f3-4ffd-a695-853799bc8bef"
+          ],
+          "naive_rag_recall_at_m": 0.5,
+          "naive_rag_recall_at_m_bounds": [
+            0.5,
+            0.5
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2779,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 179,
+              "L3_memory": 380,
+              "L3_raw_turn": 700,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.5,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 392,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D4:11",
+                "D4:14",
+                "D5:3",
+                "D7:5",
+                "D7:7"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2388,
+          "assembly_ms": 470.0849000000744,
+          "ttft_ms": 1244.6746999994502,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:4",
+          "corpus_id": "conv-26",
+          "task": "multi-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D1:5"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "8a7d167b-16ce-40b0-9866-b6594ffc9279",
+            "653ea6e1-7f70-4571-ae0c-61547adc34c1",
+            "5a09a2d8-6930-4913-bb4a-7afc09f0c072",
+            "98e4f985-35bb-49c5-b4af-c7e35cff73d6",
+            "72716842-c00b-4c99-8aa2-832f0f0599ff"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2797,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 170,
+              "L3_memory": 545,
+              "L3_raw_turn": 344,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 316,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D7:4",
+                "D11:3",
+                "D11:12",
+                "D13:13",
+                "D15:15"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2136,
+          "assembly_ms": 425.7063000004564,
+          "ttft_ms": 1218.377799999871,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:83",
+          "corpus_id": "conv-26",
+          "task": "single-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:3"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "bc94a728-b70c-4b7a-a086-17880d3eca39",
+            "f768772b-2083-41e3-a223-ac1b40defbc5",
+            "ad140083-8f56-4b0a-9936-81af2d40f7db",
+            "24883664-2444-49c9-9a63-430f3dd61953",
+            "60eeb2e6-d079-42b8-b816-0413b4864df0"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2792,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 144,
+              "L3_memory": 430,
+              "L3_raw_turn": 481,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 316,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:1",
+                "D2:2",
+                "D2:3",
+                "D8:20",
+                "D18:17"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2103,
+          "assembly_ms": 458.2568999976502,
+          "ttft_ms": 1131.0694999992847,
+          "judge_correct": true,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:153",
+          "corpus_id": "conv-26",
+          "task": "abstention",
+          "evidence_unit": "turn",
+          "evidence_ids": [],
+          "status": "ok",
+          "primary_recall_at_5": null,
+          "paired_recall_at_5": null,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "9678d306-35cb-40af-8ae1-267614e20b19",
+            "60eeb2e6-d079-42b8-b816-0413b4864df0",
+            "c252bcfb-4014-44bb-a78a-9d8a1a019dbc",
+            "e0806816-8c0b-4ab9-96cf-0ca37a1eecf6",
+            "8a337e09-0d3e-42d9-aeab-80c91a79eb66"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": null,
+          "naive_rag_recall_at_m_status": "no_annotated_denominator",
+          "injection_hit_rate": null,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2788,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 206,
+              "L3_memory": 563,
+              "L3_raw_turn": 362,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": null,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": null,
+            "fts_same_m_proxy": {
+              "recall_at_m": null,
+              "injection_hit_rate": null,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 335,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:7",
+                "D2:13",
+                "D13:14",
+                "D17:3",
+                "D19:8"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2284,
+          "assembly_ms": 409.9214999987453,
+          "ttft_ms": 1259.6558000004734,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:5",
+          "corpus_id": "conv-26",
+          "task": "temporal-reasoning",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:1"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "bc94a728-b70c-4b7a-a086-17880d3eca39",
+            "e0806816-8c0b-4ab9-96cf-0ca37a1eecf6",
+            "7a256fdb-256d-46a6-8dae-2206c2b02b6c",
+            "61d41332-e698-4cb4-8454-47941cf77a3e",
+            "ad9a7f51-0ba4-4db6-8393-f61dbfb3b0a1"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": true,
+          "equal_history_budget": {
+            "history_token_budget": 2795,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 177,
+              "L3_memory": 552,
+              "L3_raw_turn": 318,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 285,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:1",
+                "D2:2",
+                "D8:18",
+                "D14:28",
+                "D14:30"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2105,
+          "assembly_ms": 332.55260000078124,
+          "ttft_ms": 1117.3560000024736,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:22",
+          "corpus_id": "conv-26",
+          "task": "open-domain",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D6:9"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "a91d0990-49c9-4f96-9878-167e5edb4b11",
+            "84e3baa7-617e-4918-abc9-83b361b310b8",
+            "5c941b83-f83c-4761-807b-054807a07c1a",
+            "f879a74f-3a06-4960-a9bc-98457fb91b74",
+            "3c278ba0-3e21-492c-9ab7-3a1d84f16568"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2789,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 204,
+              "L3_memory": 442,
+              "L3_raw_turn": 396,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 324,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D4:11",
+                "D6:9",
+                "D7:10",
+                "D10:20",
+                "D18:7"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2142,
+          "assembly_ms": 404.0960000020277,
+          "ttft_ms": 1246.8573000005563,
+          "judge_correct": true,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:7",
+          "corpus_id": "conv-26",
+          "task": "multi-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D3:13",
+            "D2:14"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.5,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "7f1b3917-8977-4e1a-a5fa-3b394714418b",
+            "e52de4dd-1389-42b3-bbdd-acaaa1020571",
+            "653ea6e1-7f70-4571-ae0c-61547adc34c1",
+            "a0e05a70-6f23-4164-9e16-5f2104509b0e",
+            "73b92614-a091-4969-87f1-29fc62e0182d"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2794,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 182,
+              "L3_memory": 578,
+              "L3_raw_turn": 263,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 292,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D7:4",
+                "D8:5",
+                "D11:3",
+                "D12:11",
+                "D15:15"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2135,
+          "assembly_ms": 388.5430999980599,
+          "ttft_ms": 937.0979999985138,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:84",
+          "corpus_id": "conv-26",
+          "task": "single-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:5"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "d26508fd-f9f3-4173-b949-c55b7e0f501d",
+            "6c598676-cef9-42cd-930d-eb9894c0f56b",
+            "e8c62ddb-e9f5-4420-b46e-20b041201bf9",
+            "7d88fad2-8e44-42b6-a493-0bfca5cd5b95",
+            "60eeb2e6-d079-42b8-b816-0413b4864df0"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2794,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 161,
+              "L3_memory": 778,
+              "L3_raw_turn": 118,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 314,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:3",
+                "D2:4",
+                "D11:13",
+                "D13:2",
+                "D17:22"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2193,
+          "assembly_ms": 408.815599999798,
+          "ttft_ms": 1043.0293999997957,
+          "judge_correct": true,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:154",
+          "corpus_id": "conv-26",
+          "task": "abstention",
+          "evidence_unit": "turn",
+          "evidence_ids": [],
+          "status": "ok",
+          "primary_recall_at_5": null,
+          "paired_recall_at_5": null,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "301aa4e1-75d8-4af0-bb69-9c710f701ed5",
+            "24883664-2444-49c9-9a63-430f3dd61953",
+            "484d92ed-1e22-487a-abef-2b968a272ee3",
+            "f057e36f-1d56-4f88-861d-b80a96e1e557",
+            "c252bcfb-4014-44bb-a78a-9d8a1a019dbc"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": null,
+          "naive_rag_recall_at_m_status": "no_annotated_denominator",
+          "injection_hit_rate": null,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2784,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 199,
+              "L3_memory": 348,
+              "L3_raw_turn": 574,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": null,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": null,
+            "fts_same_m_proxy": {
+              "recall_at_m": null,
+              "injection_hit_rate": null,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 264,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:11",
+                "D14:29",
+                "D15:18",
+                "D15:20",
+                "D19:1"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2147,
+          "assembly_ms": 412.68660000059754,
+          "ttft_ms": 1282.8450000015437,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:6",
+          "corpus_id": "conv-26",
+          "task": "temporal-reasoning",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:7"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 1.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "1ab8b934-0bc5-486c-a397-9555fa40ed54",
+            "bfd8f2c0-f09e-4c13-b5b2-f60815ba9fb6",
+            "9678d306-35cb-40af-8ae1-267614e20b19",
+            "3539be91-25c7-4d8d-82ec-4130b96060ad",
+            "8b8cd8a5-34b4-4078-ad69-bdb686d2774f"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2793,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 146,
+              "L3_memory": 466,
+              "L3_raw_turn": 519,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 337,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:7",
+                "D6:16",
+                "D11:3",
+                "D12:11",
+                "D14:32"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2178,
+          "assembly_ms": 447.7752999991935,
+          "ttft_ms": 1101.6041000002588,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "conv-26:27",
+          "corpus_id": "conv-26",
+          "task": "open-domain",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D7:5",
+            "D7:9"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "ee9b29da-cad9-420b-8c1c-ee05f1588e84",
+            "a98bae27-b623-4563-ae99-8e87087be371",
+            "b195b2ae-b6db-478a-aba1-003fd13ab2d6",
+            "d8c85dff-999f-4e32-83de-968e2e611cd2",
+            "f1aaaece-257a-4662-842e-7cefad0d22f5"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2792,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 164,
+              "L3_memory": 699,
+              "L3_raw_turn": 223,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 324,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D1:9",
+                "D4:11",
+                "D13:6",
+                "D15:28",
+                "D18:7"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2246,
+          "assembly_ms": 373.1404999998631,
+          "ttft_ms": 1177.460400002019,
+          "judge_correct": true,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:11",
+          "corpus_id": "conv-26",
+          "task": "multi-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D3:13",
+            "D4:3"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.5,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "59e799e8-132b-478f-a4ac-57d9794cac5a",
+            "36eb2f02-4306-464d-977f-8f96f81c47b4",
+            "13bc317b-20b8-4412-b6ea-1551d71c34cb",
+            "73b92614-a091-4969-87f1-29fc62e0182d",
+            "84e3baa7-617e-4918-abc9-83b361b310b8"
+          ],
+          "naive_rag_recall_at_m": 0.5,
+          "naive_rag_recall_at_m_bounds": [
+            0.5,
+            0.5
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2794,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 195,
+              "L3_memory": 668,
+              "L3_raw_turn": 239,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.5,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.5,
+              "injection_hit_rate": 0.5,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 314,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D3:13",
+                "D4:5",
+                "D7:12",
+                "D14:22",
+                "D15:21"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2182,
+          "assembly_ms": 428.5751999996137,
+          "ttft_ms": 1190.4373999968811,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:85",
+          "corpus_id": "conv-26",
+          "task": "single-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "D2:8"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.0,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "7f1b3917-8977-4e1a-a5fa-3b394714418b",
+            "36b36bc7-fd9a-48c3-ab79-e3f668aa90a3",
+            "910fee9e-3d67-4183-9741-a2ad479bd543",
+            "d8c85dff-999f-4e32-83de-968e2e611cd2",
+            "73b92614-a091-4969-87f1-29fc62e0182d"
+          ],
+          "naive_rag_recall_at_m": 0.0,
+          "naive_rag_recall_at_m_bounds": [
+            0.0,
+            0.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2794,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 184,
+              "L3_memory": 674,
+              "L3_raw_turn": 228,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.0,
+              "injection_hit_rate": 0.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 284,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:7",
+                "D9:7",
+                "D13:14",
+                "D14:26",
+                "D17:20"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2177,
+          "assembly_ms": 433.4102000029816,
+          "ttft_ms": 1074.3677999998908,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "conv-26:155",
+          "corpus_id": "conv-26",
+          "task": "abstention",
+          "evidence_unit": "turn",
+          "evidence_ids": [],
+          "status": "ok",
+          "primary_recall_at_5": null,
+          "paired_recall_at_5": null,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "301aa4e1-75d8-4af0-bb69-9c710f701ed5",
+            "484d92ed-1e22-487a-abef-2b968a272ee3",
+            "c252bcfb-4014-44bb-a78a-9d8a1a019dbc",
+            "73b92614-a091-4969-87f1-29fc62e0182d",
+            "834182cf-05ec-49f7-b275-ba01ecb245e1"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": null,
+          "naive_rag_recall_at_m_status": "no_annotated_denominator",
+          "injection_hit_rate": null,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2793,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 193,
+              "L3_memory": 470,
+              "L3_raw_turn": 460,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": null,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": null,
+            "fts_same_m_proxy": {
+              "recall_at_m": null,
+              "injection_hit_rate": null,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 361,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "D2:11",
+                "D6:6",
+                "D17:7",
+                "D19:1",
+                "D19:3"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2167,
+          "assembly_ms": 388.32629999888013,
+          "ttft_ms": 1532.8100999977323,
+          "judge_correct": true,
+          "rule_correct": true
+        }
+      ]
+    },
+    "longmemeval": {
+      "source_report": "phase4_longmemeval_live_v3_2.json",
+      "questions": 6,
+      "annotated_questions": 5,
+      "primary_recall_at_5": 0.1,
+      "paired_recall_at_5": 0.7333333333333333,
+      "expanded_turn_count_m": {
+        "5": 1,
+        "6": 1,
+        "7": 2,
+        "9": 1
+      },
+      "naive_rag_exact_at_m_questions": 3,
+      "naive_rag_exact_at_m_subset_macro_recall": 0.8333333333333334,
+      "naive_rag_at_m_macro_recall_bounds": [
+        0.6666666666666667,
+        0.9
+      ],
+      "frozen_prompt_matches_saved": 6,
+      "cases": [
+        {
+          "question_id": "e47becba",
+          "corpus_id": "e47becba",
+          "task": "single-session-user",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "answer_280352e9:5",
+            "answer_280352e9:6"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.5,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 5,
+          "expanded_turn_ids": [
+            "9aba385a-38fc-4a7a-b4e4-185e66ad2676",
+            "c9da4cbe-acd0-4d88-912c-3f5eedb24357",
+            "54cd3853-8168-4f70-a679-d3c61be05f26",
+            "624a3fdd-b659-420b-8e75-cfd0e9c422fd",
+            "082a71f1-a19a-4970-8004-8d6f9a6be214"
+          ],
+          "naive_rag_recall_at_m": 0.5,
+          "naive_rag_recall_at_m_bounds": [
+            0.5,
+            0.5
+          ],
+          "naive_rag_recall_at_m_status": "exact_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2786,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 154,
+              "L3_memory": 709,
+              "L3_raw_turn": 130,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.5,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.5,
+              "injection_hit_rate": 0.5,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 754,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "7045db85_1:6",
+                "5dac7cc2_1:9",
+                "ultrachat_214101:1",
+                "02bd2b90_3:4",
+                "answer_280352e9:5"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2087,
+          "assembly_ms": 459.28970000022673,
+          "ttft_ms": 1713.73229999881,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "0862e8bf_abs",
+          "corpus_id": "0862e8bf_abs",
+          "task": "abstention",
+          "evidence_unit": "session",
+          "evidence_ids": [],
+          "status": "ok",
+          "primary_recall_at_5": null,
+          "paired_recall_at_5": null,
+          "expanded_turn_count_m": 6,
+          "expanded_turn_ids": [
+            "394254b6-3f28-4a42-98c5-21c0bdd81df1",
+            "264ed852-b052-413c-a29d-854916cab864",
+            "aa43a8da-c4a2-4c37-bc7d-747d9422ecc2",
+            "141f80c2-ab34-4ee3-95a5-0e1996f8008c",
+            "a693f2a0-d610-48e6-a974-60bf1a1b8dad",
+            "0257478a-6d9d-411b-acaf-4bef40f1520d"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": null,
+          "naive_rag_recall_at_m_status": "no_annotated_denominator",
+          "injection_hit_rate": null,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2787,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 164,
+              "L3_memory": 522,
+              "L3_raw_turn": 597,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": null,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": null,
+            "fts_same_m_proxy": {
+              "recall_at_m": null,
+              "injection_hit_rate": null,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 2370,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "89a9f6f5",
+                "baf0243b_1",
+                "1881e7db_2",
+                "answer_c6fd8ebd_abs",
+                "32833e0b_5"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2442,
+          "assembly_ms": 368.6431999994966,
+          "ttft_ms": 1503.338900001836,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "0a995998",
+          "corpus_id": "0a995998",
+          "task": "multi-session",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "answer_afa9873b_2:11",
+            "answer_afa9873b_3:7",
+            "answer_afa9873b_1:5"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.6666666666666666,
+          "expanded_turn_count_m": 9,
+          "expanded_turn_ids": [
+            "076afa88-ae84-493d-8efa-d2e70cbd9281",
+            "7ff99a9f-eaea-40c0-8e5a-bb1e254c9d74",
+            "1da49767-7b6e-442c-91ee-918596614139",
+            "02f72cc7-cf92-4ef9-9ccc-268b8112670e",
+            "26282249-9510-48f4-8c42-858742f24b33",
+            "65c5326a-6f61-401c-b0d6-abacbaa28d4c",
+            "832635d9-e6f7-4df5-bf0e-8f569d0c1ee0",
+            "b4976b65-d548-4515-ae37-1b76320d941b",
+            "9f285b65-4522-4e93-8be5-c9aae3b14c10"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": [
+            0.3333333333333333,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "historic_dense_ranks_not_retained",
+          "injection_hit_rate": 0.6666666666666666,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2777,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 142,
+              "L3_memory": 0,
+              "L3_raw_turn": 1249,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.6666666666666666,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.3333333333333333,
+            "fts_same_m_proxy": {
+              "recall_at_m": 0.6666666666666666,
+              "injection_hit_rate": 0.6666666666666666,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 2440,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "answer_afa9873b_2:1",
+                "answer_afa9873b_2:6",
+                "answer_afa9873b_3:7",
+                "answer_afa9873b_3:8",
+                "85846900_2:6",
+                "answer_afa9873b_1:5",
+                "answer_afa9873b_1:6",
+                "answer_afa9873b_1:8"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2563,
+          "assembly_ms": 517.3796000017319,
+          "ttft_ms": 1579.537800000253,
+          "judge_correct": false,
+          "rule_correct": false
+        },
+        {
+          "question_id": "8a2466db",
+          "corpus_id": "8a2466db",
+          "task": "single-session-preference",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "answer_edb03329:1"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 6,
+          "expanded_turn_ids": [
+            "28ed25e1-cd0e-4850-b04e-b0fd6f98bd3b",
+            "d2cbfcb9-925f-4439-af59-9c848336b92d",
+            "bbac7bcd-b9c0-4ef0-b75d-7abec4a8c155",
+            "a595c2bc-5afe-45f4-ae15-a158ff3fd2ee",
+            "69a0e14e-8b59-4286-bf86-d0b38f79ae86",
+            "dcbfddcd-e65a-4c40-9a5d-394a1190f57b"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saturated_saved_at_5",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2775,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 137,
+              "L3_memory": 227,
+              "L3_raw_turn": 997,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 1315,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "6dcf5fa0_1:1",
+                "6dcf5fa0_1:11",
+                "answer_edb03329:1",
+                "answer_edb03329:2",
+                "d8b3e1c8_2:7",
+                "d8b3e1c8_2:11"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2417,
+          "assembly_ms": 411.60669999953825,
+          "ttft_ms": 1141.3568999996642,
+          "judge_correct": true,
+          "rule_correct": false
+        },
+        {
+          "question_id": "gpt4_59149c77",
+          "corpus_id": "gpt4_59149c77",
+          "task": "temporal-reasoning",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "answer_d00ba6d0_1:1",
+            "answer_d00ba6d0_2:7"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 1.0,
+          "expanded_turn_count_m": 7,
+          "expanded_turn_ids": [
+            "1a615277-bda8-49e9-a1cd-71fef15dd51b",
+            "3412d16b-0277-46dd-9b88-cd507cecd9d4",
+            "011db549-d96a-4722-8828-cf7d554b2119",
+            "8fc97026-f4d5-46a3-b17e-c4e6f942059a",
+            "1e4e65d7-3bcc-4954-b90f-460af29ae7ba",
+            "e1d2a184-7245-4543-83fb-d99df4623afc",
+            "9a1adb57-d2f7-486d-ba0a-9b65b71605c5"
+          ],
+          "naive_rag_recall_at_m": null,
+          "naive_rag_recall_at_m_bounds": [
+            0.5,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "historic_dense_ranks_not_retained",
+          "injection_hit_rate": 1.0,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2758,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 121,
+              "L3_memory": 436,
+              "L3_raw_turn": 780,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 1.0,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 0.5,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 1780,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "answer_d00ba6d0_1:1",
+                "answer_d00ba6d0_2:7",
+                "answer_d00ba6d0_2:8",
+                "answer_d00ba6d0_2:9",
+                "9e2c2a6c_2:1",
+                "9e2c2a6c_2:2",
+                "9e2c2a6c_2:5"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2410,
+          "assembly_ms": 364.7663999981887,
+          "ttft_ms": 1309.0110999983153,
+          "judge_correct": true,
+          "rule_correct": true
+        },
+        {
+          "question_id": "6a1eabeb",
+          "corpus_id": "6a1eabeb",
+          "task": "knowledge-update",
+          "evidence_unit": "turn",
+          "evidence_ids": [
+            "answer_a25d4a91_1:5",
+            "answer_a25d4a91_2:1"
+          ],
+          "status": "ok",
+          "primary_recall_at_5": 0.0,
+          "paired_recall_at_5": 0.5,
+          "expanded_turn_count_m": 7,
+          "expanded_turn_ids": [
+            "f0c9d091-d2d9-4a42-96b7-f05fe90680c0",
+            "2ac3dc23-9d00-4821-8cfd-376d8ef3285d",
+            "85ea386b-5616-485d-b8bc-25ccff8f8978",
+            "5c11d368-ada8-48c1-9fc3-f89ea86303f9",
+            "8f7d1406-be47-42e5-8594-302dc908d085",
+            "a9a1e863-62e9-4235-8126-b32c72535dfa",
+            "04f7da19-76d1-4798-98e0-1da57c649f69"
+          ],
+          "naive_rag_recall_at_m": 1.0,
+          "naive_rag_recall_at_m_bounds": [
+            1.0,
+            1.0
+          ],
+          "naive_rag_recall_at_m_status": "exact_saturated_saved_at_5",
+          "injection_hit_rate": 0.5,
+          "disputed_reference": false,
+          "equal_history_budget": {
+            "history_token_budget": 2781,
+            "memweave_reconstructed_first_prompt_tokens": {
+              "L0": 140,
+              "L3_memory": 0,
+              "L3_raw_turn": 1226,
+              "tool": 0
+            },
+            "memweave_reconstructed_first_prompt_injection_hit_rate": 0.5,
+            "memweave_historic_subsequent_tool_tokens": null,
+            "naive_rag_historic_per_kind_tokens": null,
+            "naive_rag_historic_injection_hit_rate_at_5": 1.0,
+            "fts_same_m_proxy": {
+              "recall_at_m": 1.0,
+              "injection_hit_rate": 1.0,
+              "injected_tokens": {
+                "L0": 0,
+                "L3_memory": 0,
+                "L3_raw_turn": 2486,
+                "tool": 0
+              },
+              "injected_source_ids": [
+                "9b3a7f2c_1:6",
+                "answer_a25d4a91_1:5",
+                "d03995c6:3",
+                "answer_a25d4a91_2:1",
+                "answer_a25d4a91_2:2",
+                "answer_a25d4a91_2:11",
+                "answer_a25d4a91_2:12"
+              ]
+            }
+          },
+          "frozen_prompt_matches_saved": true,
+          "frozen_prompt_validation": {
+            "query_mode": true,
+            "layers": true,
+            "ranked_top5_sources": true,
+            "ordered_injected_sources": true,
+            "ordered_truncated_sources": true
+          },
+          "local_followup": null,
+          "foreground_tokens": 2384,
+          "assembly_ms": 387.3028999987582,
+          "ttft_ms": 1328.3068999990064,
+          "judge_correct": true,
+          "rule_correct": false
+        }
+      ]
+    }
+  }
+}

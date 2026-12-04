@@ -1,0 +1,45 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Local virtual environments
+.venv/
+venv/
+env/
+
+# Runtime data, authoritative SQLite/Qdrant caches & benchmark downloads
+data/
+root/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build & packaging artifacts
+*.egg-info/
+build/
+dist/
+*.whl
+
+# OS & scratch artifacts
+.DS_Store
+Thumbs.db
+eval/memweave_v3_3_gemini_review_prompt.txt
+
+# Local defense slides, scripts & internal handbooks (keep only docs/assets/ on GitHub)
+docs/*
+!docs/assets/
+!docs/assets/**

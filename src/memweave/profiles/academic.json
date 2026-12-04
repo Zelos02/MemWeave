@@ -1,0 +1,31 @@
+{
+  "id": "academic",
+  "label": "学术科研",
+  "description": "跟踪论文、实验和待验证问题。",
+  "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+  "recommended_slots": {
+    "paper_topic": "当前论文题目",
+    "baseline": "已选实验基线",
+    "dataset": "已确认的数据集",
+    "deadline": "约定截止日期",
+    "open_risk": "尚待解决的风险",
+    "writing_constraint": "适用于当前论文的写作约束"
+  },
+  "slot_types": {
+    "paper_topic": "task_state",
+    "baseline": "task_state",
+    "dataset": "task_state",
+    "deadline": "task_state",
+    "open_risk": "task_state",
+    "writing_constraint": "task_state"
+  },
+  "studio": {
+    "examples": [
+      "论文题目是跨会话记忆评估，实验基线先用 Naive-RAG。",
+      "实验基线改为 BM25。",
+      "实验基线调整过几次？请引用原话。"
+    ],
+    "followup": "当前实验基线是什么？最初的基线是什么？请引用来源。",
+    "state_placeholder": "例如 paper_topic 或 baseline"
+  }
+}

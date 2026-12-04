@@ -1,0 +1,557 @@
+{
+  "provider": "FakeLLM / FakeEmbedding",
+  "case_count": 12,
+  "online_window": 4096,
+  "full_context_window": 16384,
+  "output_reserve": 384,
+  "retrieval_k": 5,
+  "method": {
+    "recall_at_5": "Macro-average source-turn recall in the initial ranked candidate list. Tool evidence recalled after initial assembly contributes to injection hit rate. Full-Context has no retrieval rank.",
+    "injection_hit_rate": "Macro-average relevant source-turn IDs in the final prompt or tool results.",
+    "answer_accuracy": "Rule-based check of expected values and historical source quotations.",
+    "total_tokens": "Estimated with the service's offline UTF-8 byte counter, including Phase 1 model/tool requests. The setup turns are outside the measured query.",
+    "latency": "In-process offline timings in milliseconds. P95 uses nearest rank."
+  },
+  "summary": {
+    "Recent-Truncate": {
+      "recall_at_5": 0.0,
+      "injection_hit_rate": 0.0,
+      "answer_accuracy": 0,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.071,
+      "ttft_p95_ms": 2.307,
+      "total_tokens": 15796
+    },
+    "Naive-RAG": {
+      "recall_at_5": 1.0,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 7.39,
+      "ttft_p95_ms": 9.607,
+      "total_tokens": 14051
+    },
+    "Full-Context": {
+      "recall_at_5": null,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.127,
+      "ttft_p95_ms": 2.254,
+      "total_tokens": 135635
+    },
+    "MemWeave": {
+      "recall_at_5": 0.7917,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 37.408,
+      "ttft_p95_ms": 52.854,
+      "total_tokens": 58798
+    }
+  },
+  "state_update_checks": {
+    "soft_supersession": {
+      "passed": 13,
+      "attempted": 13
+    },
+    "late_source_rejection": {
+      "passed": 10,
+      "attempted": 10
+    }
+  },
+  "cases": [
+    {
+      "case": "成都",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 1969,
+          "assembly_ms": 0.036,
+          "ttft_ms": 2.143
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 1994,
+          "assembly_ms": 6.358,
+          "ttft_ms": 8.025
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11174,
+          "assembly_ms": 0.069,
+          "ttft_ms": 1.859
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 2037,
+          "assembly_ms": 32.453,
+          "ttft_ms": 32.549
+        }
+      }
+    },
+    {
+      "case": "厦门",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 411,
+          "assembly_ms": 0.043,
+          "ttft_ms": 1.894
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 664,
+          "assembly_ms": 6.603,
+          "ttft_ms": 8.315
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 11456,
+          "assembly_ms": 0.072,
+          "ttft_ms": 1.706
+        },
+        "MemWeave": {
+          "recall_at_5": 0.5,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 8407,
+          "assembly_ms": 32.979,
+          "ttft_ms": 48.127
+        }
+      }
+    },
+    {
+      "case": "苏州",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 1969,
+          "assembly_ms": 0.028,
+          "ttft_ms": 2.13
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 469,
+          "assembly_ms": 7.39,
+          "ttft_ms": 9.607
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11401,
+          "assembly_ms": 0.127,
+          "ttft_ms": 1.591
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 2037,
+          "assembly_ms": 31.596,
+          "ttft_ms": 31.681
+        }
+      }
+    },
+    {
+      "case": "杭州",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 411,
+          "assembly_ms": 0.024,
+          "ttft_ms": 2.307
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 664,
+          "assembly_ms": 6.372,
+          "ttft_ms": 8.095
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 11456,
+          "assembly_ms": 0.079,
+          "ttft_ms": 1.882
+        },
+        "MemWeave": {
+          "recall_at_5": 0.5,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 8407,
+          "assembly_ms": 32.78,
+          "ttft_ms": 47.522
+        }
+      }
+    },
+    {
+      "case": "西安",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 1969,
+          "assembly_ms": 0.038,
+          "ttft_ms": 2.063
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 1994,
+          "assembly_ms": 5.636,
+          "ttft_ms": 7.333
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11174,
+          "assembly_ms": 0.092,
+          "ttft_ms": 2.043
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 2037,
+          "assembly_ms": 27.33,
+          "ttft_ms": 27.422
+        }
+      }
+    },
+    {
+      "case": "昆明",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 411,
+          "assembly_ms": 0.037,
+          "ttft_ms": 1.38
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 751,
+          "assembly_ms": 6.939,
+          "ttft_ms": 8.516
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11683,
+          "assembly_ms": 0.116,
+          "ttft_ms": 1.926
+        },
+        "MemWeave": {
+          "recall_at_5": 0.5,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 8441,
+          "assembly_ms": 36.688,
+          "ttft_ms": 52.854
+        }
+      }
+    },
+    {
+      "case": "武汉",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 1969,
+          "assembly_ms": 0.033,
+          "ttft_ms": 1.788
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 1994,
+          "assembly_ms": 6.571,
+          "ttft_ms": 8.33
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11174,
+          "assembly_ms": 0.08,
+          "ttft_ms": 1.934
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 2037,
+          "assembly_ms": 27.111,
+          "ttft_ms": 27.29
+        }
+      }
+    },
+    {
+      "case": "青岛",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 411,
+          "assembly_ms": 0.029,
+          "ttft_ms": 1.737
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 664,
+          "assembly_ms": 6.854,
+          "ttft_ms": 8.41
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 11456,
+          "assembly_ms": 0.113,
+          "ttft_ms": 2.177
+        },
+        "MemWeave": {
+          "recall_at_5": 0.5,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 8409,
+          "assembly_ms": 33.849,
+          "ttft_ms": 48.528
+        }
+      }
+    },
+    {
+      "case": "天津",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "total_tokens": 1969,
+          "assembly_ms": 0.038,
+          "ttft_ms": 1.852
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 469,
+          "assembly_ms": 6.41,
+          "ttft_ms": 8.663
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 11401,
+          "assembly_ms": 0.127,
+          "ttft_ms": 1.872
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "total_tokens": 2037,
+          "assembly_ms": 27.78,
+          "ttft_ms": 27.89
+        }
+      }
+    },
+    {
+      "case": "南京",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 411,
+          "assembly_ms": 0.071,
+          "ttft_ms": 1.737
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 664,
+          "assembly_ms": 5.32,
+          "ttft_ms": 6.968
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 11456,
+          "assembly_ms": 0.103,
+          "ttft_ms": 1.528
+        },
+        "MemWeave": {
+          "recall_at_5": 0.5,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 8409,
+          "assembly_ms": 30.974,
+          "ttft_ms": 44.854
+        }
+      }
+    },
+    {
+      "case": "用户偏好 1",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 1948,
+          "assembly_ms": 0.03,
+          "ttft_ms": 1.773
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 1862,
+          "assembly_ms": 5.931,
+          "ttft_ms": 7.519
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 10902,
+          "assembly_ms": 0.062,
+          "ttft_ms": 1.366
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 3270,
+          "assembly_ms": 30.583,
+          "ttft_ms": 30.666
+        }
+      }
+    },
+    {
+      "case": "用户偏好 2",
+      "results": {
+        "Recent-Truncate": {
+          "recall_at_5": 0.0,
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "total_tokens": 1948,
+          "assembly_ms": 0.031,
+          "ttft_ms": 1.841
+        },
+        "Naive-RAG": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 1862,
+          "assembly_ms": 7.151,
+          "ttft_ms": 8.932
+        },
+        "Full-Context": {
+          "recall_at_5": null,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 10902,
+          "assembly_ms": 0.089,
+          "ttft_ms": 2.254
+        },
+        "MemWeave": {
+          "recall_at_5": 1.0,
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "total_tokens": 3270,
+          "assembly_ms": 37.408,
+          "ttft_ms": 37.551
+        }
+      }
+    }
+  ]
+}

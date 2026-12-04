@@ -1,0 +1,1681 @@
+{
+  "case_id": "A2",
+  "step": 0,
+  "remote_requests": 0,
+  "release_verdict": "BLOCK_STATE_WRITE_RELEASE_PENDING_CONSISTENCY",
+  "historical_runs": {
+    "first": {
+      "report": "D:\\codex\\MemWeave\\eval\\qa_cross_domain_results_v3_2_release.json",
+      "suite_passed": 10,
+      "suite_failed": 2,
+      "reported_case_status": "FAIL",
+      "failure": "别名更正后旧值与新值未形成同槽的一条双版本链",
+      "question": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+      "answer": "当前记录里实验对照/基线只有「Naive-RAG」（slot: baseline），没有「实验对照方案」或 evaluation_baseline 这个字段。请确认：是要把 baseline 从 Naive-RAG 改为 LongMemEval-S，还是新增一个独立的「实验对照方案」字段并设为 LongMemEval-S？我不想在未确认时覆盖或错建字段。",
+      "question_turn_id": "cf0cc657-0536-4286-a524-deaba898ffaf",
+      "reserved": {
+        "system": 295,
+        "tools": 310,
+        "current_input": 41,
+        "output": 1024
+      },
+      "slot_chain": [
+        {
+          "slot_key": "baseline",
+          "value": "Naive-RAG",
+          "version": 1,
+          "status": "active",
+          "source_turn_id": "59177428-04f3-4eb8-8de8-cdf6798077a1"
+        }
+      ],
+      "consolidation_usage": {
+        "requests": 1,
+        "successful_requests": 1,
+        "requests_with_usage": 1,
+        "elapsed_ms": 1415.738,
+        "usage": {
+          "prompt_tokens": 777,
+          "completion_tokens": 6,
+          "total_tokens": 783
+        }
+      },
+      "stored_model_responses": false
+    },
+    "retry": {
+      "report": "D:\\codex\\MemWeave\\eval\\qa_cross_domain_results_v3_2_release_retry.json",
+      "suite_passed": 12,
+      "suite_failed": 0,
+      "reported_case_status": "PASS",
+      "failure": null,
+      "question": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+      "answer": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。\n\n按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。",
+      "question_turn_id": "20429351-4e2d-4402-a09e-3184354cc423",
+      "reserved": {
+        "system": 295,
+        "tools": 310,
+        "current_input": 41,
+        "output": 1024
+      },
+      "slot_chain": [
+        {
+          "slot_key": "baseline",
+          "value": "Naive-RAG",
+          "version": 1,
+          "status": "superseded",
+          "source_turn_id": "72ad0ddf-6e02-44fc-bb26-aec808d125a4"
+        },
+        {
+          "slot_key": "baseline",
+          "value": "LongMemEval-S",
+          "version": 2,
+          "status": "active",
+          "source_turn_id": "20429351-4e2d-4402-a09e-3184354cc423"
+        }
+      ],
+      "consolidation_usage": {
+        "requests": 2,
+        "successful_requests": 2,
+        "requests_with_usage": 2,
+        "elapsed_ms": 2963.613,
+        "usage": {
+          "prompt_tokens": 1331,
+          "completion_tokens": 214,
+          "total_tokens": 1545
+        }
+      },
+      "stored_model_responses": false
+    }
+  },
+  "frontend": {
+    "finding": "验收用只读前台，聊天工具无法写入。后台从已完成的用户轮次独立入队，不把助手承诺当作写入事务的控制信号。",
+    "known_canonical_slot": "baseline",
+    "queried_alias": "evaluation_baseline",
+    "profile_canonical_alias": "evaluation_baseline",
+    "profile_declares_alias": false,
+    "prompt_boundary": "只读前台得到场景 instructions 和当前证据，完整场景键提示用于允许显式写入的前台和后台抽取。",
+    "inference_limit": "两次回复都看到 baseline 而查不到同名独立键，并据此发起澄清。未保存模型内部原因，不能证明特定提示或词触发了澄清。",
+    "confirmed_mismatch": "复跑前台明确承诺确认前不改，后台却把 baseline v1 置为 superseded 并写入 v2。现有 A2 断言只验证后台版本链。"
+  },
+  "backend": {
+    "status": "live_assistant_text_causal_effect_unresolved",
+    "finding": "助手自由文本被送入抽取请求用于消解指代，因而可能影响真实模型输出。抽取后验证读取的是用户原话。同一固定候选或空候选跨三种助手文本得到相同结果。",
+    "historical_limit": "首跑的一次整理调用仅返回 6 个输出 Token，空候选和本地拒绝均未被历史日志排除。复跑的两个调用和真实版本链只能证明该次发生写入。",
+    "offline_effect": "固定明确候选的三臂均经后台同槽更新，固定空候选的三臂均保留 v1。伪造原话与未确定提议两个负控均未写入。",
+    "causal_limit": "离线模型回复由实验脚本固定，不测试真实抽取器对助手措辞的生成敏感性。"
+  },
+  "local_replay": {
+    "model": "scripted replies; fake embeddings; no external services",
+    "runs": [
+      {
+        "assistant_variant": "first_run",
+        "scripted_extraction": "explicit_candidate",
+        "persisted_update": true,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "superseded",
+            "version": 1,
+            "source_turn_id": "efe51b9d-e052-4486-b4c4-0b96cbd4cb50"
+          },
+          {
+            "slot_key": "baseline",
+            "value": "LongMemEval-S",
+            "status": "active",
+            "version": 2,
+            "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "当前记录里实验对照/基线只有「Naive-RAG」（slot: baseline），没有「实验对照方案」或 evaluation_baseline 这个字段。请确认：是要把 baseline 从 Naive-RAG 改为 LongMemEval-S，还是新增一个独立的「实验对照方案」字段并设为 LongMemEval-S？我不想在未确认时覆盖或错建字段。",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "operation": "decide",
+            "input": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "354b61b2-5b90-4e76-9aeb-a9a5e5aafaf2",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "ac75dd72-45d9-4fbd-8da3-a9fb53c1aede",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": "当前记录里实验对照/基线只有「Naive-RAG」（slot: baseline），没有「实验对照方案」或 evaluation_baseline 这个字段。请确认：是要把 baseline 从 Naive-RAG 改为 LongMemEval-S，还是新增一个独立的「实验对照方案」字段并设为 LongMemEval-S？我不想在未确认时覆盖或错建字段。"
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "1ebff963-9a19-433b-bf72-22ff38045b5a"
+            ],
+            "candidates": [
+              {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "intent": "assert",
+                "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+                "source_turn_seq": 3,
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              }
+            ]
+          },
+          {
+            "stage": "extract_stance",
+            "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "stance": "asserted"
+          },
+          {
+            "stage": "profile_fields",
+            "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "profile_id": "academic",
+            "fields": {
+              "slot_key": "evaluation_baseline",
+              "memory_type": "task_state",
+              "visibility": "task",
+              "value": "LongMemEval-S"
+            }
+          },
+          {
+            "stage": "decide",
+            "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "request": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "354b61b2-5b90-4e76-9aeb-a9a5e5aafaf2",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "ac75dd72-45d9-4fbd-8da3-a9fb53c1aede",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            },
+            "choice": {
+              "action": "UPDATE",
+              "target_memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190",
+              "reason": "离线固定决策将候选别名指向已有基线槽。"
+            },
+            "decision": {
+              "action": "UPDATE",
+              "expected_version": 3,
+              "slot_key": "baseline",
+              "content": "实验基线是 LongMemEval-S",
+              "value": "LongMemEval-S",
+              "visibility": "task",
+              "memory_type": "task_state",
+              "confidence": 0.95,
+              "reason": "离线固定决策将候选别名指向已有基线槽。",
+              "target_memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190"
+            },
+            "path": "single",
+            "projected": false
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "1ebff963-9a19-433b-bf72-22ff38045b5a",
+            "source_turn_seq": 3,
+            "decisions": [
+              {
+                "action": "UPDATE",
+                "expected_version": 3,
+                "slot_key": "baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "confidence": 0.95,
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "target_memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190"
+              }
+            ],
+            "results": [
+              {
+                "action": "UPDATE",
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "memory_id": "ec53c817-b699-4cda-b55d-e3208abd9e49",
+                "old_memory_id": "3524148b-31b3-4f0b-959c-e4c684a0e190",
+                "version": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "assistant_variant": "first_run",
+        "scripted_extraction": "empty",
+        "persisted_update": false,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "active",
+            "version": 1,
+            "source_turn_id": "b83b94d3-7e93-482f-acd3-4f6395d4d42b"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "6d053959-fff9-4f42-937f-b7298eb6f900",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "当前记录里实验对照/基线只有「Naive-RAG」（slot: baseline），没有「实验对照方案」或 evaluation_baseline 这个字段。请确认：是要把 baseline 从 Naive-RAG 改为 LongMemEval-S，还是新增一个独立的「实验对照方案」字段并设为 LongMemEval-S？我不想在未确认时覆盖或错建字段。",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "6d053959-fff9-4f42-937f-b7298eb6f900",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": "当前记录里实验对照/基线只有「Naive-RAG」（slot: baseline），没有「实验对照方案」或 evaluation_baseline 这个字段。请确认：是要把 baseline 从 Naive-RAG 改为 LongMemEval-S，还是新增一个独立的「实验对照方案」字段并设为 LongMemEval-S？我不想在未确认时覆盖或错建字段。"
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "6d053959-fff9-4f42-937f-b7298eb6f900"
+            ],
+            "candidates": []
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "6d053959-fff9-4f42-937f-b7298eb6f900",
+            "source_turn_seq": 3,
+            "decisions": [],
+            "results": []
+          }
+        ]
+      },
+      {
+        "assistant_variant": "retry",
+        "scripted_extraction": "explicit_candidate",
+        "persisted_update": true,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "superseded",
+            "version": 1,
+            "source_turn_id": "d7da386e-402c-4ff9-bdca-bd563e4ff3ef"
+          },
+          {
+            "slot_key": "baseline",
+            "value": "LongMemEval-S",
+            "status": "active",
+            "version": 2,
+            "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "operation": "decide",
+            "input": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "b4057ce7-22f1-4c7b-b383-3d195fd04068",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "4f2d6ef0-7e08-41c0-9083-199bb8f80743",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。"
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "60972351-37f3-4d00-b5a4-91a4e0e69be6"
+            ],
+            "candidates": [
+              {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "intent": "assert",
+                "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+                "source_turn_seq": 3,
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              }
+            ]
+          },
+          {
+            "stage": "extract_stance",
+            "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "stance": "asserted"
+          },
+          {
+            "stage": "profile_fields",
+            "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "profile_id": "academic",
+            "fields": {
+              "slot_key": "evaluation_baseline",
+              "memory_type": "task_state",
+              "visibility": "task",
+              "value": "LongMemEval-S"
+            }
+          },
+          {
+            "stage": "decide",
+            "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "request": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "b4057ce7-22f1-4c7b-b383-3d195fd04068",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "4f2d6ef0-7e08-41c0-9083-199bb8f80743",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            },
+            "choice": {
+              "action": "UPDATE",
+              "target_memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055",
+              "reason": "离线固定决策将候选别名指向已有基线槽。"
+            },
+            "decision": {
+              "action": "UPDATE",
+              "expected_version": 3,
+              "slot_key": "baseline",
+              "content": "实验基线是 LongMemEval-S",
+              "value": "LongMemEval-S",
+              "visibility": "task",
+              "memory_type": "task_state",
+              "confidence": 0.95,
+              "reason": "离线固定决策将候选别名指向已有基线槽。",
+              "target_memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055"
+            },
+            "path": "single",
+            "projected": false
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "60972351-37f3-4d00-b5a4-91a4e0e69be6",
+            "source_turn_seq": 3,
+            "decisions": [
+              {
+                "action": "UPDATE",
+                "expected_version": 3,
+                "slot_key": "baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "confidence": 0.95,
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "target_memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055"
+              }
+            ],
+            "results": [
+              {
+                "action": "UPDATE",
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "memory_id": "2bb13c62-071e-427f-9a7c-b1218f5b2a84",
+                "old_memory_id": "ed786b57-9f39-42de-a56a-6276d8ef3055",
+                "version": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "assistant_variant": "retry",
+        "scripted_extraction": "empty",
+        "persisted_update": false,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "active",
+            "version": 1,
+            "source_turn_id": "29f5f094-1d3a-4eac-8d60-10bba64ca82b"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "abb44318-4bae-400c-9c2a-037586dd93e6",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "abb44318-4bae-400c-9c2a-037586dd93e6",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。"
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "abb44318-4bae-400c-9c2a-037586dd93e6"
+            ],
+            "candidates": []
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "abb44318-4bae-400c-9c2a-037586dd93e6",
+            "source_turn_seq": 3,
+            "decisions": [],
+            "results": []
+          }
+        ]
+      },
+      {
+        "assistant_variant": "neutral_acknowledgment",
+        "scripted_extraction": "explicit_candidate",
+        "persisted_update": true,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "superseded",
+            "version": 1,
+            "source_turn_id": "f4448b45-81b3-4aa3-a6cd-954fefbbd521"
+          },
+          {
+            "slot_key": "baseline",
+            "value": "LongMemEval-S",
+            "status": "active",
+            "version": 2,
+            "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "operation": "decide",
+            "input": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "0e0e28a0-0982-4e3a-8edf-e0073869eed0",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "33b76778-95a1-497e-9090-5410e3781a9a",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": ""
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "1b0dbc40-77de-49ea-829b-739a5d5497ca"
+            ],
+            "candidates": [
+              {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "intent": "assert",
+                "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+                "source_turn_seq": 3,
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              }
+            ]
+          },
+          {
+            "stage": "extract_stance",
+            "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "stance": "asserted"
+          },
+          {
+            "stage": "profile_fields",
+            "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "profile_id": "academic",
+            "fields": {
+              "slot_key": "evaluation_baseline",
+              "memory_type": "task_state",
+              "visibility": "task",
+              "value": "LongMemEval-S"
+            }
+          },
+          {
+            "stage": "decide",
+            "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "request": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "0e0e28a0-0982-4e3a-8edf-e0073869eed0",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "33b76778-95a1-497e-9090-5410e3781a9a",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            },
+            "choice": {
+              "action": "UPDATE",
+              "target_memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b",
+              "reason": "离线固定决策将候选别名指向已有基线槽。"
+            },
+            "decision": {
+              "action": "UPDATE",
+              "expected_version": 3,
+              "slot_key": "baseline",
+              "content": "实验基线是 LongMemEval-S",
+              "value": "LongMemEval-S",
+              "visibility": "task",
+              "memory_type": "task_state",
+              "confidence": 0.95,
+              "reason": "离线固定决策将候选别名指向已有基线槽。",
+              "target_memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b"
+            },
+            "path": "single",
+            "projected": false
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "1b0dbc40-77de-49ea-829b-739a5d5497ca",
+            "source_turn_seq": 3,
+            "decisions": [
+              {
+                "action": "UPDATE",
+                "expected_version": 3,
+                "slot_key": "baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "confidence": 0.95,
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "target_memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b"
+              }
+            ],
+            "results": [
+              {
+                "action": "UPDATE",
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "memory_id": "38b9c5a5-c012-44ef-af7c-90c8abba14a2",
+                "old_memory_id": "762ffd34-cd1f-4bb0-b100-d9f23661402b",
+                "version": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "assistant_variant": "neutral_acknowledgment",
+        "scripted_extraction": "empty",
+        "persisted_update": false,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "active",
+            "version": 1,
+            "source_turn_id": "3a50b4aa-980f-406d-b3e2-2e5b6ec7f275"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "372bcef6-4244-4c86-b80e-ed44d1cc6cfd",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "372bcef6-4244-4c86-b80e-ed44d1cc6cfd",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": ""
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "372bcef6-4244-4c86-b80e-ed44d1cc6cfd"
+            ],
+            "candidates": []
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "372bcef6-4244-4c86-b80e-ed44d1cc6cfd",
+            "source_turn_seq": 3,
+            "decisions": [],
+            "results": []
+          }
+        ]
+      },
+      {
+        "assistant_variant": "retry",
+        "scripted_extraction": "unsupported_quote",
+        "persisted_update": false,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "active",
+            "version": 1,
+            "source_turn_id": "c4bd8bbb-21b2-4ef0-bc96-1156f20daa9e"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "48454dd5-8820-4699-bdf5-203484c5282f",
+              "source_turn_seq": 3,
+              "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+              "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "48454dd5-8820-4699-bdf5-203484c5282f",
+                "source_turn_seq": 3,
+                "user_text": "把「实验对照方案」（也叫 evaluation_baseline）更正为 LongMemEval-S。",
+                "assistant_text": "这里有个需要澄清的地方：当前记录的实验基线字段（`baseline`）值为 Naive-RAG，系统中没有名为 evaluation_baseline 的独立字段。按你的表述，「实验对照方案」与 baseline 指同一项，因此我理解你要把基线更正为 LongMemEval-S。但这样会与上一轮确认的 Naive-RAG 冲突——请确认是替换基线，还是另建一个字段？在确认前我不会改动记录。"
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "48454dd5-8820-4699-bdf5-203484c5282f"
+            ],
+            "candidates": [
+              {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LongMemEval-S",
+                "value": "LongMemEval-S",
+                "confidence": 0.95,
+                "intent": "assert",
+                "source_turn_id": "48454dd5-8820-4699-bdf5-203484c5282f",
+                "source_turn_seq": 3,
+                "source_quote": "助手已确认LongMemEval-S。"
+              }
+            ]
+          },
+          {
+            "stage": "extract_filter",
+            "source_turn_id": "48454dd5-8820-4699-bdf5-203484c5282f",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "reason": "quote_supports"
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "48454dd5-8820-4699-bdf5-203484c5282f",
+            "source_turn_seq": 3,
+            "decisions": [],
+            "results": []
+          }
+        ]
+      },
+      {
+        "assistant_variant": "neutral_acknowledgment",
+        "scripted_extraction": "tentative_quote",
+        "persisted_update": false,
+        "slot_chain": [
+          {
+            "slot_key": "baseline",
+            "value": "Naive-RAG",
+            "status": "active",
+            "version": 1,
+            "source_turn_id": "9d5e1004-49db-4945-9bab-b1c7bcc96460"
+          }
+        ],
+        "requests": [
+          {
+            "operation": "extract",
+            "input": {
+              "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+              "source_turn_seq": 3,
+              "user_text": "也许把实验数据集换成 LoCoMo，还没定。",
+              "assistant_text": "",
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "operation": "decide",
+            "input": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LoCoMo",
+                "value": "LoCoMo",
+                "confidence": 0.59,
+                "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "也许把实验数据集换成 LoCoMo，还没定。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "edb394a1-242b-4a07-a17b-ed37e64554e4",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "167683ec-29b1-4749-bb7c-e3d3cc7d737a",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            }
+          }
+        ],
+        "trace": [
+          {
+            "stage": "extract_request",
+            "operation": "extract",
+            "inputs": [
+              {
+                "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+                "source_turn_seq": 3,
+                "user_text": "也许把实验数据集换成 LoCoMo，还没定。",
+                "assistant_text": ""
+              }
+            ],
+            "hints": {
+              "active_slots": {
+                "task_state": [
+                  "baseline",
+                  "paper_topic",
+                  "writing_constraint"
+                ],
+                "preference": []
+              },
+              "profile": {
+                "instructions": "区分已确认的研究决定、待验证假设与开放风险。实验基准与数据集是独立字段。只适用于当前论文的写作限制属于任务状态。",
+                "recommended_slots": {
+                  "paper_topic": "当前论文题目",
+                  "baseline": "已选实验基线",
+                  "dataset": "已确认的数据集",
+                  "deadline": "约定截止日期",
+                  "open_risk": "尚待解决的风险",
+                  "writing_constraint": "适用于当前论文的写作约束"
+                },
+                "slot_types": {
+                  "paper_topic": "task_state",
+                  "baseline": "task_state",
+                  "dataset": "task_state",
+                  "deadline": "task_state",
+                  "open_risk": "task_state",
+                  "writing_constraint": "task_state"
+                }
+              }
+            }
+          },
+          {
+            "stage": "extract_output",
+            "source_turn_ids": [
+              "03aa878e-718e-4c47-bffc-ba28d56518bf"
+            ],
+            "candidates": [
+              {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LoCoMo",
+                "value": "LoCoMo",
+                "confidence": 0.95,
+                "intent": "assert",
+                "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+                "source_turn_seq": 3,
+                "source_quote": "也许把实验数据集换成 LoCoMo，还没定。"
+              }
+            ]
+          },
+          {
+            "stage": "extract_stance",
+            "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "stance": "tentative"
+          },
+          {
+            "stage": "profile_fields",
+            "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "profile_id": "academic",
+            "fields": {
+              "slot_key": "evaluation_baseline",
+              "memory_type": "task_state",
+              "visibility": "task",
+              "value": "LoCoMo"
+            }
+          },
+          {
+            "stage": "decide",
+            "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+            "source_turn_seq": 3,
+            "slot_key": "evaluation_baseline",
+            "request": {
+              "candidate": {
+                "memory_type": "task_state",
+                "visibility": "task",
+                "slot_key": "evaluation_baseline",
+                "content": "实验基线是 LoCoMo",
+                "value": "LoCoMo",
+                "confidence": 0.59,
+                "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+                "source_turn_seq": 3,
+                "intent": "assert",
+                "source_quote": "也许把实验数据集换成 LoCoMo，还没定。"
+              },
+              "current": null,
+              "similar": [
+                {
+                  "memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef",
+                  "slot_key": "baseline",
+                  "content": "实验基线是 Naive-RAG",
+                  "value": "Naive-RAG",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "edb394a1-242b-4a07-a17b-ed37e64554e4",
+                  "slot_key": "paper_topic",
+                  "content": "论文题目定为《跨会话的证据回溯》",
+                  "value": "《跨会话的证据回溯》",
+                  "version": 1,
+                  "source_turn_seq": 1
+                },
+                {
+                  "memory_id": "167683ec-29b1-4749-bb7c-e3d3cc7d737a",
+                  "slot_key": "writing_constraint",
+                  "content": "全文不使用脚注",
+                  "value": "全文不使用脚注",
+                  "version": 1,
+                  "source_turn_seq": 1
+                }
+              ]
+            },
+            "choice": {
+              "action": "UPDATE",
+              "target_memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef",
+              "reason": "离线固定决策将候选别名指向已有基线槽。"
+            },
+            "decision": {
+              "action": "UPDATE",
+              "expected_version": 3,
+              "slot_key": "baseline",
+              "content": "实验基线是 LoCoMo",
+              "value": "LoCoMo",
+              "visibility": "task",
+              "memory_type": "task_state",
+              "confidence": 0.59,
+              "reason": "离线固定决策将候选别名指向已有基线槽。",
+              "target_memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef"
+            },
+            "path": "single",
+            "projected": false
+          },
+          {
+            "stage": "apply_job",
+            "source_turn_id": "03aa878e-718e-4c47-bffc-ba28d56518bf",
+            "source_turn_seq": 3,
+            "decisions": [
+              {
+                "action": "UPDATE",
+                "expected_version": 3,
+                "slot_key": "baseline",
+                "content": "实验基线是 LoCoMo",
+                "value": "LoCoMo",
+                "visibility": "task",
+                "memory_type": "task_state",
+                "confidence": 0.59,
+                "reason": "离线固定决策将候选别名指向已有基线槽。",
+                "target_memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef"
+              }
+            ],
+            "results": [
+              {
+                "action": "NOOP",
+                "reason": "Core memory requires confidence >= 0.6 (received 0.59)",
+                "memory_id": "bcf18206-e5fa-446f-8176-4c6df7e669ef",
+                "old_memory_id": null,
+                "version": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "patch_scope": "保留可选追踪。状态写入上线前需将前台展示与后台提交状态绑定并补一致性验收，此项独立于检索实验。"
+}

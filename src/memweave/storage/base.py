@@ -1,0 +1,399 @@
+"""Domain-facing interfaces for authoritative storage and its derived index."""
+
+import json
+from collections.abc import Callable, Iterable, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import datetime
+from hashlib import sha256
+from heapq import nsmallest
+from operator import itemgetter
+from typing import Any, Generic, Protocol, TypeVar
+from uuid import uuid4
+
+from memweave.schemas import (
+    AuditLog,
+    ConsolidationDecision,
+    ConsolidationJob,
+    CoreBlock,
+    EntityEdge,
+    EntityMention,
+    GraphEdgeProjection,
+    Memory,
+    MemoryGuard,
+    MemoryWrite,
+    MemoryWriteResult,
+    Scope,
+    SessionSummary,
+    SummaryData,
+    TargetKind,
+    TemporalMention,
+    TemporalSpan,
+    TokenUsage,
+    ToolResult,
+    Turn,
+    TurnVectorHit,
+    VectorHit,
+)
+
+
+class InvalidSourceTurn(ValueError):
+    """The supplied turn and sequence do not belong to the write scope."""
+
+
+_Target = TypeVar("_Target", Memory, Turn)
+
+
+def _row_field(key: str):
+    return property(lambda target: target._row[key])
+
+
+def _timestamp_field(key: str):
+    def read(target):
+        value = target._row[key]
+        return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+    return property(read)
+
+
+@dataclass(frozen=True, slots=True)
+class _TargetProjection(Generic[_Target]):
+    """Retain a detached authoritative row for deferred model validation."""
+
+    _row: Any = field(repr=False)
+    _loader: Callable[[Any], _Target] = field(repr=False, compare=False)
+
+    def materialize(self) -> _Target:
+        return self._loader(self._row)
+
+
+class MemoryProjection(_TargetProjection[Memory]):
+    __slots__ = ()
+
+    memory_id = _row_field("memory_id")
+    tenant_id = _row_field("scope_tenant_id")
+    user_id = _row_field("scope_user_id")
+    project_id = _row_field("scope_project_id")
+    task_id = _row_field("scope_task_id")
+    session_id = _row_field("scope_session_id")
+    visibility = _row_field("visibility")
+    content = _row_field("content")
+    source_turn_id = _row_field("source_turn_id")
+    source_turn_seq = _row_field("source_turn_seq")
+    version = _row_field("version")
+    status = _row_field("status")
+    valid_from = _timestamp_field("valid_from")
+    valid_to = _timestamp_field("valid_to")
+    superseded_by = _row_field("superseded_by")
+
+
+class TurnProjection(_TargetProjection[Turn]):
+    __slots__ = ()
+
+    turn_id = _row_field("turn_id")
+    tenant_id = _row_field("tenant_id")
+    user_id = _row_field("user_id")
+    project_id = _row_field("project_id")
+    task_id = _row_field("task_id")
+    session_id = _row_field("session_id")
+    content = _row_field("content")
+    turn_seq = _row_field("turn_seq")
+    created_at = _timestamp_field("created_at")
+
+
+ProjectedTargets = tuple[list[MemoryProjection], list[TurnProjection], set[str]]
+VisibleTargets = tuple[list[Memory], list[Turn], set[str]]
+
+
+# Bound materialization for common entities in a seeded graph. Bridge edges do not use this quota.
+SEEDED_ENTITY_NEIGHBOR_LIMIT = 48
+
+
+def unique_entity_mentions(entities: list[EntityMention]) -> list[EntityMention]:
+    """Keep the first spelling and acquire conflicting node keys in a stable order."""
+    by_key: dict[str, EntityMention] = {}
+    for entity in entities:
+        by_key.setdefault(entity.norm_key, entity)
+    return [by_key[key] for key in sorted(by_key)]
+
+
+def temporal_span_rows(
+    scope_key: str, task: tuple[str, ...], target_kind: TargetKind, target_id: str,
+    source_turn_seq: int, spans: list[TemporalMention],
+) -> list[tuple]:
+    rows = []
+    for span in spans:
+        identity = json.dumps((scope_key, target_kind, target_id, span.span_kind, span.start_ms, span.end_ms),
+                              separators=(",", ":"))
+        span_id = sha256(identity.encode("utf-8")).hexdigest()
+        rows.append((span_id, scope_key, *task, target_kind, target_id, source_turn_seq,
+                     span.span_kind, span.granularity, span.start_ms, span.end_ms, span.anchor_text))
+    # Acquire overlapping unique keys in the same order when writers retry concurrently.
+    return sorted(rows, key=itemgetter(0))
+
+
+def rank_temporal_rows(rows: Iterable[tuple], start_ms: int, end_ms: int, limit: int) -> list[tuple]:
+    query_center_twice = start_ms + end_ms
+
+    def rank(row: tuple) -> tuple:
+        target_kind, target_id, source_seq, span_kind, _, start, end, _ = row
+        return (span_kind != "event", end - start, abs(start + end - query_center_twice),
+                -source_seq, target_kind, target_id, start, end)
+
+    # Center distance depends on the query. Use a bounded heap after the index scan.
+    return nsmallest(limit, rows, key=rank)
+
+
+def new_job_id(profile_id: str | None) -> str:
+    identifier = str(uuid4())
+    return f"profile:{profile_id}:{identifier}" if profile_id else identifier
+
+
+def job_profile_id(job_id: str) -> str | None:
+    parts = job_id.split(":", 2)
+    if len(parts) == 3 and parts[0] == "profile" and parts[1] and parts[2]:
+        return parts[1]
+    return None
+
+
+class StorageRepository(Protocol):
+    def initialize(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn: ...
+
+    def finish_turn(
+        self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
+        profile_id: str | None = None,
+    ) -> Turn: ...
+
+    def recent_turns(
+        self, scope: Scope, limit: int, before_seq: int | None = None
+    ) -> list[Turn]: ...
+
+    def list_session_turns(
+        self, scope: Scope, *, after_seq: int = 0, through_seq: int | None = None, limit: int = 100,
+    ) -> list[Turn]: ...
+
+    def get_session_summary(self, scope: Scope) -> SessionSummary | None: ...
+
+    def write_session_summary(
+        self, scope: Scope, *, before_version: int, through_turn_seq: int, content: SummaryData,
+        usage: TokenUsage,
+    ) -> SessionSummary | None: ...
+
+    def summary_usage(self) -> TokenUsage: ...
+
+    def record_compaction_usage(self, usage: TokenUsage) -> None: ...
+
+    def list_summary_scopes(self) -> list[Scope]: ...
+
+    def archive_tool_result(
+        self, scope: Scope, source_turn: Turn, tool_name: str, content: str, token_count: int,
+    ) -> ToolResult: ...
+
+    def get_tool_result(self, scope: Scope, result_id: str) -> ToolResult | None: ...
+
+    def recent_tool_results(
+        self, scope: Scope, limit: int, before_seq: int | None = None,
+    ) -> list[ToolResult]: ...
+
+    def get_source_turn(self, scope: Scope, turn_id: str) -> Turn | None: ...
+
+    def get_source_turns(self, scope: Scope, turn_ids: Sequence[str]) -> list[Turn]:
+        """Return requested turns in the same tenant, user, project, and task, in input order."""
+        ...
+
+    def iter_turns(self) -> list[Turn]: ...
+
+    def list_task_turns(self, scope: Scope) -> list[Turn]:
+        """Return nonempty original turns from this exact task across all sessions."""
+        ...
+
+    def get_visible_turns(
+        self, scope: Scope, turn_ids: Sequence[str], *, before_seq: int | None = None, as_of: datetime | None = None,
+    ) -> list[Turn]:
+        """Return task-local IDs in input order, before the sequence and through the timestamp."""
+        ...
+
+    def get_preceding_turns(
+        self, scope: Scope, turn_ids: Sequence[str], *, as_of: datetime | None = None,
+    ) -> dict[str, Turn]:
+        """Map visible target IDs to their preceding nonempty turn in the same session."""
+        ...
+
+    def has_prior_turns(
+        self, scope: Scope, *, before_seq: int | None = None, as_of: datetime | None = None,
+    ) -> bool: ...
+
+    def search_turns_fts(
+        self, scope: Scope, query: str, limit: int = 10, *, exclude_turn_seq: int | None = None,
+    ) -> list[Turn]:
+        """Rank matching turns within the same tenant, user, project, and task across sessions."""
+        ...
+
+    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
+        """Find task-local candidates with inactive memory and no active memory across sessions."""
+        ...
+
+    def get_core_blocks(self, scope: Scope) -> list[CoreBlock]: ...
+
+    def write_memory(
+        self,
+        scope: Scope,
+        change: MemoryWrite,
+        *,
+        task_state: bool = False,
+        created_by: str = "explicit_api",
+    ) -> MemoryWriteResult: ...
+
+    def list_memories(
+        self,
+        scope: Scope,
+        query_mode: str = "current",
+        as_of: datetime | None = None,
+        slot_key: str | None = None,
+        *,
+        memory_type: str | None = None,
+    ) -> list[Memory]: ...
+
+    def get_visible_memories(
+        self,
+        scope: Scope,
+        memory_ids: Sequence[str],
+        query_mode: str = "current",
+        as_of: datetime | None = None,
+        slot_key: str | None = None,
+    ) -> list[Memory]: ...
+
+    def search_fts(
+        self,
+        scope: Scope,
+        query: str,
+        query_mode: str = "current",
+        as_of: datetime | None = None,
+        slot_key: str | None = None,
+        limit: int = 10,
+    ) -> list[Memory]: ...
+
+    def task_history(
+        self, scope: Scope, slot_key: str | None = None
+    ) -> list[AuditLog]: ...
+
+    def iter_memories(self) -> list[Memory]: ...
+
+    def list_task_memories(self, scope: Scope) -> list[Memory]:
+        """Return memory versions with provenance in this exact task across all sessions."""
+        ...
+
+    def upsert_entity_links(
+        self, scope: Scope, target_kind: TargetKind, target_id: str, source_turn_seq: int,
+        entities: list[EntityMention],
+    ) -> int:
+        """Add links for an authoritative task-local target. Return the number of new links."""
+        ...
+
+    def get_task_entity_edges(self, scope: Scope, *, before_seq: int | None = None) -> list[EntityEdge]:
+        """Return exact-task links with source sequences strictly below a supplied bound."""
+        ...
+
+    def get_seeded_entity_edges(
+        self, scope: Scope, seed_norm_keys: Sequence[str], seed_targets: Sequence[tuple[TargetKind, str]],
+        *, before_seq: int | None = None, timings: dict[str, float] | None = None, projected: bool = False,
+    ) -> list[EntityEdge] | list[GraphEdgeProjection]:
+        """Load bounded task-local links and optionally record connection, SQL, and construction milliseconds."""
+        ...
+
+    def upsert_temporal_spans(
+        self, scope: Scope, target_kind: TargetKind, target_id: str, source_turn_seq: int,
+        spans: list[TemporalMention],
+    ) -> int:
+        """Index new intervals for an authoritative task-local target and its source turn."""
+        ...
+
+    def get_latest_recorded_ms(
+        self, scope: Scope, *, before_seq: int | None = None, as_of: datetime | None = None,
+    ) -> int | None:
+        """Return the most recent visible task-local source's recorded anchor."""
+        ...
+
+    def temporal_read_snapshot(self) -> AbstractContextManager[None]:
+        """Let synchronous temporal reads share an authoritative connection and snapshot."""
+        ...
+
+    def read_snapshot(self) -> AbstractContextManager[None]:
+        """Let synchronous related reads share an authoritative transaction."""
+        ...
+
+    def search_temporal_spans(
+        self, scope: Scope, start_ms: int, end_ms: int, *, before_seq: int | None = None,
+        as_of: datetime | None = None, limit: int = 120, timings: dict[str, float] | None = None,
+    ) -> list[TemporalSpan]:
+        """Rank overlapping task-local intervals after applying transaction-time bounds."""
+        ...
+
+    def get_temporal_targets(
+        self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
+        before_seq: int | None = None, as_of: datetime | None = None, projected: bool = False,
+    ) -> ProjectedTargets | VisibleTargets:
+        """Fetch visible targets and current-mode inactive turn IDs in one read snapshot."""
+        ...
+
+    def get_visible_targets(
+        self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
+        before_seq: int | None = None, as_of: datetime | None = None, projected: bool = True,
+    ) -> ProjectedTargets | VisibleTargets:
+        """Fetch targets for auxiliary retrieval without eagerly materializing them."""
+        ...
+
+    def get_write_guard(
+        self, scope: Scope, visibility: str, memory_type: str,
+        slot_key: str | None, target_memory_id: str | None = None,
+    ) -> MemoryGuard: ...
+
+    def recover_jobs(self) -> int: ...
+
+    def claim_job(self) -> ConsolidationJob | None: ...
+
+    def claim_batch(
+        self, limit: int, *, min_size: int = 1, scope: Scope | None = None,
+    ) -> list[ConsolidationJob]: ...
+
+    def job_counts(self) -> dict[str, int]: ...
+
+    def job_usage(self) -> TokenUsage: ...
+
+    def record_job_usage(self, job_id: str, attempt: int, usage: TokenUsage) -> bool: ...
+
+    def fail_job(
+        self, job_id: str, attempt: int, reason: str, max_attempts: int, usage: TokenUsage,
+    ) -> str | None: ...
+
+    def apply_job(
+        self, job_id: str, attempt: int, decisions: Sequence[ConsolidationDecision], usage: TokenUsage,
+    ) -> list[MemoryWriteResult]: ...
+
+
+class VectorStore(Protocol):
+    def upsert(self, memory: Memory, vector: list[float]) -> None: ...
+
+    def search(self, scope: Scope, vector: list[float], limit: int) -> list[VectorHit]: ...
+
+    def rebuild(
+        self, entries: Iterable[tuple[Memory, list[float]]], dimension: int | None
+    ) -> int: ...
+
+    def upsert_turn(self, turn: Turn, vector: list[float]) -> None: ...
+
+    def upsert_turns(self, entries: Iterable[tuple[Turn, list[float]]]) -> int: ...
+
+    def search_turns(self, scope: Scope, vector: list[float], limit: int) -> list[TurnVectorHit]: ...
+
+    def rebuild_turns(self, entries: Iterable[tuple[Turn, list[float]]], dimension: int | None) -> int: ...
+
+    def has_turn_vectors(self, scope: Scope | None = None) -> bool: ...
+
+    def get_turn_vectors(self, scope: Scope, turn_ids: Sequence[str]) -> dict[str, list[float]]: ...
+
+    def close(self) -> None: ...

@@ -1,0 +1,786 @@
+{
+  "generated_at": "2026-11-27T05:51:45.353820+00:00",
+  "setup_round_count": 56,
+  "query_count": 10,
+  "history_query_count": 7,
+  "cross_session_query_count": 8,
+  "cost_weights": {
+    "foreground": 1.0,
+    "background": 0.1
+  },
+  "token_unit": "offline UTF-8 token estimate",
+  "context_windows": {
+    "same_budget": 8192,
+    "full_context": 65536,
+    "output": 640
+  },
+  "retrieval_k": 5,
+  "method": {
+    "recall": "Current Recall@5 scores the active source in the initial ranked list. History tool-assisted recall scores raw turn references delivered by tools. Random runtime UUIDs are normalized for offline embedding only; prompts keep exact references.",
+    "injection": "The denominator is the expected source turns for the question. An L2 summary, L0/L3 memory, or raw tool quote counts only when actually injected.",
+    "end_to_end_tokens": "Shared measured setup dialogue plus each variant's query prompts and generated text, and MemWeave's persisted extraction, decision and L2 summary costs. Embedding requests are outside this counter.",
+    "background_inputs": "Exact repeated sentences within each source turn and fixed assistant acknowledgments are omitted from background prompts. The complete raw turns remain retrievable.",
+    "weighted_cost": "foreground_tokens × foreground weight + background_tokens × background weight. The weights express relative model cost; the result is not a billing quote.",
+    "phase2_replay": "Same 12 cases as Phase 2. Phase 3 shares extraction across a session batch, skips decision calls for unambiguous ADD or exact NOOP, and collapses adjacent exact repeats within each turn in background prompts. Summary cost is recorded separately and included in the total.",
+    "latency": "Nearest-rank TTFT and assembly P95 measured in process with offline fake models."
+  },
+  "summary": {
+    "Recent-Truncate": {
+      "current_mode_recall_at_5": 0.0,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 0.45,
+      "answer_accuracy": 0.3,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.106,
+      "ttft_p95_ms": 1.805,
+      "foreground_setup_tokens": 287750,
+      "foreground_query_tokens": 47552,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 47552,
+      "end_to_end_tokens": 335302,
+      "foreground_tokens": 335302,
+      "summary_tokens": 0,
+      "weighted_cost": 335302.0
+    },
+    "Naive-RAG": {
+      "current_mode_recall_at_5": 0.7,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 0.65,
+      "answer_accuracy": 0.6,
+      "superseded_value_pollution_rate": 0.5,
+      "assembly_p95_ms": 18.248,
+      "ttft_p95_ms": 19.989,
+      "foreground_setup_tokens": 287750,
+      "foreground_query_tokens": 10371,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 10371,
+      "end_to_end_tokens": 298121,
+      "foreground_tokens": 298121,
+      "summary_tokens": 0,
+      "weighted_cost": 298121.0
+    },
+    "Full-Context": {
+      "current_mode_recall_at_5": null,
+      "history_tool_assisted_recall": null,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 0.585,
+      "ttft_p95_ms": 2.255,
+      "foreground_setup_tokens": 287750,
+      "foreground_query_tokens": 316292,
+      "background_tokens": 0,
+      "foreground_query_plus_background_tokens": 316292,
+      "end_to_end_tokens": 604042,
+      "foreground_tokens": 604042,
+      "summary_tokens": 0,
+      "weighted_cost": 604042.0
+    },
+    "MemWeave": {
+      "current_mode_recall_at_5": 1.0,
+      "history_tool_assisted_recall": 1.0,
+      "injection_hit_rate": 1.0,
+      "answer_accuracy": 1,
+      "superseded_value_pollution_rate": 0,
+      "assembly_p95_ms": 34.526,
+      "ttft_p95_ms": 48.643,
+      "foreground_setup_tokens": 287750,
+      "foreground_query_tokens": 59873,
+      "background_tokens": 81183,
+      "foreground_query_plus_background_tokens": 141056,
+      "end_to_end_tokens": 428806,
+      "foreground_tokens": 347623,
+      "summary_tokens": 25491,
+      "weighted_cost": 355741.3
+    }
+  },
+  "fixture": {
+    "sessions": 3,
+    "compacted_sessions": [
+      {
+        "session_id": "source-1",
+        "version": 1
+      },
+      {
+        "session_id": "source-2",
+        "version": 1
+      },
+      {
+        "session_id": "source-3",
+        "version": 1
+      }
+    ],
+    "archived_tool_results": 3,
+    "cleared_tool_results": 3,
+    "setup_rounds": 56,
+    "raw_message_count": 115
+  },
+  "background": {
+    "jobs_done": 66,
+    "consolidation_usage": {
+      "prompt_tokens": 52500,
+      "output_tokens": 3192,
+      "total_tokens": 55692
+    },
+    "summary_usage": {
+      "prompt_tokens": 18250,
+      "output_tokens": 7241,
+      "total_tokens": 25491
+    },
+    "total_usage": {
+      "prompt_tokens": 70750,
+      "output_tokens": 10433,
+      "total_tokens": 81183
+    }
+  },
+  "phase2_replay": {
+    "case_count": 12,
+    "phase2_background_tokens": 264422,
+    "phase3_consolidation_tokens": 117503,
+    "phase3_summary_tokens": 79808,
+    "phase3_background_tokens": 197311,
+    "reduction": 0.2538,
+    "consolidation_reduction": 0.5556,
+    "phase2_answer_accuracy": 1,
+    "phase3_answer_accuracy": 1,
+    "phase3_current_mode_recall_at_5": 1.0,
+    "phase3_history_tool_assisted_recall": 1.0
+  },
+  "cases": [
+    {
+      "case": "当前预算",
+      "query_session": "query-1",
+      "cross_session": true,
+      "historical": false,
+      "evidence_rounds": [
+        48
+      ],
+      "foreground_setup_tokens": 287750,
+      "background": {
+        "seed": {
+          "prompt_tokens": 55238,
+          "output_tokens": 9675,
+          "total_tokens": 64913
+        },
+        "query": {
+          "prompt_tokens": 1158,
+          "output_tokens": 17,
+          "total_tokens": 1175
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.099,
+          "ttft_ms": 1.553,
+          "foreground_query_tokens": 4636,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": true,
+          "assembly_ms": 10.601,
+          "ttft_ms": 11.927,
+          "foreground_query_tokens": 654,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.314,
+          "ttft_ms": 1.486,
+          "foreground_query_tokens": 31475,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 29.387,
+          "ttft_ms": 29.514,
+          "foreground_query_tokens": 2761,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "原始预算及原话",
+      "query_session": "query-2",
+      "cross_session": true,
+      "historical": true,
+      "evidence_rounds": [
+        48,
+        1
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1477,
+          "output_tokens": 17,
+          "total_tokens": 1494
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.5,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.095,
+          "ttft_ms": 1.652,
+          "foreground_query_tokens": 4937,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 0.5,
+          "answer_correct": false,
+          "superseded_value_pollution": true,
+          "assembly_ms": 10.938,
+          "ttft_ms": 12.261,
+          "foreground_query_tokens": 926,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.332,
+          "ttft_ms": 2.185,
+          "foreground_query_tokens": 31794,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 34.526,
+          "ttft_ms": 48.643,
+          "foreground_query_tokens": 7248,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "第3轮细节",
+      "query_session": "query-3",
+      "cross_session": true,
+      "historical": true,
+      "evidence_rounds": [
+        3
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1280,
+          "output_tokens": 17,
+          "total_tokens": 1297
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.096,
+          "ttft_ms": 1.521,
+          "foreground_query_tokens": 4684,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 10.235,
+          "ttft_ms": 11.717,
+          "foreground_query_tokens": 793,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.35,
+          "ttft_ms": 1.66,
+          "foreground_query_tokens": 31597,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 19.234,
+          "ttft_ms": 28.979,
+          "foreground_query_tokens": 5775,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "当前计划",
+      "query_session": "query-4",
+      "cross_session": true,
+      "historical": false,
+      "evidence_rounds": [
+        48
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1168,
+          "output_tokens": 17,
+          "total_tokens": 1185
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.098,
+          "ttft_ms": 1.706,
+          "foreground_query_tokens": 4646,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": true,
+          "assembly_ms": 10.364,
+          "ttft_ms": 11.67,
+          "foreground_query_tokens": 730,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.332,
+          "ttft_ms": 1.87,
+          "foreground_query_tokens": 31485,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 17.916,
+          "ttft_ms": 18.024,
+          "foreground_query_tokens": 2771,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "原始计划及原话",
+      "query_session": "query-5",
+      "cross_session": true,
+      "historical": true,
+      "evidence_rounds": [
+        48,
+        1
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1512,
+          "output_tokens": 17,
+          "total_tokens": 1529
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.5,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.093,
+          "ttft_ms": 1.564,
+          "foreground_query_tokens": 4972,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 18.248,
+          "ttft_ms": 19.989,
+          "foreground_query_tokens": 1069,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.585,
+          "ttft_ms": 2.255,
+          "foreground_query_tokens": 31829,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 30.22,
+          "ttft_ms": 45.062,
+          "foreground_query_tokens": 7013,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "续接预算",
+      "query_session": "query-6",
+      "cross_session": true,
+      "historical": false,
+      "evidence_rounds": [
+        48
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1179,
+          "output_tokens": 17,
+          "total_tokens": 1196
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.106,
+          "ttft_ms": 1.679,
+          "foreground_query_tokens": 4657,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 12.409,
+          "ttft_ms": 14.119,
+          "foreground_query_tokens": 687,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.352,
+          "ttft_ms": 1.888,
+          "foreground_query_tokens": 31496,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 25.02,
+          "ttft_ms": 25.152,
+          "foreground_query_tokens": 2782,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "早期来源复查",
+      "query_session": "query-7",
+      "cross_session": true,
+      "historical": true,
+      "evidence_rounds": [
+        48,
+        1
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1498,
+          "output_tokens": 17,
+          "total_tokens": 1515
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.5,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.103,
+          "ttft_ms": 1.805,
+          "foreground_query_tokens": 4958,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": false,
+          "assembly_ms": 16.823,
+          "ttft_ms": 18.22,
+          "foreground_query_tokens": 628,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 0.357,
+          "ttft_ms": 1.569,
+          "foreground_query_tokens": 31815,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": false,
+          "assembly_ms": 25.923,
+          "ttft_ms": 42.755,
+          "foreground_query_tokens": 7290,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "跨会话回查代号",
+      "query_session": "query-8",
+      "cross_session": true,
+      "historical": true,
+      "evidence_rounds": [
+        3
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 1285,
+          "output_tokens": 17,
+          "total_tokens": 1302
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.102,
+          "ttft_ms": 1.469,
+          "foreground_query_tokens": 4689,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 13.392,
+          "ttft_ms": 14.818,
+          "foreground_query_tokens": 3293,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.52,
+          "ttft_ms": 2.153,
+          "foreground_query_tokens": 31602,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 23.254,
+          "ttft_ms": 32.842,
+          "foreground_query_tokens": 5785,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 0
+        }
+      }
+    },
+    {
+      "case": "源会话第3轮复查",
+      "query_session": "source-1",
+      "cross_session": false,
+      "historical": true,
+      "evidence_rounds": [
+        3
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 2472,
+          "output_tokens": 311,
+          "total_tokens": 2783
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.098,
+          "ttft_ms": 1.644,
+          "foreground_query_tokens": 4681,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 11.337,
+          "ttft_ms": 12.74,
+          "foreground_query_tokens": 790,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.359,
+          "ttft_ms": 2.004,
+          "foreground_query_tokens": 31594,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 31.088,
+          "ttft_ms": 41.317,
+          "foreground_query_tokens": 9113,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 709
+        }
+      }
+    },
+    {
+      "case": "源会话复查项目细节",
+      "query_session": "source-1",
+      "cross_session": false,
+      "historical": true,
+      "evidence_rounds": [
+        3
+      ],
+      "foreground_setup_tokens": 0,
+      "background": {
+        "seed": {
+          "total_tokens": 0
+        },
+        "query": {
+          "prompt_tokens": 2483,
+          "output_tokens": 311,
+          "total_tokens": 2794
+        }
+      },
+      "results": {
+        "Recent-Truncate": {
+          "injection_hit_rate": 0.0,
+          "answer_correct": false,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.091,
+          "ttft_ms": 1.55,
+          "foreground_query_tokens": 4692,
+          "current_mode_recall_at_5": 0.0,
+          "history_tool_assisted_recall": null
+        },
+        "Naive-RAG": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 15.391,
+          "ttft_ms": 16.94,
+          "foreground_query_tokens": 801,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": null
+        },
+        "Full-Context": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 0.366,
+          "ttft_ms": 1.525,
+          "foreground_query_tokens": 31605,
+          "current_mode_recall_at_5": null,
+          "history_tool_assisted_recall": null
+        },
+        "MemWeave": {
+          "injection_hit_rate": 1.0,
+          "answer_correct": true,
+          "superseded_value_pollution": null,
+          "assembly_ms": 23.173,
+          "ttft_ms": 34.353,
+          "foreground_query_tokens": 9335,
+          "current_mode_recall_at_5": 1.0,
+          "history_tool_assisted_recall": 1.0,
+          "l2_injected_tokens": 709
+        }
+      }
+    }
+  ]
+}

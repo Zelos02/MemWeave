@@ -1,0 +1,399 @@
+"""Domain models shared by the agent, API and storage adapters."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Annotated, Literal, NamedTuple
+
+from pydantic import AliasChoices, BaseModel, Field, JsonValue, StringConstraints, computed_field, model_serializer
+
+Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+QueryMode = Literal["current", "as_of", "history"]
+Visibility = Literal["user", "task", "session"]
+MemoryType = Literal["preference", "task_state", "fact", "decision"]
+Action = Literal["ADD", "UPDATE", "DELETE", "NOOP", "REJECTED_STALE"]
+DecisionAction = Literal["ADD", "UPDATE", "DELETE", "NOOP"]
+ChatStrategy = Literal["memweave", "recent_truncate"]
+TargetKind = Literal["memory", "turn"]
+SpanKind = Literal["recorded", "event"]
+TemporalGranularity = Literal["instant", "day", "week", "month", "season", "year", "range"]
+
+
+class Scope(BaseModel):
+    tenant_id: Identifier = "default"
+    user_id: Identifier
+    project_id: Identifier
+    task_id: Identifier
+    session_id: Identifier
+    agent_id: Identifier = "context_manager"
+
+
+class Turn(BaseModel):
+    turn_id: str
+    turn_seq: int
+    tenant_id: str
+    user_id: str
+    project_id: str
+    task_id: str
+    session_id: str
+    role: Literal["user", "assistant"]
+    content: str
+    token_count: int
+    created_at: datetime
+
+
+class CoreBlock(BaseModel):
+    block_id: str
+    scope_key: str
+    block_type: str
+    content_json: dict[str, JsonValue]
+    version: int
+    last_source_turn_seq: int
+    updated_at: datetime
+
+
+class Memory(Scope):
+    memory_id: str
+    visibility: Visibility
+    memory_type: MemoryType
+    slot_key: str | None
+    content: str
+    value: JsonValue = None
+    version: int
+    status: Literal["active", "superseded", "archived"]
+    valid_from: datetime
+    valid_to: datetime | None
+    superseded_by: str | None
+    source_turn_id: str
+    source_turn_seq: int
+    created_by: Literal["explicit_api", "explicit_tool", "sleep_worker"]
+
+
+class MemoryWrite(BaseModel):
+    expected_version: int = Field(ge=0)
+    source_turn_id: Identifier
+    source_turn_seq: int = Field(gt=0)
+    slot_key: Identifier | None = None
+    content: str = Field(min_length=1, max_length=50000)
+    value: JsonValue = None
+    visibility: Visibility
+    memory_type: MemoryType
+
+
+class AuditLog(BaseModel):
+    audit_id: str
+    action: Action
+    target_memory_id: str | None
+    old_memory_id: str | None
+    source_turn_id: str
+    source_turn_seq: int
+    reason: str
+    created_at: datetime
+    memory: Memory | None = None
+    old_memory: Memory | None = None
+    confidence: float | None = None
+    created_by: str | None = None
+    slot_key: str | None = None
+    memory_type: MemoryType | None = None
+    visibility: Visibility | None = None
+
+
+class MemoryWriteResult(BaseModel):
+    memory: Memory | None
+    old_memory: Memory | None = None
+    core_block: CoreBlock | None = None
+    audit: AuditLog
+
+
+class VectorHit(BaseModel):
+    memory_id: str
+    version: int
+    score: float
+
+
+class TurnVectorHit(BaseModel):
+    turn_id: str
+    score: float
+
+
+class EntityMention(BaseModel):
+    canonical_name: Identifier
+    norm_key: Identifier
+    entity_type: Identifier = "concept"
+    relation: Identifier = "mentions"
+    weight: float = Field(default=1.0, gt=0, allow_inf_nan=False)
+
+
+@dataclass(frozen=True, slots=True)
+class EntityEdge:
+    entity_id: str
+    canonical_name: Identifier
+    norm_key: Identifier
+    target_kind: TargetKind
+    target_id: str
+    source_turn_seq: int
+    entity_type: Identifier = "concept"
+    relation: Identifier = "mentions"
+    weight: float = 1.0
+    entity_degree: int | None = None
+
+
+class GraphEdgeProjection(NamedTuple):
+    entity_id: str
+    norm_key: str
+    target_kind: TargetKind
+    target_id: str
+    source_turn_seq: int
+    weight: float
+    entity_degree: int
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalSpan:
+    target_kind: TargetKind
+    target_id: str
+    source_turn_seq: int
+    span_kind: SpanKind
+    granularity: TemporalGranularity
+    start_ms: int
+    end_ms: int
+    anchor_text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalMention:
+    span_kind: SpanKind
+    granularity: TemporalGranularity
+    start_ms: int
+    end_ms: int
+    anchor_text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class TemporalQuery:
+    start_ms: int | None
+    end_ms: int | None
+    granularity: TemporalGranularity
+    kind: str
+    anchor_text: str = ""
+    relative_spec: tuple[str, int, int] | None = None
+
+
+class TokenUsage(BaseModel):
+    prompt_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    reported_total_tokens: int | None = Field(
+        default=None, ge=0, exclude=True, repr=False,
+        validation_alias=AliasChoices("reported_total_tokens", "total_tokens"),
+    )
+
+    @computed_field
+    @property
+    def total_tokens(self) -> int:
+        if self.reported_total_tokens is not None:
+            return self.reported_total_tokens
+        return self.prompt_tokens + self.output_tokens
+
+    def __add__(self, other: "TokenUsage") -> "TokenUsage":
+        return TokenUsage(
+            prompt_tokens=self.prompt_tokens + other.prompt_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+            reported_total_tokens=(
+                self.total_tokens + other.total_tokens
+                if self.reported_total_tokens is not None or other.reported_total_tokens is not None else None
+            ),
+        )
+
+
+class ConsolidationJob(BaseModel):
+    job_id: str
+    turn_id: str
+    source_turn_seq: int
+    status: Literal["pending", "running", "done", "failed"]
+    attempts: int
+    created_at: datetime
+    source_turn: Turn
+    assistant_turn: Turn
+    agent_id: str = "context_manager"
+    profile_id: str | None = None
+
+
+class MemoryGuard(BaseModel):
+    expected_version: int
+    last_source_turn_seq: int
+    memory: Memory | None = None
+
+
+class Candidate(BaseModel):
+    memory_type: MemoryType
+    visibility: Visibility
+    slot_key: Identifier
+    content: str = Field(min_length=1, max_length=4000)
+    value: JsonValue = None
+    confidence: float = Field(ge=0, le=1)
+    source_turn_id: Identifier
+    source_turn_seq: int = Field(gt=0)
+    intent: Literal["assert", "retract"] = "assert"
+    source_quote: str | None = Field(default=None, max_length=4000)
+    entities: list[str] = Field(default_factory=list, max_length=12)
+    occurred_at: str | None = None
+    occurred_end: str | None = None
+
+
+class ConsolidationDecision(BaseModel):
+    action: DecisionAction
+    expected_version: int = Field(ge=0)
+    slot_key: Identifier | None = None
+    content: str | None = Field(default=None, max_length=50000)
+    value: JsonValue = None
+    visibility: Visibility
+    memory_type: MemoryType
+    confidence: float = Field(ge=0, le=1)
+    reason: str = Field(max_length=500)
+    target_memory_id: str | None = None
+
+
+class SummaryEntry(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    source_turn_id: Identifier
+    source_turn_seq: int = Field(gt=0)
+    key: Identifier | None = None
+
+
+class SummaryData(BaseModel):
+    goal_and_constraints: list[SummaryEntry] = Field(default_factory=list)
+    confirmed_facts: list[SummaryEntry] = Field(default_factory=list)
+    completed_and_open_items: list[SummaryEntry] = Field(default_factory=list)
+    recent_changes: list[SummaryEntry] = Field(default_factory=list)
+
+
+class SessionSummary(Scope):
+    summary_json: SummaryData
+    covered_until_turn_seq: int
+    version: int
+    updated_at: datetime
+
+
+class ToolResultRef(BaseModel):
+    result_id: str
+    source_turn_id: str
+    source_turn_seq: int
+    tool_name: str
+    token_count: int
+
+
+class ToolResult(ToolResultRef):
+    content: str
+    created_at: datetime
+
+    def reference(self) -> ToolResultRef:
+        return ToolResultRef.model_validate(self.model_dump(exclude={"content", "created_at"}))
+
+
+class _TemporalTelemetry(BaseModel):
+    temporal_rank: int | None = None
+    temporal_score: float | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        result = handler(self)
+        # Existing evidence streams omit the new keys when the channel did not run.
+        return {key: value for key, value in result.items() if value is not None or not key.startswith("temporal_")}
+
+
+class Evidence(_TemporalTelemetry):
+    kind: Literal["memory", "turn", "core"]
+    layer: str
+    memory_id: str | None = None
+    turn_id: str | None = None
+    paired_turn_id: str | None = None
+    paired_candidate: "Evidence | None" = None
+    source_turn_seq: int | None = None
+    slot_key: str | None = None
+    version: int | None = None
+    content: str
+    dense_rank: int | None = None
+    dense_score: float | None = None
+    fts_rank: int | None = None
+    rrf_score: float | None = None
+    dense_rrf: float | None = None
+    fts_rrf: float | None = None
+    rerank_score: float | None = None
+    graph_rank: int | None = None
+    graph_score: float | None = None
+    injected: bool = False
+
+
+class EvidenceTrace(_TemporalTelemetry):
+    stage: str = "assembly"
+    layer: str = "L3"
+    disposition: Literal["omitted", "truncated", "selected", "observed"] = "omitted"
+    drop_reason: str | None = None
+    turn_id: str | None = None
+    memory_id: str | None = None
+    slot_key: str | None = None
+    rank: int | None = None
+    rerank_score: float | None = None
+    paired_turn_id: str | None = None
+    graph_rank: int | None = None
+    graph_score: float | None = None
+    graph_path: list[str] | None = None
+    ppr_ms: float | None = None
+    graph_read_ms: float | None = None
+    graph_connection_ms: float | None = None
+    graph_sql_ms: float | None = None
+    graph_construct_ms: float | None = None
+    graph_cold_ms: float | None = None
+    graph_elapsed_ms: float | None = None
+    graph_edge_count: int | None = None
+    temporal_span_kind: SpanKind | None = None
+    temporal_read_ms: float | None = None
+    temporal_elapsed_ms: float | None = None
+    temporal_hit_count: int | None = None
+    temporal_anchor_ms: int | None = None
+    temporal_query_start_ms: int | None = None
+    temporal_query_end_ms: int | None = None
+    temporal_connection_ms: float | None = None
+    temporal_sql_ms: float | None = None
+    temporal_construct_ms: float | None = None
+    temporal_anchor_read_ms: float | None = None
+    temporal_visibility_ms: float | None = None
+    temporal_scoring_ms: float | None = None
+    temporal_joint_elapsed_ms: float | None = None
+
+
+class LocalFollowupTelemetry(BaseModel):
+    triggered: bool = False
+    trigger_rule: Literal["T1", "T2"] | None = None
+    derived_queries: list[str] = Field(default_factory=list)
+    fetched_turn_ids: list[str] = Field(default_factory=list)
+    replaced_turn_ids: list[str] = Field(default_factory=list)
+    injected_turn_ids: list[str] = Field(default_factory=list)
+    l3_token_delta: int = 0
+    error: str | None = None
+
+
+class AssemblyTelemetry(BaseModel):
+    query_mode: QueryMode = "current"
+    max_tokens: int
+    history_budget: int
+    reserved: dict[str, int]
+    quotas: dict[str, int]
+    layers: dict[str, int]
+    candidates: list[Evidence] = Field(default_factory=list)
+    injected: list[Evidence] = Field(default_factory=list)
+    evidence_trace: list[EvidenceTrace] | None = None
+    local_followup: LocalFollowupTelemetry | None = None
+    multihop_tool_calls: int = 0
+    new_evidence_turn_ids: list[str] = Field(default_factory=list)
+    added_tool_tokens: int = 0
+    added_tool_token_source: Literal["provider", "estimate", "mixed"] | None = None
+    truncated_turn_ids: list[str] = Field(default_factory=list)
+    budget_warnings: list[str] = Field(default_factory=list)
+    usage: dict[str, int] = Field(default_factory=dict)
+    provider_usage: TokenUsage | None = None
+    timings_ms: dict[str, float] = Field(default_factory=dict)
+    strategy: ChatStrategy = "memweave"
+    covered_until_turn_seq: int | None = None
+    summary_version: int | None = None
+    cleared_tool_results: list[ToolResultRef] = Field(default_factory=list)
+    archived_tool_results: list[ToolResultRef] = Field(default_factory=list)

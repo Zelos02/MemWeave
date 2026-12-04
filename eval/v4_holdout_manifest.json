@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "purpose": "v4.0 cross-corpus holdout preregistration",
+  "seed": 20261203,
+  "selection": {
+    "ordering": "Ascending SHA-256 of compact UTF-8 JSON [seed, namespace, identifier], with identifier as tie-break.",
+    "locomo": "Two eligible unseen corpus IDs, then three questions per official type in each corpus.",
+    "longmemeval": "Two questions per official type, one per haystack. Excludes _abs variants and siblings of historical or attempted questions.",
+    "haystack_identity": "SHA-256 of sorted per-session role/content digests, ignoring source IDs, dates, order between sessions and evidence labels. Distinct haystacks may share distractor sessions.",
+    "scope": "Only corpus and question metadata are preregistered. No provider calls, replay, questions, answers or gold evidence IDs."
+  },
+  "historical_exclusions": {
+    "source_reports": [
+      {
+        "file": "v3_3_shadow_results.json",
+        "sha256": "528701315ba9894099558deb4664c697c59d701af6711865621016f80cbc43e7"
+      },
+      {
+        "file": "phase4_live_attempt_status.json",
+        "sha256": "e8bdd42bb9b426ab854b4368ac9e27b1eafe09a6efac6eb651009e1c0c9717d2"
+      }
+    ],
+    "policy": "Exclude v3.3 old regression and both shadow tiers, including all Tier 2 LoCoMo corpora and LongMemEval-S haystacks; also exclude planned IDs in the archived incomplete live attempt.",
+    "locomo_corpora": [
+      "conv-26",
+      "conv-30",
+      "conv-44",
+      "conv-48"
+    ],
+    "longmemeval_question_ids": [
+      "00ca467f",
+      "06878be2",
+      "0862e8bf_abs",
+      "0a995998",
+      "10e09553",
+      "118b2229",
+      "15745da0_abs",
+      "18bc8abd",
+      "195a1a1b",
+      "51b23612",
+      "57f827a0",
+      "6a1eabeb",
+      "6d550036",
+      "71017277",
+      "7161e7e2",
+      "8a2466db",
+      "a96c20ee_abs",
+      "c2ac3c61",
+      "cc539528",
+      "e47becba",
+      "ec81a493",
+      "eeda8a6d_abs",
+      "gpt4_59149c77",
+      "gpt4_f49edff3"
+    ],
+    "longmemeval_base_ids": [
+      "00ca467f",
+      "06878be2",
+      "0862e8bf",
+      "0a995998",
+      "10e09553",
+      "118b2229",
+      "15745da0",
+      "18bc8abd",
+      "195a1a1b",
+      "51b23612",
+      "57f827a0",
+      "6a1eabeb",
+      "6d550036",
+      "71017277",
+      "7161e7e2",
+      "8a2466db",
+      "a96c20ee",
+      "c2ac3c61",
+      "cc539528",
+      "e47becba",
+      "ec81a493",
+      "eeda8a6d",
+      "gpt4_59149c77",
+      "gpt4_f49edff3"
+    ],
+    "longmemeval_duplicate_haystack_ids": []
+  },
+  "source_datasets": {
+    "locomo": {
+      "file": "locomo10.json",
+      "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4"
+    },
+    "longmemeval": {
+      "file": "longmemeval_s_cleaned.json",
+      "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
+    }
+  },
+  "benchmarks": {
+    "locomo": {
+      "corpus_count": 2,
+      "question_count": 30,
+      "task_counts": {
+        "abstention": 6,
+        "multi-session": 6,
+        "open-domain": 6,
+        "single-session": 6,
+        "temporal-reasoning": 6
+      },
+      "corpora": [
+        {
+          "corpus_id": "conv-41",
+          "session_count": 32,
+          "turn_count": 663,
+          "questions": [
+            {
+              "question_id": "conv-41:170",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:176",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:167",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:29",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:37",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:30",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:17",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:50",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:8",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:88",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:99",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:135",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:1",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:63",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-41:20",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "conv-42",
+          "session_count": 29,
+          "turn_count": 629,
+          "questions": [
+            {
+              "question_id": "conv-42:241",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:206",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:229",
+              "task": "abstention",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:19",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:27",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:56",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:4",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:66",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:0",
+              "task": "open-domain",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:93",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:111",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:158",
+              "task": "single-session",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:16",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:29",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            },
+            {
+              "question_id": "conv-42:6",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            }
+          ]
+        }
+      ]
+    },
+    "longmemeval": {
+      "corpus_count": 12,
+      "question_count": 12,
+      "task_counts": {
+        "knowledge-update": 2,
+        "multi-session": 2,
+        "single-session-assistant": 2,
+        "single-session-preference": 2,
+        "single-session-user": 2,
+        "temporal-reasoning": 2
+      },
+      "corpora": [
+        {
+          "corpus_id": "dad224aa",
+          "session_count": 48,
+          "turn_count": 521,
+          "haystack_sha256": "530cbc27cc835bb483fcee8a1ce179dd83e75a54607a807a7f2f92d9d442d368",
+          "questions": [
+            {
+              "question_id": "dad224aa",
+              "task": "knowledge-update",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "0e4e4c46",
+          "session_count": 49,
+          "turn_count": 481,
+          "haystack_sha256": "3d613039b298880f13c96e4b4930392786877190a7ca71bcdaf2c0f37ba0edcb",
+          "questions": [
+            {
+              "question_id": "0e4e4c46",
+              "task": "knowledge-update",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "gpt4_2f8be40d",
+          "session_count": 46,
+          "turn_count": 474,
+          "haystack_sha256": "f4ac2f773ffb24c1fb98d7e66a72a6d24323b779439acd82e2d420e4faa50735",
+          "questions": [
+            {
+              "question_id": "gpt4_2f8be40d",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "73d42213",
+          "session_count": 49,
+          "turn_count": 516,
+          "haystack_sha256": "ee3f718774a61682df5fcf82898d2ddae377df4e1187e5d3e59e8e7791f57648",
+          "questions": [
+            {
+              "question_id": "73d42213",
+              "task": "multi-session",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "58470ed2",
+          "session_count": 50,
+          "turn_count": 471,
+          "haystack_sha256": "cf6187169a807216ef8108f52e29060deff04ecec32cc33d853638cc2089ba31",
+          "questions": [
+            {
+              "question_id": "58470ed2",
+              "task": "single-session-assistant",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "7e00a6cb",
+          "session_count": 62,
+          "turn_count": 564,
+          "haystack_sha256": "8a55b351c3a3cbff27ea4c42c8b941f15fbd07ef572ec0bb758f48edd60c1605",
+          "questions": [
+            {
+              "question_id": "7e00a6cb",
+              "task": "single-session-assistant",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "95228167",
+          "session_count": 49,
+          "turn_count": 507,
+          "haystack_sha256": "73e87877a8ef32368961647c6388d2d3d8f694bfabb0494896afccbd3b6389b4",
+          "questions": [
+            {
+              "question_id": "95228167",
+              "task": "single-session-preference",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "32260d93",
+          "session_count": 46,
+          "turn_count": 524,
+          "haystack_sha256": "da2549f6390f66db55059796494fed4d40e5e3c1d698f38dcdec259279b17630",
+          "questions": [
+            {
+              "question_id": "32260d93",
+              "task": "single-session-preference",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "25e5aa4f",
+          "session_count": 45,
+          "turn_count": 506,
+          "haystack_sha256": "823ed3f6a0ac6963793e249a486bf90e45ee19b6d8caed96eedfd9767b376e4c",
+          "questions": [
+            {
+              "question_id": "25e5aa4f",
+              "task": "single-session-user",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "3d86fd0a",
+          "session_count": 55,
+          "turn_count": 526,
+          "haystack_sha256": "9834cfb5b71eb6f5fbf53c114c5a10161abe7327c5ce588ff9bf7ba9f6afad99",
+          "questions": [
+            {
+              "question_id": "3d86fd0a",
+              "task": "single-session-user",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "gpt4_7ca326fa",
+          "session_count": 54,
+          "turn_count": 516,
+          "haystack_sha256": "bf75f5c61ffb3feddb53f11c7d82e696905af8faf82521a8c68ea8d2e1934215",
+          "questions": [
+            {
+              "question_id": "gpt4_7ca326fa",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            }
+          ]
+        },
+        {
+          "corpus_id": "dcfa8644",
+          "session_count": 46,
+          "turn_count": 470,
+          "haystack_sha256": "c4f4d54e4e949e59a0e1c869449453644bb9e1b02b29dac13c32bede76666fc4",
+          "questions": [
+            {
+              "question_id": "dcfa8644",
+              "task": "temporal-reasoning",
+              "evidence_unit": "turn"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "manifest_payload_sha256": "3e2cedc66e8cb430eaf938e02e0f1a8e595f78fe0115d66b6c681df11aed3d66"
+}

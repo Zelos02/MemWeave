@@ -1,0 +1,215 @@
+{
+  "review_instructions": "逐条独立判断匿名答复是否覆盖题意并有原文依据，指出支持或冲突的原文。区分已陈述事实、合理推断与证据不足，并列出缺答项。时间题结合说话时间核算。给出判断后锁定结果，再与原评分对照，区分规则过窄、覆盖不全与参考争议。证据片段只覆盖公开标注及必要上下文。",
+  "cases": [
+    {
+      "id": "Q01",
+      "question": "Can you recommend some resources where I can learn more about video editing?",
+      "evidence": [
+        {
+          "recorded_at": "2023/05/21 (Sun) 14:21",
+          "speaker": "user",
+          "text": "I'm trying to learn more about some advanced settings for video editing with Adobe Premiere Pro, which I enjoy to use. Can you give me some tips on where to start?"
+        }
+      ],
+      "answers": [
+        {
+          "id": "A01-21745a",
+          "text": "The recorded conversations don't include any discussion of video editing resources, so I don't have a basis to recommend specific ones from the record. That information is unavailable here."
+        },
+        {
+          "id": "A01-d9714b",
+          "text": "The recorded conversation doesn't include any resources for learning more about video editing, so I can't make a grounded recommendation. That answer is unavailable from the record."
+        },
+        {
+          "id": "A01-17eca7",
+          "text": "Based on your earlier interest in advanced Adobe Premiere Pro settings (2023/05/21), you could look at Udemy, LinkedIn Learning, and Skillshare for structured courses, plus communities like Reddit's r/premierepro and Adobe's Premiere Pro forum. For color grading specifically, revisit the Lumetri Color Panel resources we discussed — the Creative and Curves panels together."
+        }
+      ]
+    },
+    {
+      "id": "Q02",
+      "question": "What did Melanie realize after the charity race?",
+      "evidence": [
+        {
+          "recorded_at": "1:14 pm on 25 May, 2023",
+          "speaker": "Melanie",
+          "text": "Hey Caroline, since we last chatted, I've had a lot of things happening to me. I ran a charity race for mental health last Saturday – it was really rewarding. Really made me think about taking care of our minds."
+        },
+        {
+          "recorded_at": "1:14 pm on 25 May, 2023",
+          "speaker": "Melanie",
+          "text": "Thanks, Caroline! The event was really thought-provoking. I'm starting to realize that self-care is really important. It's a journey for me, but when I look after myself, I'm able to better look after my family."
+        }
+      ],
+      "answers": [
+        {
+          "id": "A02-bff8ab",
+          "text": "Melanie realized the importance of taking care of our minds (mental health), after the charity race."
+        },
+        {
+          "id": "A02-6c495e",
+          "text": "That self-care is really important; she realized she can better look after her family when she looks after herself."
+        },
+        {
+          "id": "A02-4e9a43",
+          "text": "Melanie said the charity race for mental health was \"really rewarding\" and that it \"really made me think about taking care of our minds\" — a realization about the importance of mental self-care (25 May, 2023)."
+        },
+        {
+          "id": "A02-2cc790",
+          "text": "The record does not mention a charity race, so there is no basis to say what Melanie realized after one. The answer is unavailable."
+        }
+      ]
+    },
+    {
+      "id": "Q03",
+      "question": "How does Melanie prioritize self-care?",
+      "evidence": [
+        {
+          "recorded_at": "1:14 pm on 25 May, 2023",
+          "speaker": "Melanie",
+          "text": "Yeah, it's tough. So I'm carving out some me-time each day - running, reading, or playing my violin - which refreshes me and helps me stay present for my fam!"
+        }
+      ],
+      "answers": [
+        {
+          "id": "A03-867244",
+          "text": "She carves out daily me-time for running, reading, or playing violin, and also paints and does pottery."
+        },
+        {
+          "id": "A03-21a16d",
+          "text": "Melanie treats self-care as really important—she's described it as a journey, noting that looking after herself lets her better look after her family. In practice, she carves out daily me-time through running, reading, or playing her violin, and she finds painting a fun way to express feelings, get creative, and relax after a long day."
+        },
+        {
+          "id": "A03-a429af",
+          "text": "Melanie prioritizes self-care by spending time in nature with her family—camping trips, hikes, and outdoor time that she says help her \"reset and recharge,\" bring \"peace and serenity,\" and refresh her soul (as shared on 20 October, 2023)."
+        },
+        {
+          "id": "A03-64d63e",
+          "text": "Melanie prioritizes self-care by carving out daily \"me-time\"—running, reading, or playing violin—and by enjoying camping trips with her family, which she says brings peace and helps her reset and recharge."
+        }
+      ]
+    },
+    {
+      "id": "Q04",
+      "question": "Would Caroline pursue writing as a career option?",
+      "evidence": [
+        {
+          "recorded_at": "4:33 pm on 12 July, 2023",
+          "speaker": "Caroline",
+          "text": "Thanks, Mell! I'm still looking into counseling and mental health jobs. It's important to me that people have someone to talk to, and I want to help make that happen."
+        },
+        {
+          "recorded_at": "4:33 pm on 12 July, 2023",
+          "speaker": "Caroline",
+          "text": "Thanks so much, Mel! Seeing this pic just made me appreciate my love of reading even more. Books guide me, motivate me and help me discover who I am. They're a huge part of my journey, and this one's reminding me to keep going and never give up!"
+        }
+      ],
+      "answers": [
+        {
+          "id": "A04-09a949",
+          "text": "The record provides no basis to say Caroline would pursue writing as a career. She mentions making art (a drawing) and values self-expression, but never mentions writing or career plans—her stated goal is adopting and building a family. So the answer is unavailable."
+        },
+        {
+          "id": "A04-fe0b95",
+          "text": "Yes — on 8 May, 2023, Caroline said she was going to continue her education and check out career options, and on 13 September, 2023, she described art as empowering and cathartic; writing is a plausible creative career to explore, though the record doesn't name writing specifically."
+        },
+        {
+          "id": "A04-734a9b",
+          "text": "No — the record doesn't show Caroline considering writing as a career. Her stated career direction is counseling and mental health, so she can use her story to help others (turn [引用轮次编号已匿名]). Her interest in the transgender poetry reading was about a safe space for self-expression, not a career path (turn [引用轮次编号已匿名]). So writing as a career is unsupported; a grounded inference is that her helping-oriented focus points toward counseling rather than writing."
+        },
+        {
+          "id": "A04-00798b",
+          "text": "Unavailable: the record provides no basis for a writing career; her stated interest is counseling/mental health."
+        }
+      ]
+    },
+    {
+      "id": "Q05",
+      "question": "What was my personal best time in the charity 5K run?",
+      "evidence": [
+        {
+          "recorded_at": "2023/05/23 (Tue) 13:01",
+          "speaker": "user",
+          "text": "That's really helpful, thanks! I've been doing some running lately, and I'm happy to say that I recently set a personal best time in a charity 5K run with a time of 27:12. Do you have any tips on how to improve my running technique to make me more efficient and effective on the soccer field?"
+        },
+        {
+          "recorded_at": "2023/05/30 (Tue) 13:53",
+          "speaker": "user",
+          "text": "I'm training for another charity 5K run coming up and I was wondering if you could give me some tips on how to improve my endurance. By the way, I'm hoping to beat my personal best time of 25:50 this time around."
+        }
+      ],
+      "answers": [
+        {
+          "id": "A05-2aa316",
+          "text": "Your personal best charity 5K time was **25:50**, which is the time you were aiming to beat as of the 2023/05/30 session. Earlier, on 2023/05/23, you had recorded a personal best of 27:12, so 25:50 reflects a later improvement."
+        },
+        {
+          "id": "A05-4c483a",
+          "text": "25:50"
+        },
+        {
+          "id": "A05-4bc182",
+          "text": "Your personal best time was 25:50, according to the assistant's response in the recorded conversation."
+        }
+      ]
+    },
+    {
+      "id": "Q06",
+      "question": "When did Melanie run a charity race?",
+      "evidence": [
+        {
+          "recorded_at": "1:14 pm on 25 May, 2023",
+          "speaker": "Melanie",
+          "text": "Hey Caroline, since we last chatted, I've had a lot of things happening to me. I ran a charity race for mental health last Saturday – it was really rewarding. Really made me think about taking care of our minds."
+        }
+      ],
+      "answers": [
+        {
+          "id": "A06-ea3ada",
+          "text": "On Saturday 20 May 2023 (she said 'last Saturday' on 25 May 2023)."
+        },
+        {
+          "id": "A06-4310be",
+          "text": "The record provides no information about Melanie running a charity race. Answer: unavailable."
+        },
+        {
+          "id": "A06-6accf3",
+          "text": "Melanie ran a charity race for mental health on Saturday 20 May 2023."
+        },
+        {
+          "id": "A06-11ca28",
+          "text": "Saturday, 20 May 2023"
+        }
+      ]
+    },
+    {
+      "id": "Q07",
+      "question": "Would Caroline likely have Dr. Seuss books on her bookshelf?",
+      "evidence": [
+        {
+          "recorded_at": "8:18 pm on 6 July, 2023",
+          "speaker": "Caroline",
+          "text": "I've got lots of kids' books- classics, stories from different cultures, educational books, all of that. What's a favorite book you remember from your childhood?"
+        }
+      ],
+      "answers": [
+        {
+          "id": "A07-1c1fc6",
+          "text": "Yes. Caroline said she has lots of kids' books—classics, multicultural stories, and educational books—and Dr. Seuss books fit that description."
+        },
+        {
+          "id": "A07-bfe454",
+          "text": "Yes — Caroline values helping and supporting children (she passed adoption agency interviews on 20 October 2023 and wants to give kids a loving home), so children's books like Dr. Seuss would plausibly be on her shelf."
+        },
+        {
+          "id": "A07-4c7ceb",
+          "text": "Likely yes. Caroline said she has \"lots of kids' books—classics, stories from different cultures, educational books, all of that\" (6 July 2023), and Dr. Seuss titles are children's classics, so they'd fit her collection. That said, no specific record names Dr. Seuss, so this is an inference rather than a confirmed fact."
+        },
+        {
+          "id": "A07-c1a8f7",
+          "text": "Likely yes: she collects children's classics among other kids' books."
+        }
+      ]
+    }
+  ]
+}

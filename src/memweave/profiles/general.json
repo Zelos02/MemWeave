@@ -1,0 +1,14 @@
+{
+  "id": "general",
+  "label": "通用",
+  "description": "适用于跨会话的通用协作。",
+  "studio": {
+    "examples": [
+      "计划方案是先交一页草稿。",
+      "计划方案改为先交两页草稿。",
+      "现在的计划方案是什么？请引用最初确认的原话。"
+    ],
+    "followup": "我们之前确认了哪些信息？请注明来源。",
+    "state_placeholder": "例如 current_goal"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "coding",
+  "label": "软件研发",
+  "description": "跟踪工程目标、技术决策和开发约束。",
+  "instructions": "区分已确定的技术决策、开发约束和仅供讨论的方案。类型注解、格式和测试等长期编码习惯应作为 preference/user 单独提取。相邻分句的项目限定不延伸到独立陈述的习惯。例如「本项目用 PostgreSQL，我写接口总会配测试；当前禁止改接口」分别提取技术栈、用户测试习惯和项目约束。三个值与来源各自逐字取自对应分句。",
+  "recommended_slots": {
+    "project_goal": "当前工程目标",
+    "tech_stack": "已确认的技术栈",
+    "api_spec": "已确认的 API 约定",
+    "deadline": "约定截止日期",
+    "constraint": "已确定的任务约束",
+    "code_style_preference": "跨项目适用的编码协作习惯"
+  },
+  "slot_aliases": {
+    "tech_stack": ["backend_stack", "后端技术栈", "技术栈"]
+  },
+  "slot_types": {
+    "project_goal": "task_state",
+    "tech_stack": "task_state",
+    "api_spec": "task_state",
+    "deadline": "task_state",
+    "constraint": "task_state"
+  },
+  "studio": {
+    "examples": [
+      "后端技术栈用 FastAPI，代码请附类型注解。",
+      "后端技术栈改为 Go Gin。",
+      "现有技术选型和开发约束有哪些？请引用原话。"
+    ],
+    "followup": "当前技术栈是什么？最初使用什么？请引用来源。",
+    "state_placeholder": "例如 tech_stack 或 api_spec"
+  }
+}

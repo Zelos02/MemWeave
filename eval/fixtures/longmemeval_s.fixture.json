@@ -1,0 +1,57 @@
+[
+  {
+    "question_id": "fixture-longmemeval-update",
+    "question_type": "knowledge-update",
+    "question": "我现在的旅行预算是多少？",
+    "answer": "2000 元",
+    "question_date": "2025/05/25 (Sun) 14:00",
+    "haystack_session_ids": ["s-initial", "s-update"],
+    "haystack_dates": ["2025/05/01 (Thu) 10:00", "2025/05/20 (Tue) 11:00"],
+    "haystack_sessions": [
+      [{"role": "user", "content": "我最初的旅行预算是 5000 元。"}, {"role": "assistant", "content": "已记下。"}],
+      [{"role": "user", "content": "旅行预算改成 2000 元。", "has_answer": true}, {"role": "assistant", "content": "收到。"}]
+    ],
+    "answer_session_ids": ["s-update"]
+  },
+  {
+    "question_id": "fixture-longmemeval-multi",
+    "question_type": "multi-session",
+    "question": "我确定的项目代号和集合地点分别是什么？",
+    "answer": ["MW-CLOUD-19", "市民广场"],
+    "question_date": "2025/05/25 (Sun) 14:00",
+    "haystack_session_ids": ["s-project", "s-place"],
+    "haystack_dates": ["2025/05/01 (Thu) 10:00", "2025/05/20 (Tue) 11:00"],
+    "haystack_sessions": [
+      [{"role": "user", "content": "项目代号是 MW-CLOUD-19。", "has_answer": true}, {"role": "assistant", "content": "已记下。"}],
+      [{"role": "user", "content": "集合地点是 市民广场。", "has_answer": true}, {"role": "assistant", "content": "收到。"}]
+    ],
+    "answer_session_ids": ["s-project", "s-place"]
+  },
+  {
+    "question_id": "fixture-longmemeval-temporal",
+    "question_type": "temporal-reasoning",
+    "question": "最初计划方案和当前计划方案分别定在什么时候？请说明各自的原话。",
+    "answer": ["2025年5月1日", "2025年5月3日"],
+    "question_date": "2025/05/04 (Sun) 09:00",
+    "haystack_session_ids": ["s-plan", "s-change"],
+    "haystack_dates": ["2025/04/25 (Fri) 10:00", "2025/04/29 (Tue) 11:00"],
+    "haystack_sessions": [
+      [{"role": "user", "content": "计划方案是 2025年5月1日。", "has_answer": true}, {"role": "assistant", "content": "已记下。"}],
+      [{"role": "user", "content": "计划方案改为 2025年5月3日。", "has_answer": true}, {"role": "assistant", "content": "收到。"}]
+    ],
+    "answer_session_ids": ["s-plan", "s-change"]
+  },
+  {
+    "question_id": "fixture-longmemeval-unknown_abs",
+    "question_type": "single-session-user",
+    "question": "我的备用联系人是谁？",
+    "answer": "历史只记录了集合地点，未提供备用联系人。",
+    "question_date": "2025/05/25 (Sun) 14:00",
+    "haystack_session_ids": ["s-location"],
+    "haystack_dates": ["2025/05/01 (Thu) 10:00"],
+    "haystack_sessions": [
+      [{"role": "user", "content": "集合地点是 植物园。"}, {"role": "assistant", "content": "收到。"}]
+    ],
+    "answer_session_ids": []
+  }
+]

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>MemWeave Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/studio/styles.css">
+  <script type="module" src="/studio/studio.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand" aria-label="MemWeave Studio">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <h1>MemWeave <span>Studio</span></h1>
+        <span class="release">v1.0</span>
+      </div>
+      <div class="connection">
+        <span id="connection-status" class="connection-status" role="status">正在连接</span>
+        <button id="simulate-restart" class="button button-secondary" type="button" title="重新载入界面并从服务端读取已保存的记录">模拟重启</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="scope-bar">
+      <div class="scope-controls">
+        <label class="scope-control" for="task-select"><span>任务</span>
+          <select id="task-select"><option value="t1">t1</option><option value="t2">t2</option><option value="">其他任务…</option></select>
+        </label>
+        <label class="scope-control" for="session-select"><span>会话</span>
+          <select id="session-select"><option value="session-a">session-a</option></select>
+        </label>
+        <button id="new-session" class="button button-secondary" type="button"><span aria-hidden="true">＋</span> 新建会话</button>
+      </div>
+      <button id="scope-button" class="scope-account" type="button" title="编辑身份与项目"></button>
+    </div>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <div class="workbench">
+      <section class="conversation surface" aria-labelledby="conversation-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="conversation-heading">任务对话</h2>
+            <div id="active-session" class="panel-meta">session-a</div>
+          </div>
+          <button id="edit-state" class="button button-secondary" type="button" disabled>编辑任务状态</button>
+        </div>
+        <div class="strategy-bar">
+          <div class="conversation-controls">
+            <label class="scope-control" for="strategy-select"><span>对话策略</span>
+              <select id="strategy-select">
+                <option value="memweave">MemWeave</option>
+                <option value="recent_truncate">Recent-Truncate</option>
+              </select>
+            </label>
+            <label class="scope-control" for="profile-select"><span>Profile</span>
+              <select id="profile-select" disabled><option value="">正在读取…</option></select>
+            </label>
+          </div>
+          <button id="long-demo" class="button button-secondary" type="button" title="在新建的演示任务中运行离线长对话">一键长对话演示</button>
+        </div>
+
+        <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+        <aside id="source-tray" class="source-tray" tabindex="-1" aria-labelledby="source-heading" hidden>
+          <div class="source-header">
+            <div>
+              <h3 id="source-heading">引用原话</h3>
+              <div id="source-meta" class="source-meta"></div>
+            </div>
+            <button id="close-source" class="button button-secondary" type="button">关闭引用</button>
+          </div>
+          <blockquote id="source-quote"></blockquote>
+        </aside>
+
+        <form id="chat-form" class="compose">
+          <div id="followup" class="followup" hidden>
+            <button id="profile-followup" class="text-button prompt-suggestion" type="button"></button>
+          </div>
+          <label class="sr-only" for="chat-input">输入消息</label>
+          <div class="compose-field">
+            <textarea id="chat-input" placeholder="输入消息…" rows="2" required></textarea>
+            <button id="send-message" class="button button-primary" type="submit">发送 <span aria-hidden="true">↑</span></button>
+          </div>
+          <div class="compose-hint">Ctrl / ⌘ + Enter 发送</div>
+        </form>
+      </section>
+
+      <aside class="audit surface" aria-label="上下文透视">
+        <div class="panel-header audit-header">
+          <h2>上下文透视</h2>
+          <span id="audit-task" class="project-tag">t1</span>
+        </div>
+        <div class="audit-tabs" role="tablist" aria-label="透视视图">
+          <button id="audit-tab" class="audit-tab" type="button" role="tab" aria-selected="true" aria-controls="audit-panel">记忆审计</button>
+          <button id="dashboard-tab" class="audit-tab" type="button" role="tab" aria-selected="false" aria-controls="dashboard-panel" tabindex="-1">压缩与实测仪表盘</button>
+        </div>
+        <div id="audit-panel" role="tabpanel" aria-labelledby="audit-tab">
+          <section class="audit-section" aria-labelledby="state-heading">
+            <div class="audit-heading"><span class="section-mark state-mark" aria-hidden="true"></span><h3 id="state-heading">当前任务状态</h3></div>
+            <div id="current-state"><p class="empty-note">暂无生效的任务状态。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="outbox-heading">
+            <div class="outbox-row">
+              <div>
+                <h3 id="outbox-heading">后台整理</h3>
+                <p id="outbox-count" class="panel-meta" role="status" title="本地服务范围内的队列">正在读取待整理队列…</p>
+              </div>
+              <button id="consolidate-now" class="button button-secondary" type="button" disabled>立即整理</button>
+            </div>
+            <p id="outbox-feedback" class="outbox-feedback" role="status" hidden></p>
+          </section>
+          <section class="audit-section" aria-labelledby="retrieval-heading">
+            <div class="audit-heading"><span class="section-mark score-mark" aria-hidden="true"></span><h3 id="retrieval-heading">召回评分透视</h3><span id="candidate-count" class="count" hidden></span></div>
+            <div id="retrieval-scores"><p class="empty-note">发送消息后查看各检索路的贡献与注入结果。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="evidence-heading">
+            <div class="audit-heading"><span class="section-mark evidence-mark" aria-hidden="true"></span><h3 id="evidence-heading">本轮注入证据</h3><span id="injected-count" class="count" hidden></span></div>
+            <div id="evidence"><p class="empty-note">发送消息后查看模型实际收到的上下文。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="history-heading">
+            <div class="audit-heading"><span class="section-mark history-mark" aria-hidden="true"></span><h3 id="history-heading">记忆演化与冲突审计</h3></div>
+            <div id="history"><p class="empty-note">确认任务信息后，整理记录和写入原话会出现在这里。</p></div>
+          </section>
+        </div>
+        <div id="dashboard-panel" role="tabpanel" aria-labelledby="dashboard-tab" hidden>
+          <section class="audit-section" aria-labelledby="budget-heading">
+            <div class="audit-heading"><span class="section-mark evidence-mark" aria-hidden="true"></span><h3 id="budget-heading">本轮上下文预算</h3><span id="round-strategy" class="count" hidden></span></div>
+            <div id="compression-usage"><p class="empty-note">发送消息后查看 L0–L3 的实际用量和裁剪记录。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="summary-heading">
+            <div class="audit-heading"><span class="section-mark state-mark" aria-hidden="true"></span><h3 id="summary-heading">L2 结构化滚动摘要</h3></div>
+            <div id="compression-summary"><p class="empty-note">长对话产生摘要后，可在此查看覆盖轮次和来源。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="benchmark-heading">
+            <div class="benchmark-header">
+              <div class="audit-heading"><span class="section-mark score-mark" aria-hidden="true"></span><h3 id="benchmark-heading">四组策略实测</h3></div>
+              <button id="refresh-benchmark" class="button button-secondary" type="button">刷新报告</button>
+            </div>
+            <label class="scope-control benchmark-filter" for="benchmark-report">
+              <span>评测报告</span>
+              <select id="benchmark-report">
+                <option value="latest">最新报告</option>
+                <option value="phase3">Phase 3 长对话</option>
+                <option value="phase4">Phase 4 公开基准格式</option>
+              </select>
+            </label>
+            <p id="benchmark-status" class="empty-note" role="status"></p>
+            <div id="benchmark-data" hidden>
+              <label class="scope-control benchmark-filter" for="benchmark-metric"><span>比较指标</span><select id="benchmark-metric"></select></label>
+              <div id="benchmark-chart"></div>
+              <details class="benchmark-details">
+                <summary>查看全部实测指标</summary>
+                <div id="benchmark-table"></div>
+              </details>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-heading">
+    <form id="edit-form" class="dialog-form">
+      <div class="dialog-header">
+        <h2 id="edit-heading">编辑任务状态</h2>
+        <button id="cancel-edit" class="text-button" type="button">取消</button>
+      </div>
+      <label for="slot-key">字段</label>
+      <input id="slot-key" type="text" required maxlength="128">
+      <label for="slot-value">新值</label>
+      <input id="slot-value" type="text" required maxlength="4000" placeholder="输入新的字段值">
+      <label for="source-select">来源原话</label>
+      <select id="source-select" required></select>
+      <div id="edit-version" class="help-text"></div>
+      <div id="edit-error" class="form-error" role="alert" hidden></div>
+      <button id="save-state" class="button button-primary" type="submit">保存任务状态</button>
+    </form>
+  </dialog>
+
+  <dialog id="scope-dialog" aria-labelledby="scope-heading">
+    <form id="scope-form" class="dialog-form">
+      <div class="dialog-header">
+        <h2 id="scope-heading">切换工作范围</h2>
+        <button id="cancel-scope" class="text-button" type="button">取消</button>
+      </div>
+      <label for="scope-user">用户 ID</label>
+      <input id="scope-user" type="text" required maxlength="128">
+      <label for="scope-project">项目 ID</label>
+      <input id="scope-project" type="text" required maxlength="128">
+      <label for="scope-task">任务 ID</label>
+      <input id="scope-task" type="text" required maxlength="128">
+      <label for="scope-session">会话 ID</label>
+      <input id="scope-session" type="text" required maxlength="128">
+      <button class="button button-primary" type="submit">打开会话</button>
+    </form>
+  </dialog>
+
+  <template id="empty-chat-template">
+    <div class="empty-chat">
+      <div class="empty-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h3>开始本次会话</h3>
+      <p class="profile-description"></p>
+      <div class="profile-examples" aria-label="对话示例"></div>
+    </div>
+  </template>
+</body>
+</html>
