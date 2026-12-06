@@ -14,7 +14,10 @@ from memweave.core.language import PromptLanguage, question_language
 from memweave.core.source import is_assistant_turn, source_metadata
 from memweave.llm import Message, json_text
 from memweave.profiles import GENERAL, SLOT_GUIDANCE, Profile, existing_slot_keys
-from memweave.schemas import AssemblyTelemetry, ChatStrategy, CoreBlock, Episode, Evidence, EvidenceTrace, Memory, QueryMode, Scope, SessionSummary, SummaryData, ToolResult, Turn
+from memweave.schemas import (
+    AssemblyTelemetry, ChatStrategy, CoreBlock, EntityDossier, Episode, Evidence, EvidenceTrace, Memory, QueryMode,
+    Scope, SessionSummary, SummaryData, ToolResult, Turn,
+)
 from memweave.storage.lexical import index_terms
 
 LONG_TOOL_TOKENS = 500
@@ -34,6 +37,8 @@ L3_NEIGHBOR_TURN_CAP = 140
 L3_PRIMARY_UNTRUNCATE_SLACK = 80
 L3_BRIDGE_SLACK = 100
 L3_EPISODE_CAP = 220
+L3_DOSSIER_CAP = 240
+L3_DUAL_DOSSIER_CAP = 340
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -102,6 +107,7 @@ _HEADINGS_EN = {
     "核心记忆": "Core memory",
     "归档记忆": "Archived memory",
     "归档原话": "Archived source turn",
+    "实体档案": "Entity dossier",
     "会话摘要": "Session summary",
     "历史工具输出": "Historical tool output",
 }
@@ -750,6 +756,95 @@ class Assembler:
                 break
         if selected:
             self.add_archival(prompt, user, selected, sources, compact=compact, stage="core_overflow")
+
+    def add_entity_dossiers(
+        self, prompt: Prompt, user: Turn, dossiers: list[EntityDossier], *, query: str = "",
+    ) -> None:
+        if not dossiers:
+            return
+        info = prompt.telemetry
+        trace = info.evidence_trace
+        free_room = info.history_budget - sum(info.layers.values())
+        total_cap = L3_DUAL_DOSSIER_CAP if len(dossiers) > 1 else L3_DOSSIER_CAP
+        budget = min(free_room, total_cap)
+        if budget <= 0:
+            if trace is not None:
+                for dossier in dossiers:
+                    trace.append(EvidenceTrace(
+                        stage="entity_dossier", layer="L3", disposition="omitted",
+                        drop_reason="l3_dossier_budget_cap", dossier_id=dossier.dossier_id,
+                        entity_key=dossier.entity_key,
+                    ))
+            return
+
+        heading = _heading("实体档案", prompt.language)
+        query_terms = _core_terms(query) if query else set()
+        query_stems = {term[:5] for term in query_terms if term.isascii() and len(term) >= 5}
+
+        def point_score(point_text: str) -> int:
+            if not query_terms:
+                return 0
+            terms = _core_terms(point_text)
+            exact = len(query_terms & terms)
+            stem_hits = sum(1 for term in terms if term.isascii() and len(term) >= 5 and term[:5] in query_stems)
+            return 2 * exact + stem_hits
+
+        def build_message(dossier: EntityDossier, points: list[str]) -> tuple[Message, int]:
+            payload = json_text({"entity": dossier.entity_name, "points": points})
+            msg = system(heading + "\n" + payload)
+            return msg, self.count.message(msg)
+
+        # Measure full sizes first; if multiple dossiers exceed total_cap, allocate balanced shares.
+        full_items = []
+        for dossier in dossiers:
+            points = [point.text for point in dossier.summary_json.profile_points]
+            msg, cost = build_message(dossier, points)
+            full_items.append((dossier, points, msg, cost))
+
+        spent = 0
+        total_full = sum(cost for _, _, _, cost in full_items)
+        for index, (dossier, points, msg, cost) in enumerate(full_items):
+            remaining_count = len(full_items) - index
+            remaining_budget = budget - spent
+            if total_full <= budget:
+                item_cap = remaining_budget
+            else:
+                item_cap = remaining_budget // remaining_count
+            chosen_points = points
+            chosen_msg, chosen_cost = msg, cost
+            if chosen_cost > item_cap:
+                ranked_indices = sorted(range(len(points)), key=lambda idx: (-point_score(points[idx]), idx))
+                picked_indices: list[int] = []
+                for idx in ranked_indices:
+                    trial_indices = sorted([*picked_indices, idx])
+                    trial_points = [points[i] for i in trial_indices]
+                    trial_msg, trial_cost = build_message(dossier, trial_points)
+                    if trial_cost <= item_cap:
+                        picked_indices = trial_indices
+                        chosen_points, chosen_msg, chosen_cost = trial_points, trial_msg, trial_cost
+                if not picked_indices:
+                    chosen_points = []
+            if not chosen_points or chosen_cost > remaining_budget:
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="entity_dossier", layer="L3", disposition="omitted",
+                        drop_reason="l3_dossier_budget_cap", dossier_id=dossier.dossier_id,
+                        entity_key=dossier.entity_key,
+                    ))
+                continue
+            prompt.archival.append(chosen_msg)
+            info.layers["L3"] += chosen_cost
+            spent += chosen_cost
+            info.injected.append(Evidence(
+                kind="dossier", layer="L3", dossier_id=dossier.dossier_id, entity_key=dossier.entity_key,
+                version=dossier.version, content=chosen_msg["content"], injected=True,
+            ))
+            if trace is not None:
+                trace.append(EvidenceTrace(
+                    stage="entity_dossier", layer="L3", disposition="selected",
+                    dossier_id=dossier.dossier_id, entity_key=dossier.entity_key,
+                    dossier_tokens=chosen_cost,
+                ))
 
     def _pick_archival_turn(
         self, turn: Turn, user: Turn, room: int, single_cap: int, allow_full_budget: bool,

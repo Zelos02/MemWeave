@@ -162,6 +162,41 @@ class GraphEdgeProjection(NamedTuple):
     entity_degree: int
 
 
+class DossierPoint(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    memory_ids: list[str] = Field(default_factory=list)
+    source_turn_ids: list[str] = Field(default_factory=list)
+
+
+class EntityDossierSummary(BaseModel):
+    profile_points: list[DossierPoint] = Field(default_factory=list)
+
+
+class EntityDossier(BaseModel):
+    dossier_id: str
+    tenant_id: str
+    user_id: str
+    project_id: str
+    task_id: str
+    entity_key: str
+    entity_name: str
+    summary_json: EntityDossierSummary
+    source_memory_ids: list[str] = Field(default_factory=list)
+    source_turn_ids: list[str] = Field(default_factory=list)
+    version: int
+    dirty: bool
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DirtyEntity:
+    entity_key: str
+    entity_name: str
+    entity_type: str
+    memory_count: int
+    existing_version: int = 0
+
+
 @dataclass(frozen=True, slots=True)
 class TemporalSpan:
     target_kind: TargetKind
@@ -313,16 +348,21 @@ class _TemporalTelemetry(BaseModel):
         result = handler(self)
         # Existing evidence streams omit the new keys when the channel did not run.
         return {key: value for key, value in result.items()
-                if value is not None or (not key.startswith(("temporal_", "episode_")) and key != "expanded_queries")}
+                if value is not None or (
+                    not key.startswith(("temporal_", "episode_", "dossier_"))
+                    and key not in {"expanded_queries", "entity_key"}
+                )}
 
 
 class Evidence(_TemporalTelemetry):
-    kind: Literal["memory", "turn", "core", "episode"]
+    kind: Literal["memory", "turn", "core", "episode", "dossier"]
     layer: str
     memory_id: str | None = None
     turn_id: str | None = None
     episode_id: str | None = None
     episode_turn_ids: list[str] | None = None
+    dossier_id: str | None = None
+    entity_key: str | None = None
     paired_turn_id: str | None = None
     paired_candidate: "Evidence | None" = None
     source_turn_seq: int | None = None
@@ -349,6 +389,9 @@ class EvidenceTrace(_TemporalTelemetry):
     turn_id: str | None = None
     episode_id: str | None = None
     episode_turn_ids: list[str] | None = None
+    dossier_id: str | None = None
+    entity_key: str | None = None
+    dossier_tokens: int | None = None
     expanded_queries: list[str] | None = None
     memory_id: str | None = None
     slot_key: str | None = None

@@ -262,6 +262,11 @@ class OpenAIConsolidation:
             if self.route.thinking:
                 payload["thinking"] = {"type": "disabled"}
             return await self._request(payload, messages, metrics_route="expansion")
+        if operation == "synthesize_dossier":
+            payload.update(max_tokens=700, temperature=0.0, response_format={"type": "json_object"})
+            if self.route.thinking:
+                payload["thinking"] = {"type": "disabled"}
+            return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
         if temperature is not None:
             payload["temperature"] = temperature
         return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
@@ -511,6 +516,8 @@ class FakeConsolidator:
             output = self._decide(payload)
         elif operation == "decide_batch":
             output = {"decisions": [{"index": request["index"], **self._decide(request)} for request in payload["requests"]]}
+        elif operation == "synthesize_dossier":
+            output = self._synthesize_dossier(payload)
         else:
             raise ValueError(f"Unknown consolidation operation: {operation}")
         text = json_text(output)
@@ -603,6 +610,17 @@ class FakeConsolidator:
         else:
             action, reason = "UPDATE", "用户更正了同一槽的值。"
         return {"action": action, "reason": reason, "target_memory_id": current["memory_id"] if current else None}
+
+    @staticmethod
+    def _synthesize_dossier(payload: dict) -> dict:
+        memories = payload.get("memories") or []
+        points = []
+        for item in memories[:5]:
+            text = str(item.get("content") or "").strip()
+            mid = str(item.get("id") or "").strip()
+            if text and mid:
+                points.append({"text": text[:160], "memory_ids": [mid]})
+        return {"profile_points": points}
 
 
 class FakeLLM:

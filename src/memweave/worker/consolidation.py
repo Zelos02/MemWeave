@@ -7,6 +7,7 @@ from itertools import groupby
 from memweave.core.budget import TokenCounter
 from memweave.core.compactor import Compactor
 from memweave.core.consolidator import PreparedDecisions, decide_batch, prepare_group_decisions, resolve_prepared_job
+from memweave.core.dossiers import DEFAULT_MAX_ENTITIES, DEFAULT_MIN_MEMORIES, DossierRefreshReport, EntityDossierSynthesizer
 from memweave.core.entities import merge_entity_mentions
 from memweave.core.extractor import UsageLedger, estimate_extract_input_tokens, extract_batch
 from memweave.core.memory import MemoryService
@@ -27,9 +28,11 @@ class ConsolidationWorker:
     ):
         self.memory, self.repo, self.model = memory, memory.repo, model
         self.enable_temporal_index = getattr(memory, "enable_temporal_index", False)
+        self.enable_entity_dossiers = getattr(memory, "enable_entity_dossiers", False)
         self.compactor = compactor
         self.profiles = profiles or ProfileCatalog()
         self.extract_count = TokenCounter(calibrated=True)
+        self.dossiers = EntityDossierSynthesizer(self.repo, self.model, self.extract_count)
         self.automatic, self.batch_size, self.idle_seconds = automatic, batch_size, idle_seconds
         self.wake = asyncio.Event()
         self.drain_lock = asyncio.Lock()
@@ -93,10 +96,14 @@ class ConsolidationWorker:
             processed = set()
             batches = 0
             scopes = {}
+            dossier_scopes = {}
             while jobs := await asyncio.to_thread(self.repo.claim_batch, self.batch_size, min_size=min_size, scope=scope):
                 batch_scope = self._scope(jobs[0])
                 if compact:
                     scopes[tuple(batch_scope.model_dump().values())] = batch_scope
+                if self.enable_entity_dossiers:
+                    task_key = (batch_scope.tenant_id, batch_scope.user_id, batch_scope.project_id, batch_scope.task_id)
+                    dossier_scopes[task_key] = batch_scope
                 for profile_id, grouped in groupby(jobs, key=lambda job: job.profile_id or (profile or self.profiles.default).id):
                     batches += 1
                     group = list(grouped)
@@ -120,7 +127,24 @@ class ConsolidationWorker:
 
             for batch_scope in scopes.values():
                 await self._compact(batch_scope)
+            for batch_scope in dossier_scopes.values():
+                await self._refresh_dossiers(batch_scope)
             return {**(await self.status()), "processed": len(processed), "batches": batches}
+
+    async def refresh_entity_dossiers(
+        self, scope: Scope, *, min_memories: int = DEFAULT_MIN_MEMORIES, max_entities: int = DEFAULT_MAX_ENTITIES,
+        force: bool = False,
+    ) -> DossierRefreshReport:
+        """Incrementally build or refresh dirty entity dossiers without rebuilding turns or memories."""
+        return await self.dossiers.refresh_scope(
+            scope, min_memories=min_memories, max_entities=max_entities, force=force,
+        )
+
+    async def _refresh_dossiers(self, scope: Scope) -> None:
+        try:
+            await self.refresh_entity_dossiers(scope)
+        except Exception:
+            logger.warning("Derived entity dossier refresh failed; authoritative data was committed", exc_info=True)
 
     async def _extract_group(
         self, scope: Scope, jobs: list[ConsolidationJob], profile_id: str, *, trace: list[dict] | None,
@@ -249,6 +273,8 @@ class ConsolidationWorker:
         try:
             if entities := merge_entity_mentions(content, labels):
                 self.repo.upsert_entity_links(scope, kind, target_id, seq, entities)
+                if kind == "memory" and labels:
+                    self.repo.mark_entity_dossiers_dirty(scope, [entity.norm_key for entity in entities])
         except Exception:
             logger.warning("Derived entity index update failed for %s; authoritative data was committed",
                            kind, exc_info=True)

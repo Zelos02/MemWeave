@@ -231,7 +231,8 @@ def create_app(
                     memory = MemoryService(repo, vectors, vector_model, ranking_model,
                                            enable_entity_graph=config.enable_entity_graph,
                                            enable_temporal_index=config.enable_temporal_index,
-                                           enable_episode_index=config.enable_episode_index)
+                                           enable_episode_index=config.enable_episode_index,
+                                           enable_entity_dossiers=config.enable_entity_dossiers)
                     counter = (
                         TokenCounter(config.token_encoding, calibrated=True) if config.mode == "openai" else TokenCounter()
                     )

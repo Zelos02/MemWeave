@@ -107,6 +107,25 @@ CREATE INDEX IF NOT EXISTS entity_edges_ordered_horizon
     ON entity_edges (entity_id, source_turn_seq, target_kind, target_id) INCLUDE (relation, weight);
 CREATE INDEX IF NOT EXISTS entity_edges_target ON entity_edges (target_kind, target_id);
 
+CREATE TABLE IF NOT EXISTS entity_dossiers (
+    dossier_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    entity_key TEXT NOT NULL,
+    entity_name TEXT NOT NULL,
+    summary_json JSONB NOT NULL,
+    source_memory_ids JSONB NOT NULL,
+    source_turn_ids JSONB NOT NULL,
+    version BIGINT NOT NULL CHECK (version > 0),
+    dirty BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (tenant_id, user_id, project_id, task_id, entity_key)
+);
+CREATE INDEX IF NOT EXISTS entity_dossiers_scope_dirty
+    ON entity_dossiers (tenant_id, user_id, project_id, task_id, dirty, entity_key);
+
 CREATE TABLE IF NOT EXISTS temporal_spans (
     span_id TEXT NOT NULL PRIMARY KEY,
     scope_key TEXT NOT NULL,

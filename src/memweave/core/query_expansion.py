@@ -39,6 +39,24 @@ _DATE_QUESTION = re.compile(
     r"^\s*(?:when\b|(?:what|which)\s+(?:date|day|time|month|year)\b)|何时|什么时候|哪一年|几月几日",
     re.IGNORECASE,
 )
+_DOSSIER_AGGREGATION_QUERY = re.compile(
+    r"\b(?:all|every|list|enumerate|what\s+(?:types?|kinds?|sorts?)\s+of|"
+    r"(?:where|what)\s+(?:has|have)|what\s+(?:are|were))\b|"
+    r"\bwhat\s+(?:does|did|do)\b[^?!.]{1,85}\bdo\b[^?!.]{0,35}\b(?:to|for|when|on|during|with)\b|"
+    r"哪些|所有|全部|列举|列出",
+    re.IGNORECASE,
+)
+_DOSSIER_PROFILE_QUERY = re.compile(
+    r"\b(?:personality|traits?|attributes?|characteristics?|qualities|describe|"
+    r"activities|exercises?|hobbies|interests?|passions?|routines?|habits?|experiences?|"
+    r"identity|background|financial|religious|political|patriotic|degree|career|education|"
+    r"both|compare|comparison|relationship)\b|"
+    r"^\s*(?:would|might|could)\b|"
+    r"\b(?:what|which|how)\b[^?!.]{0,30}\b(?:might|would)\b|"
+    r"\bopen\s+to\b|\bwilling\s+to\b|"
+    r"性格|特质|特点|画像|评价|背景|爱好|习惯|目标|价值观|信仰|经济|专业|学历|关系|可能会|是否愿意|会不会|共同",
+    re.IGNORECASE,
+)
 _PROMPT = (
     'Return only a JSON object {"queries":["...","..."]} with 2 or 3 short, complementary searches. '
     'Keep the input language and named subjects. Drop question filler. Use synonyms, broader concepts and '
@@ -49,6 +67,18 @@ _PROMPT = (
 
 def needs_multi_evidence_tools(query: str) -> bool:
     if _MULTI_EVIDENCE_QUERY.search(query):
+        return True
+    return any(not match.group(1).lower().endswith(("ss", "us", "is"))
+               for match in _PLURAL_QUESTION.finditer(query))
+
+
+def needs_entity_dossier(query: str) -> bool:
+    """Trigger dossier injection only for cross-session aggregation or entity profile/inference queries."""
+    if not query or not query.strip() or len(query) > _QUERY_LENGTH:
+        return False
+    if _DATE_QUESTION.search(query):
+        return False
+    if _DOSSIER_AGGREGATION_QUERY.search(query) or _OPEN_QUESTION.search(query) or _DOSSIER_PROFILE_QUERY.search(query):
         return True
     return any(not match.group(1).lower().endswith(("ss", "us", "is"))
                for match in _PLURAL_QUESTION.finditer(query))

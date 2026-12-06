@@ -16,6 +16,9 @@ from memweave.schemas import (
     ConsolidationDecision,
     ConsolidationJob,
     CoreBlock,
+    DirtyEntity,
+    EntityDossier,
+    EntityDossierSummary,
     EntityEdge,
     EntityMention,
     Episode,
@@ -375,6 +378,35 @@ class StorageRepository(Protocol):
         *, before_seq: int | None = None, timings: dict[str, float] | None = None, projected: bool = False,
     ) -> list[EntityEdge] | list[GraphEdgeProjection]:
         """Load bounded task-local links and optionally record connection, SQL, and construction milliseconds."""
+        ...
+
+    def upsert_entity_dossier(
+        self, scope: Scope, entity_key: str, entity_name: str, summary_json: EntityDossierSummary,
+        source_memory_ids: Sequence[str], source_turn_ids: Sequence[str], *, dirty: bool = False,
+    ) -> EntityDossier:
+        """Insert or update a task-local entity dossier, incrementing version on conflict."""
+        ...
+
+    def get_entity_dossiers(
+        self, scope: Scope, entity_keys: Sequence[str] | None = None, *, include_dirty: bool = False,
+    ) -> list[EntityDossier]:
+        """Return task-local entity dossiers; when entity_keys is provided, preserve request order."""
+        ...
+
+    def list_dirty_entities(self, scope: Scope, *, min_memories: int = 3) -> list[DirtyEntity]:
+        """List task-local entities with >= min_memories active memories that lack a clean dossier."""
+        ...
+
+    def mark_entity_dossiers_dirty(self, scope: Scope, entity_keys: Sequence[str]) -> int:
+        """Mark existing clean dossiers dirty for the supplied entity keys in this task."""
+        ...
+
+    def list_entity_active_memories(self, scope: Scope, entity_key: str) -> list[Memory]:
+        """Return task-visible active non-tombstone memories linked to an entity key, ordered chronologically."""
+        ...
+
+    def get_memory_source_turn_ids(self, scope: Scope, memory_ids: Sequence[str]) -> dict[str, list[str]]:
+        """Map task-local memory IDs to all distinct task-local source turn IDs (including MERGE lineage)."""
         ...
 
     def upsert_temporal_spans(

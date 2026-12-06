@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 from memweave.llm import Embedding, Reranker
 from memweave.schemas import (
-    Episode, EpisodeVectorHit, Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult, QueryExpansionTelemetry,
-    QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
+    EntityDossier, Episode, EpisodeVectorHit, Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult,
+    QueryExpansionTelemetry, QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
 )
 from memweave.storage.base import StorageRepository, VectorStore
 from memweave.storage.lexical import _HAN, index_terms
@@ -26,6 +26,7 @@ from .budget import can_cite_source, memory_evidence, turn_evidence
 from .entities import _singular, extract_local_entities
 from .episodes import EpisodeMatch, build_episodes
 from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
+from .query_expansion import needs_entity_dossier
 from .router import route_query
 from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
 from .temporal import (
@@ -367,15 +368,89 @@ def _materialize_visible_memory(row, cached: Memory | None) -> Memory:
 class MemoryService:
     def __init__(self, repo: StorageRepository, vectors: VectorStore, embedding: Embedding,
                  reranker: Reranker | None = None, *, enable_entity_graph: bool = False,
-                 enable_temporal_index: bool = False, enable_episode_index: bool = False):
+                 enable_temporal_index: bool = False, enable_episode_index: bool = False,
+                 enable_entity_dossiers: bool = False):
         self.repo, self.vectors, self.embedding = repo, vectors, embedding
         self.reranker = reranker
         self.enable_entity_graph = enable_entity_graph
         self.enable_temporal_index = enable_temporal_index
         self.enable_episode_index = enable_episode_index
+        self.enable_entity_dossiers = enable_entity_dossiers
         self.index_write = asyncio.Lock()
         self.turn_index_write = asyncio.Lock()
         self.episode_index_write = asyncio.Lock()
+
+    async def retrieve_entity_dossiers(
+        self,
+        scope: Scope,
+        query: str,
+        *,
+        mode: QueryMode = "current",
+        as_of: datetime | None = None,
+        before_seq: int | None = None,
+        trace: list[EvidenceTrace] | None = None,
+    ) -> list[EntityDossier]:
+        """Conditionally load clean, active-verified entity dossiers for aggregation/profile queries."""
+        if not self.enable_entity_dossiers or mode != "current" or as_of is not None:
+            return []
+        if not needs_entity_dossier(query):
+            return []
+        mentions = extract_local_entities(query)
+        if not mentions:
+            return []
+        ordered_keys = list(dict.fromkeys(
+            [m.norm_key for m in mentions if m.entity_type in {"person", "name"}]
+            + [m.norm_key for m in mentions if m.entity_type not in {"person", "name"}]
+        ))
+        try:
+            dossiers = await asyncio.to_thread(self.repo.get_entity_dossiers, scope, ordered_keys, include_dirty=False)
+        except Exception:
+            logger.warning("Entity dossier read unavailable; proceeding without dossiers", exc_info=True)
+            return []
+        if not dossiers:
+            return []
+
+        max_dossiers = 2 if len(dossiers) >= 2 else 1
+        verified: list[EntityDossier] = []
+        for dossier in dossiers:
+            if len(verified) >= max_dossiers:
+                break
+            if not dossier.summary_json.profile_points or not dossier.source_memory_ids or not dossier.source_turn_ids:
+                await asyncio.to_thread(self.repo.mark_entity_dossiers_dirty, scope, [dossier.entity_key])
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="entity_dossier", layer="L3", disposition="omitted",
+                        drop_reason="empty_dossier_purged", dossier_id=dossier.dossier_id,
+                        entity_key=dossier.entity_key,
+                    ))
+                continue
+            stale = await asyncio.to_thread(self._is_dossier_stale, scope, dossier, before_seq=before_seq)
+            if stale:
+                await asyncio.to_thread(self.repo.mark_entity_dossiers_dirty, scope, [dossier.entity_key])
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="entity_dossier", layer="L3", disposition="omitted",
+                        drop_reason="stale_dossier_purged", dossier_id=dossier.dossier_id,
+                        entity_key=dossier.entity_key,
+                    ))
+                continue
+            verified.append(dossier)
+        return verified
+
+    def _is_dossier_stale(self, scope: Scope, dossier: EntityDossier, *, before_seq: int | None = None) -> bool:
+        inactive_turns = self.repo.inactive_source_turn_ids(scope, dossier.source_turn_ids)
+        if inactive_turns:
+            return True
+        expected_ids = set(dossier.source_memory_ids)
+        active_memories = self.repo.get_visible_memories(scope, list(expected_ids), query_mode="current")
+        if len(active_memories) != len(expected_ids):
+            return True
+        for memory in active_memories:
+            if memory.status != "active":
+                return True
+            if before_seq is not None and memory.source_turn_seq >= before_seq:
+                return True
+        return False
 
     async def write(
         self, scope: Scope, change: MemoryWrite, *, task_state=False, created_by="explicit_api", merge=False,

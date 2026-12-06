@@ -19,12 +19,16 @@ from uuid import uuid4
 
 from pydantic import JsonValue
 
+from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
     AuditLog,
     ConsolidationDecision,
     ConsolidationJob,
     CoreBlock,
+    DirtyEntity,
+    EntityDossier,
+    EntityDossierSummary,
     EntityEdge,
     EntityMention,
     Episode,
@@ -180,6 +184,15 @@ def _load_audit(row: Row) -> AuditLog:
     data = dict(row)
     data.pop("scope_key", None)
     return AuditLog.model_validate(data)
+
+
+def _load_dossier(row: Row) -> EntityDossier:
+    data = dict(row)
+    data["summary_json"] = EntityDossierSummary.model_validate(data["summary_json"])
+    data["source_memory_ids"] = list(data["source_memory_ids"])
+    data["source_turn_ids"] = list(data["source_turn_ids"])
+    data["dirty"] = bool(data["dirty"])
+    return EntityDossier.model_validate(data)
 
 
 def _memory_filter(
@@ -1065,7 +1078,48 @@ class PostgresRepository:
         audit = self._audit(
             connection, change, scope_key, action, new_id, active_id, reason, stamp, created_by, confidence,
         )
+        self._mark_written_entities_dirty(connection, scope, change, active, new_id, stamp)
         return MemoryWriteResult(memory=memory, audit=audit, core_block=core_block, old_memory=old_memory)
+
+    def _mark_written_entities_dirty(
+        self,
+        connection: Connection[Row],
+        scope: Scope,
+        change: MemoryWrite,
+        active: Row | None,
+        new_id: str,
+        stamp: datetime,
+    ) -> None:
+        task = _scope_values(scope)[:4]
+        task_scope_key = _scope_key(scope, "task")
+        active_id = active["memory_id"] if active is not None else None
+        keys = {mention.norm_key for mention in extract_local_entities(change.content)}
+        if active is not None and active["content"]:
+            keys.update(mention.norm_key for mention in extract_local_entities(active["content"]))
+        memory_ids = [mid for mid in (active_id, new_id) if mid]
+        edge_rows = connection.execute(
+            """SELECT DISTINCT n.norm_key FROM entity_nodes n
+               JOIN entity_edges e ON e.entity_id = n.entity_id
+               WHERE n.scope_key = %s AND n.tenant_id = %s AND n.user_id = %s AND n.project_id = %s AND n.task_id = %s
+                 AND ((e.target_kind = 'turn' AND e.target_id = %s)
+                      OR (e.target_kind = 'memory' AND e.target_id = ANY(%s::text[])))""",
+            (task_scope_key, *task, change.source_turn_id, memory_ids),
+        ).fetchall()
+        keys.update(row["norm_key"] for row in edge_rows)
+        if keys:
+            connection.execute(
+                """UPDATE entity_dossiers SET dirty = TRUE, updated_at = %s
+                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                     AND NOT dirty AND entity_key = ANY(%s::text[])""",
+                (stamp, *task, sorted(keys)),
+            )
+        if active_id is not None:
+            connection.execute(
+                """UPDATE entity_dossiers SET dirty = TRUE, updated_at = %s
+                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                     AND NOT dirty AND source_memory_ids @> %s""",
+                (stamp, *task, self._json_value([active_id])),
+            )
 
     @staticmethod
     def _inherit_memory_provenance(
@@ -1413,6 +1467,168 @@ class PostgresRepository:
                 construct_ms=(perf_counter() - construct_started) * 1000,
             )
         return edges
+
+    def upsert_entity_dossier(
+        self, scope: Scope, entity_key: str, entity_name: str, summary_json: EntityDossierSummary,
+        source_memory_ids: Sequence[str], source_turn_ids: Sequence[str], *, dirty: bool = False,
+    ) -> EntityDossier:
+        cleaned_key = entity_key.strip()
+        cleaned_name = entity_name.strip()
+        if not cleaned_key or not cleaned_name:
+            raise ValueError("entity_key and entity_name must be non-empty")
+        task = _scope_values(scope)[:4]
+        stamp = _timestamp()
+        dossier_id = str(uuid4())
+        mem_ids = list(dict.fromkeys(source_memory_ids))
+        turn_ids = list(dict.fromkeys(source_turn_ids))
+        with self._connection(write=True) as connection:
+            row = connection.execute(
+                """INSERT INTO entity_dossiers (
+                       dossier_id, tenant_id, user_id, project_id, task_id, entity_key, entity_name,
+                       summary_json, source_memory_ids, source_turn_ids, version, dirty, updated_at
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s)
+                   ON CONFLICT (tenant_id, user_id, project_id, task_id, entity_key) DO UPDATE SET
+                       entity_name = EXCLUDED.entity_name,
+                       summary_json = EXCLUDED.summary_json,
+                       source_memory_ids = EXCLUDED.source_memory_ids,
+                       source_turn_ids = EXCLUDED.source_turn_ids,
+                       version = entity_dossiers.version + 1,
+                       dirty = EXCLUDED.dirty,
+                       updated_at = EXCLUDED.updated_at
+                   RETURNING *""",
+                (dossier_id, *task, cleaned_key, cleaned_name,
+                 self._json_value(summary_json.model_dump(mode="json")),
+                 self._json_value(mem_ids), self._json_value(turn_ids), bool(dirty), stamp),
+            ).fetchone()
+        return _load_dossier(row)
+
+    def get_entity_dossiers(
+        self, scope: Scope, entity_keys: Sequence[str] | None = None, *, include_dirty: bool = False,
+    ) -> list[EntityDossier]:
+        task = _scope_values(scope)[:4]
+        dirty_filter = "" if include_dirty else " AND NOT dirty"
+        if entity_keys is None:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    f"""SELECT * FROM entity_dossiers
+                        WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s{dirty_filter}
+                        ORDER BY entity_key""",
+                    task,
+                ).fetchall()
+            return [_load_dossier(row) for row in rows]
+        ordered = list(dict.fromkeys(key.strip() for key in entity_keys if key and key.strip()))
+        if not ordered:
+            return []
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT * FROM entity_dossiers
+                    WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s{dirty_filter}
+                      AND entity_key = ANY(%s::text[])""",
+                (*task, ordered),
+            ).fetchall()
+        by_key = {row["entity_key"]: _load_dossier(row) for row in rows}
+        return [by_key[key] for key in ordered if key in by_key]
+
+    def list_dirty_entities(self, scope: Scope, *, min_memories: int = 3) -> list[DirtyEntity]:
+        if min_memories < 1:
+            raise ValueError("min_memories must be at least 1")
+        task = _scope_values(scope)[:4]
+        task_scope_key = _scope_key(scope, "task")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT n.norm_key, n.canonical_name, n.entity_type,
+                          COUNT(DISTINCT m.memory_id) AS memory_count,
+                          COALESCE(d.version, 0) AS existing_version
+                   FROM entity_nodes n
+                   JOIN entity_edges e ON e.entity_id = n.entity_id AND e.target_kind = 'memory'
+                   JOIN memories m ON m.memory_id = e.target_id
+                   LEFT JOIN entity_dossiers d
+                     ON d.tenant_id = n.tenant_id AND d.user_id = n.user_id
+                    AND d.project_id = n.project_id AND d.task_id = n.task_id
+                    AND d.entity_key = n.norm_key
+                   WHERE n.scope_key = %s AND n.tenant_id = %s AND n.user_id = %s
+                     AND n.project_id = %s AND n.task_id = %s
+                     AND m.status = 'active' AND NOT m.is_tombstone
+                     AND m.scope_tenant_id = %s AND m.scope_user_id = %s
+                     AND m.scope_project_id = %s AND m.scope_task_id = %s
+                     AND m.visibility IN ('user', 'task')
+                     AND (d.dossier_id IS NULL OR d.dirty)
+                   GROUP BY n.entity_id, n.norm_key, n.canonical_name, n.entity_type, d.version
+                   HAVING COUNT(DISTINCT m.memory_id) >= %s
+                   ORDER BY memory_count DESC, n.norm_key ASC""",
+                (task_scope_key, *task, *task, min_memories),
+            ).fetchall()
+        return [
+            DirtyEntity(
+                entity_key=row["norm_key"], entity_name=row["canonical_name"],
+                entity_type=row["entity_type"], memory_count=row["memory_count"],
+                existing_version=row["existing_version"],
+            )
+            for row in rows
+        ]
+
+    def mark_entity_dossiers_dirty(self, scope: Scope, entity_keys: Sequence[str]) -> int:
+        ordered = list(dict.fromkeys(key.strip() for key in entity_keys if key and key.strip()))
+        if not ordered:
+            return 0
+        task = _scope_values(scope)[:4]
+        stamp = _timestamp()
+        with self._connection(write=True) as connection:
+            return connection.execute(
+                """UPDATE entity_dossiers SET dirty = TRUE, updated_at = %s
+                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                     AND NOT dirty AND entity_key = ANY(%s::text[])""",
+                (stamp, *task, ordered),
+            ).rowcount
+
+    def list_entity_active_memories(self, scope: Scope, entity_key: str) -> list[Memory]:
+        cleaned = entity_key.strip()
+        if not cleaned:
+            return []
+        task = _scope_values(scope)[:4]
+        task_scope_key = _scope_key(scope, "task")
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT DISTINCT m.*
+                   FROM entity_nodes n
+                   JOIN entity_edges e ON e.entity_id = n.entity_id AND e.target_kind = 'memory'
+                   JOIN memories m ON m.memory_id = e.target_id
+                   WHERE n.scope_key = %s AND n.tenant_id = %s AND n.user_id = %s
+                     AND n.project_id = %s AND n.task_id = %s AND n.norm_key = %s
+                     AND m.status = 'active' AND NOT m.is_tombstone
+                     AND m.scope_tenant_id = %s AND m.scope_user_id = %s
+                     AND m.scope_project_id = %s AND m.scope_task_id = %s
+                     AND m.visibility IN ('user', 'task')
+                   ORDER BY m.source_turn_seq ASC, m.valid_from ASC, m.memory_id ASC""",
+                (task_scope_key, *task, cleaned, *task),
+            ).fetchall()
+        return [_load_memory(row) for row in rows]
+
+    def get_memory_source_turn_ids(self, scope: Scope, memory_ids: Sequence[str]) -> dict[str, list[str]]:
+        ordered = list(dict.fromkeys(memory_ids))
+        if not ordered:
+            return {}
+        task = _scope_values(scope)[:4]
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT memory_id, source_turn_id, MIN(source_turn_seq) AS seq FROM (
+                        SELECT m.memory_id, m.source_turn_id, m.source_turn_seq
+                        FROM {_TASK_MEMORY_SOURCE}
+                        WHERE m.memory_id = ANY(%s::text[]) AND {_TURN_SCOPE_MATCH}
+                        UNION ALL
+                        SELECT ms.memory_id, ms.source_turn_id, ms.source_turn_seq
+                        FROM memory_sources ms
+                        JOIN turns t ON t.turn_id = ms.source_turn_id
+                        WHERE ms.memory_id = ANY(%s::text[]) AND {_TURN_SCOPE_MATCH}
+                    ) AS lineage
+                    GROUP BY memory_id, source_turn_id
+                    ORDER BY memory_id, seq ASC, source_turn_id ASC""",
+                (ordered, *task, ordered, *task),
+            ).fetchall()
+        result: dict[str, list[str]] = defaultdict(list)
+        for row in rows:
+            result[row["memory_id"]].append(row["source_turn_id"])
+        return dict(result)
 
     def upsert_temporal_spans(
         self, scope: Scope, target_kind: TargetKind, target_id: str, source_turn_seq: int,
