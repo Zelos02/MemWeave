@@ -17,6 +17,7 @@ from weakref import finalize
 
 from pydantic import JsonValue
 
+from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
     AuditLog,
     ConsolidationDecision,
@@ -24,6 +25,7 @@ from memweave.schemas import (
     CoreBlock,
     EntityEdge,
     EntityMention,
+    Episode,
     GraphEdgeProjection,
     Memory,
     MemoryGuard,
@@ -40,8 +42,8 @@ from memweave.schemas import (
 )
 from memweave.storage.base import (
     SEEDED_ENTITY_NEIGHBOR_LIMIT, TURN_WHITESPACE, InvalidSourceTurn, MemoryProjection, MemoryWriteResult, ProjectedTargets,
-    TurnProjection, VisibleTargets, job_profile_id, new_job_id, rank_temporal_rows, temporal_span_rows,
-    unique_entity_mentions,
+    TurnProjection, VisibleTargets, inherited_temporal_rows, job_profile_id, new_job_id, rank_temporal_rows, temporal_span_rows,
+    unique_entity_mentions, validate_episode_sources,
 )
 from memweave.storage.lexical import index_terms, match_expression
 
@@ -50,6 +52,10 @@ _SCOPE_COLUMNS = ("tenant_id", "user_id", "project_id", "task_id", "session_id")
 _MEMORY_SCOPE_COLUMNS = (*_SCOPE_COLUMNS, "agent_id")
 _SCOPE_MATCH = "tenant_id = ? AND user_id = ? AND project_id = ? AND task_id = ? AND session_id = ?"
 _TURN_SCOPE_MATCH = "t.tenant_id = ? AND t.user_id = ? AND t.project_id = ? AND t.task_id = ?"
+_EPISODE_SCOPE_MATCH = "e.tenant_id = ? AND e.user_id = ? AND e.project_id = ? AND e.task_id = ?"
+_EPISODE_COLUMNS = """e.*, (SELECT json_group_array(turn_id) FROM (
+    SELECT turn_id FROM episode_turns WHERE episode_id = e.episode_id ORDER BY turn_seq
+)) AS turn_ids"""
 _TASK_MEMORY_SOURCE = """memories m JOIN turns t
     ON t.turn_id = m.source_turn_id AND t.turn_seq = m.source_turn_seq
     AND t.tenant_id = m.scope_tenant_id AND t.user_id = m.scope_user_id
@@ -66,7 +72,7 @@ _VISIBILITY = """
 """
 _CORE_TYPES = {"task_state": "task_state", "preference": "user_profile"}
 _JOB_STATUSES = ("pending", "running", "done", "failed")
-_SCHEMA_VERSION = 6
+_SCHEMA_VERSION = 7
 _INDEX_TURN = "INSERT INTO turns_fts (rowid, turn_id, lexemes, identifiers) VALUES (?, ?, ?, ?)"
 
 
@@ -148,6 +154,10 @@ def _rows_in_request_order(rows: list[sqlite3.Row], ids: Sequence[str], column: 
 
 def _load_turn(row: sqlite3.Row) -> Turn:
     return Turn.model_validate(dict(row))
+
+
+def _load_episode(row: sqlite3.Row) -> Episode:
+    return Episode.model_validate({**dict(row), "turn_ids": json.loads(row["turn_ids"])})
 
 
 def _load_memory(row: sqlite3.Row) -> Memory:
@@ -237,6 +247,29 @@ class SQLiteRepository:
                 self._upgrade_temporal_anchor_index(connection)
             if version < 6:
                 self._upgrade_entity_edge_indexes(connection)
+            if version < 7:
+                self._upgrade_merge_audit(connection)
+
+    @staticmethod
+    def _upgrade_merge_audit(connection: sqlite3.Connection) -> None:
+        connection.execute("ALTER TABLE memory_audit_logs RENAME TO legacy_memory_audit_logs")
+        connection.execute("""CREATE TABLE memory_audit_logs (
+            audit_id TEXT PRIMARY KEY,
+            action TEXT NOT NULL CHECK (action IN ('ADD', 'UPDATE', 'MERGE', 'DELETE', 'NOOP', 'REJECTED_STALE')),
+            target_memory_id TEXT REFERENCES memories (memory_id),
+            old_memory_id TEXT REFERENCES memories (memory_id),
+            source_turn_id TEXT NOT NULL REFERENCES turns (turn_id),
+            source_turn_seq INTEGER NOT NULL REFERENCES turns (turn_seq),
+            reason TEXT NOT NULL, created_at TEXT NOT NULL, scope_key TEXT NOT NULL,
+            slot_key TEXT, memory_type TEXT NOT NULL, visibility TEXT, created_by TEXT, confidence REAL
+        )""")
+        columns = ("rowid, audit_id, action, target_memory_id, old_memory_id, source_turn_id, source_turn_seq, "
+                   "reason, created_at, scope_key, slot_key, memory_type, visibility, created_by, confidence")
+        connection.execute(f"INSERT INTO memory_audit_logs ({columns}) SELECT {columns} FROM legacy_memory_audit_logs")
+        connection.execute("DROP TABLE legacy_memory_audit_logs")
+        connection.execute("CREATE INDEX memory_audits_scope ON memory_audit_logs (scope_key, memory_type, slot_key, created_at)")
+        connection.execute("CREATE INDEX memory_audits_source_turn ON memory_audit_logs (source_turn_id)")
+        connection.execute("PRAGMA user_version = 7")
 
     @staticmethod
     def _migrate_phase2(connection: sqlite3.Connection) -> None:
@@ -531,6 +564,81 @@ class SQLiteRepository:
             ).fetchall()
         return [_load_turn(row) for row in rows]
 
+    def replace_session_episodes(self, scope: Scope, episodes: Sequence[Episode]) -> list[str]:
+        with self._connection(write=True) as connection:
+            current = connection.execute(
+                f"SELECT episode_id, end_turn_seq FROM episodes WHERE {_SCOPE_MATCH}", _scope_values(scope),
+            ).fetchall()
+            indexed_through = max((row["end_turn_seq"] for row in current), default=0)
+            if max((episode.end_turn_seq for episode in episodes), default=0) < indexed_through:
+                return []
+            ids = list(dict.fromkeys(turn_id for episode in episodes for turn_id in episode.turn_ids))
+            turns = self._visible_turn_rows(connection, scope, ids, None, None) if ids else []
+            sequences = validate_episode_sources(scope, episodes, map(_load_turn, turns))
+            existing = {row["episode_id"] for row in current}
+            removed = sorted(existing - {episode.episode_id for episode in episodes})
+            if removed:
+                connection.executemany("DELETE FROM episodes WHERE episode_id = ?", ((key,) for key in removed))
+            for episode in episodes:
+                if episode.episode_id in existing:
+                    continue
+                cursor = connection.execute(
+                    """INSERT INTO episodes (episode_id, tenant_id, user_id, project_id, task_id, session_id,
+                                             agent_id, start_turn_seq, end_turn_seq, created_at, content, token_count)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (episode.episode_id, *_scope_values(scope), episode.agent_id, episode.start_turn_seq,
+                     episode.end_turn_seq, _timestamp(episode.created_at), episode.content, episode.token_count),
+                )
+                connection.executemany(
+                    "INSERT INTO episode_turns (episode_id, turn_id, turn_seq) VALUES (?, ?, ?)",
+                    ((episode.episode_id, turn_id, sequences[turn_id]) for turn_id in episode.turn_ids),
+                )
+                connection.execute("INSERT INTO episodes_fts (rowid, lexemes, identifiers) VALUES (?, ?, ?)",
+                                   (cursor.lastrowid, *index_terms(episode.content)))
+        return removed
+
+    def list_session_episodes(self, scope: Scope) -> list[Episode]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT {_EPISODE_COLUMNS} FROM episodes e WHERE {_EPISODE_SCOPE_MATCH} AND e.session_id = ?
+                    ORDER BY e.start_turn_seq, e.end_turn_seq, e.episode_id""", _scope_values(scope),
+            ).fetchall()
+        return [_load_episode(row) for row in rows]
+
+    def get_episodes_for_turn(self, scope: Scope, turn_id: str) -> list[Episode]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT {_EPISODE_COLUMNS} FROM episode_turns et JOIN episodes e ON e.episode_id = et.episode_id
+                    WHERE et.turn_id = ? AND {_EPISODE_SCOPE_MATCH}
+                    ORDER BY e.start_turn_seq, e.end_turn_seq, e.episode_id""",
+                (turn_id, *_scope_values(scope)[:4]),
+            ).fetchall()
+        return [_load_episode(row) for row in rows]
+
+    def get_episodes(self, scope: Scope, episode_ids: Sequence[str]) -> list[Episode]:
+        if not episode_ids:
+            return []
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT {_EPISODE_COLUMNS} FROM json_each(?) ids JOIN episodes e ON e.episode_id = ids.value
+                    WHERE {_EPISODE_SCOPE_MATCH} ORDER BY CAST(ids.key AS INTEGER)""",
+                (json.dumps(list(episode_ids)), *_scope_values(scope)[:4]),
+            ).fetchall()
+        return [_load_episode(row) for row in rows]
+
+    def search_episodes_fts(self, scope: Scope, query: str, limit: int = 10) -> list[Episode]:
+        expression = match_expression(query)
+        if not expression or limit <= 0:
+            return []
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT {_EPISODE_COLUMNS} FROM episodes_fts JOIN episodes e ON e.episode_seq = episodes_fts.rowid
+                    WHERE episodes_fts MATCH ? AND {_EPISODE_SCOPE_MATCH}
+                    ORDER BY bm25(episodes_fts), e.end_turn_seq DESC, e.episode_id LIMIT ?""",
+                (expression, *_scope_values(scope)[:4], limit),
+            ).fetchall()
+        return [_load_episode(row) for row in rows]
+
     @staticmethod
     def _load_summary(row: sqlite3.Row, scope: Scope) -> SessionSummary:
         return SessionSummary(
@@ -816,15 +924,35 @@ class SQLiteRepository:
         with self._connection() as connection:
             return self._inactive_source_ids(connection, scope, turn_ids)
 
+    def multi_source_memory_ids(self, scope: Scope, memory_ids: Sequence[str]) -> set[str]:
+        if not memory_ids:
+            return set()
+        with self._connection() as connection:
+            return {row["memory_id"] for row in connection.execute(
+                """SELECT memory_id FROM memory_sources
+                   WHERE memory_id IN (SELECT value FROM json_each(?))
+                   GROUP BY memory_id HAVING COUNT(DISTINCT source_turn_id) > 1""",
+                (json.dumps(list(memory_ids)),),
+            )}
+
     @staticmethod
     def _inactive_source_ids(connection: sqlite3.Connection, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
-        return {row["source_turn_id"] for row in connection.execute(
-            """SELECT m.source_turn_id FROM memories m JOIN turns t ON t.turn_id = m.source_turn_id
-               WHERE t.tenant_id = ? AND t.user_id = ? AND t.project_id = ? AND t.task_id = ?
-                 AND m.scope_tenant_id = t.tenant_id AND m.scope_user_id = t.user_id
-                 AND m.scope_project_id = t.project_id AND m.scope_task_id = t.task_id
-                 AND m.is_tombstone = 0 AND m.source_turn_id IN (SELECT value FROM json_each(?))
-               GROUP BY m.source_turn_id
+        return {row["turn_id"] for row in connection.execute(
+            """WITH requested AS (
+                   SELECT turn_id, tenant_id, user_id, project_id, task_id, session_id FROM turns
+                   WHERE tenant_id = ? AND user_id = ? AND project_id = ? AND task_id = ?
+                     AND turn_id IN (SELECT value FROM json_each(?))
+               ), cited AS (
+                   SELECT t.turn_id, m.memory_id FROM requested t JOIN memories m ON m.source_turn_id = t.turn_id
+                   UNION ALL
+                   SELECT t.turn_id, ms.memory_id FROM requested t JOIN memory_sources ms ON ms.source_turn_id = t.turn_id
+               )
+               SELECT t.turn_id FROM cited c JOIN requested t ON c.turn_id = t.turn_id
+               JOIN memories m ON m.memory_id = c.memory_id
+               WHERE m.scope_tenant_id = t.tenant_id AND m.scope_user_id = t.user_id AND m.is_tombstone = 0
+                 AND (m.visibility = 'user' OR (m.scope_project_id = t.project_id AND m.scope_task_id = t.task_id
+                      AND (m.visibility <> 'session' OR m.scope_session_id = t.session_id)))
+               GROUP BY t.turn_id
                HAVING COUNT(*) FILTER (WHERE m.status = 'active') = 0""",
             (*_scope_values(scope)[:4], json.dumps(list(turn_ids))),
         )}
@@ -890,13 +1018,14 @@ class SQLiteRepository:
         *,
         task_state: bool = False,
         created_by: str = "explicit_api",
+        merge: bool = False,
     ) -> MemoryWriteResult:
         if task_state and change.memory_type != "task_state":
             raise ValueError("Task-state writes require memory_type=task_state")
         self._validate_write(change)
         with self._connection(write=True) as connection:
             self._verify_write_source(connection, scope, change)
-            return self._persist_change(connection, scope, change, created_by)
+            return self._persist_change(connection, scope, change, created_by, merge=merge)
 
     @staticmethod
     def _validate_write(change: MemoryWrite) -> None:
@@ -974,6 +1103,7 @@ class SQLiteRepository:
         created_by: str,
         decision: ConsolidationDecision | None = None,
         batch_blocks: dict[str, tuple[int, set[str]]] | None = None,
+        *, merge: bool = False,
     ) -> MemoryWriteResult:
         scope_key = _scope_key(scope, change.visibility)
         target = decision.target_memory_id if decision else None
@@ -992,7 +1122,7 @@ class SQLiteRepository:
         stamp = _timestamp()
         confidence = decision.confidence if decision else None
         background_reason = decision.reason if decision else ""
-        action = decision.action if decision else ("UPDATE" if active else "ADD")
+        action = decision.action if decision else ("MERGE" if merge else "UPDATE" if active else "ADD")
         reason = background_reason or ("Explicit replacement" if active else "Explicit write")
         changed_target = target is not None and target != active_id
         if change.expected_version != expected or change.source_turn_seq < state.watermark or changed_target:
@@ -1005,8 +1135,20 @@ class SQLiteRepository:
                 reason += ", target memory is no longer active in this scope"
         elif decision and action != "NOOP" and block_type and confidence < 0.6:
             action, reason = "NOOP", f"Core memory requires confidence >= 0.6 (received {confidence:g})"
-        elif decision and ((action == "ADD" and active) or (action in {"UPDATE", "DELETE"} and not active)):
+        elif (decision and action == "ADD" and active) or (action in {"UPDATE", "MERGE", "DELETE"} and not active):
             action, reason = "NOOP", "The requested change does not match the current state"
+        elif action == "MERGE":
+            if change.memory_type not in MERGE_MEMORY_TYPES:
+                action, reason = "UPDATE", "Single-valued memories must replace their prior value"
+            else:
+                try:
+                    content, value = combine_memory(active["content"], _load_memory(active).value, change.content, change.value)
+                    change = change.model_copy(update={"content": content, "value": value})
+                    reason = background_reason or "Combined compatible memory values"
+                except ConflictingValues:
+                    action, reason = "UPDATE", "Conflicting values require replacement"
+                except MergeTooLarge:
+                    action, reason = "NOOP", "The combined memory exceeds the content limit"
 
         if action in {"NOOP", "REJECTED_STALE"}:
             audit = self._audit(
@@ -1042,6 +1184,11 @@ class SQLiteRepository:
         memory = self._insert_memory(
             connection, scope, scope_key, change, value, created_by, new_id, version, stamp, deleting=deleting,
         )
+        if not deleting:
+            connection.execute("INSERT INTO memory_sources VALUES (?, ?, ?)",
+                               (new_id, change.source_turn_id, change.source_turn_seq))
+        if action == "MERGE":
+            self._inherit_memory_provenance(connection, new_id, active_id, change.source_turn_id)
         old_memory = _load_memory(connection.execute(
             "SELECT * FROM memories WHERE memory_id = ?", (active_id,)
         ).fetchone()) if active else None
@@ -1056,6 +1203,27 @@ class SQLiteRepository:
             connection, change, scope_key, action, new_id, active_id, reason, stamp, created_by, confidence,
         )
         return MemoryWriteResult(memory=memory, audit=audit, core_block=core_block, old_memory=old_memory)
+
+    @staticmethod
+    def _inherit_memory_provenance(
+        connection: sqlite3.Connection, memory_id: str, prior_id: str, source_turn_id: str,
+    ) -> None:
+        connection.execute("""INSERT INTO memory_sources (memory_id, source_turn_id, source_turn_seq)
+            SELECT ?, source_turn_id, source_turn_seq FROM memory_sources WHERE memory_id = ?
+            UNION SELECT ?, source_turn_id, source_turn_seq FROM memories WHERE memory_id = ?
+            ON CONFLICT (memory_id, source_turn_id) DO NOTHING""", (memory_id, prior_id, memory_id, prior_id))
+        connection.execute("""INSERT INTO entity_edges (entity_id, target_kind, target_id, relation, source_turn_seq, weight)
+            SELECT entity_id, 'memory', ?, relation, source_turn_seq, weight FROM entity_edges
+            WHERE (target_kind = 'memory' AND target_id = ?) OR (target_kind = 'turn' AND target_id = ?)
+            ORDER BY target_kind ON CONFLICT (entity_id, target_kind, target_id) DO NOTHING""",
+                           (memory_id, prior_id, source_turn_id))
+        spans = connection.execute("""SELECT * FROM temporal_spans
+            WHERE (target_kind = 'memory' AND target_id = ?) OR (target_kind = 'turn' AND target_id = ?)
+            ORDER BY source_turn_seq, span_id""", (prior_id, source_turn_id))
+        connection.executemany("""INSERT INTO temporal_spans (span_id, scope_key, tenant_id, user_id, project_id, task_id,
+            target_kind, target_id, source_turn_seq, span_kind, granularity, start_ms, end_ms, anchor_text)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (span_id) DO NOTHING""",
+                               inherited_temporal_rows(spans, memory_id))
 
     @staticmethod
     def _verify_write_source(connection: sqlite3.Connection, scope: Scope, change: MemoryWrite) -> None:
@@ -1667,8 +1835,8 @@ class SQLiteRepository:
             results = []
             batch_blocks = {}
             for decision in decisions:
-                if decision.action in {"ADD", "UPDATE"} and not decision.content:
-                    raise ValueError("ADD and UPDATE consolidation decisions require content")
+                if decision.action in {"ADD", "UPDATE", "MERGE"} and not decision.content:
+                    raise ValueError("Memory writes require content")
                 value = {"value": decision.value} if "value" in decision.model_fields_set else {}
                 change = MemoryWrite(
                     expected_version=decision.expected_version,

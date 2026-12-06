@@ -43,3 +43,18 @@ def test_numeric_quote_accepts_normalized_value(quote, number):
 ])
 def test_numeric_quote_rejects_fabricated_or_partial_value(quote, number, raw):
     assert not quote_supports(candidate(quote, number), raw)
+
+
+@pytest.mark.parametrize("value", [
+    ["pottery", {"secondary": "hiking"}],
+    {"activities": ["pottery", "hiking"]},
+])
+def test_nested_json_values_require_each_leaf_in_the_source_quote(value):
+    quote = "I enjoy pottery and hiking."
+    item = candidate(quote, value)
+    assert quote_supports(item, quote)
+    missing = candidate(quote, {"activities": ["pottery", "cycling"]})
+    assert not quote_supports(missing, quote)
+    assert not quote_supports(candidate(quote, []), quote)
+    assert not quote_supports(candidate(quote, {}), quote)
+    assert not quote_supports(candidate(quote, ["pottery", "   "]), quote)

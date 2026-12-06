@@ -10,8 +10,8 @@ Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 QueryMode = Literal["current", "as_of", "history"]
 Visibility = Literal["user", "task", "session"]
 MemoryType = Literal["preference", "task_state", "fact", "decision"]
-Action = Literal["ADD", "UPDATE", "DELETE", "NOOP", "REJECTED_STALE"]
-DecisionAction = Literal["ADD", "UPDATE", "DELETE", "NOOP"]
+Action = Literal["ADD", "UPDATE", "MERGE", "DELETE", "NOOP", "REJECTED_STALE"]
+DecisionAction = Literal["ADD", "UPDATE", "MERGE", "DELETE", "NOOP"]
 ChatStrategy = Literal["memweave", "recent_truncate"]
 TargetKind = Literal["memory", "turn"]
 SpanKind = Literal["recorded", "event"]
@@ -39,6 +39,16 @@ class Turn(BaseModel):
     content: str
     token_count: int
     created_at: datetime
+
+
+class Episode(Scope):
+    episode_id: str
+    turn_ids: list[str]
+    start_turn_seq: int
+    end_turn_seq: int
+    created_at: datetime
+    content: str
+    token_count: int
 
 
 class CoreBlock(BaseModel):
@@ -112,6 +122,11 @@ class VectorHit(BaseModel):
 
 class TurnVectorHit(BaseModel):
     turn_id: str
+    score: float
+
+
+class EpisodeVectorHit(BaseModel):
+    episode_id: str
     score: float
 
 
@@ -297,14 +312,17 @@ class _TemporalTelemetry(BaseModel):
     def _serialize(self, handler):
         result = handler(self)
         # Existing evidence streams omit the new keys when the channel did not run.
-        return {key: value for key, value in result.items() if value is not None or not key.startswith("temporal_")}
+        return {key: value for key, value in result.items()
+                if value is not None or (not key.startswith(("temporal_", "episode_")) and key != "expanded_queries")}
 
 
 class Evidence(_TemporalTelemetry):
-    kind: Literal["memory", "turn", "core"]
+    kind: Literal["memory", "turn", "core", "episode"]
     layer: str
     memory_id: str | None = None
     turn_id: str | None = None
+    episode_id: str | None = None
+    episode_turn_ids: list[str] | None = None
     paired_turn_id: str | None = None
     paired_candidate: "Evidence | None" = None
     source_turn_seq: int | None = None
@@ -329,6 +347,9 @@ class EvidenceTrace(_TemporalTelemetry):
     disposition: Literal["omitted", "truncated", "selected", "observed"] = "omitted"
     drop_reason: str | None = None
     turn_id: str | None = None
+    episode_id: str | None = None
+    episode_turn_ids: list[str] | None = None
+    expanded_queries: list[str] | None = None
     memory_id: str | None = None
     slot_key: str | None = None
     rank: int | None = None
@@ -372,6 +393,15 @@ class LocalFollowupTelemetry(BaseModel):
     error: str | None = None
 
 
+class QueryExpansionTelemetry(BaseModel):
+    triggered: bool = False
+    trigger_reason: Literal["structure", "weak_dense"] | None = None
+    status: Literal["skipped", "expanded", "fallback"] = "skipped"
+    expanded_queries: list[str] = Field(default_factory=list)
+    usage: TokenUsage | None = None
+    latency_ms: float | None = None
+
+
 class AssemblyTelemetry(BaseModel):
     query_mode: QueryMode = "current"
     max_tokens: int
@@ -383,6 +413,7 @@ class AssemblyTelemetry(BaseModel):
     injected: list[Evidence] = Field(default_factory=list)
     evidence_trace: list[EvidenceTrace] | None = None
     local_followup: LocalFollowupTelemetry | None = None
+    query_expansion: QueryExpansionTelemetry | None = None
     direct_answer_reason: Literal["confident", "low_evidence"] | None = None
     compact_read_tools: bool = False
     tool_rounds: int = 0
@@ -400,3 +431,10 @@ class AssemblyTelemetry(BaseModel):
     summary_version: int | None = None
     cleared_tool_results: list[ToolResultRef] = Field(default_factory=list)
     archived_tool_results: list[ToolResultRef] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        result = handler(self)
+        if result.get("query_expansion") is None:
+            result.pop("query_expansion", None)
+        return result

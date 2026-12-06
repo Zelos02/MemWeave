@@ -14,11 +14,12 @@ from uuid import uuid4
 import portalocker
 from qdrant_client import QdrantClient, models
 
-from memweave.schemas import Memory, Scope, Turn, TurnVectorHit, VectorHit
+from memweave.schemas import Episode, EpisodeVectorHit, Memory, Scope, Turn, TurnVectorHit, VectorHit
 
 
 _COLLECTION = "memories"
 _TURNS_COLLECTION = "turns"
+_EPISODES_COLLECTION = "episodes"
 _TASK_SCOPE_FIELDS = ("tenant_id", "user_id", "project_id", "task_id")
 _BATCH_SIZE = 256
 _GENERATION = re.compile(r"index-(?:initial|[0-9a-f]{32})")
@@ -74,6 +75,15 @@ def _turn_point(turn: Turn, vector: list[float]) -> models.PointStruct:
     return models.PointStruct(
         id=turn.turn_id, vector=vector,
         payload={field: getattr(turn, field) for field in (*_TASK_SCOPE_FIELDS, "session_id", "turn_seq")},
+    )
+
+
+def _episode_point(episode: Episode, vector: list[float]) -> models.PointStruct:
+    _validate_vector(vector)
+    return models.PointStruct(
+        id=episode.episode_id,
+        vector=vector,
+        payload={field: getattr(episode, field) for field in (*_TASK_SCOPE_FIELDS, "session_id")},
     )
 
 
@@ -178,8 +188,8 @@ class _QdrantIndex:
                 self._collection, count_filter=scope_filter, exact=True,
             ).count)
 
-    def turn_vectors(self, scope_filter: models.Filter, turn_ids: Sequence[str]) -> dict[str, list[float]]:
-        ids = list(dict.fromkeys(turn_ids))
+    def vectors(self, scope_filter: models.Filter, point_ids: Sequence[str]) -> dict[str, list[float]]:
+        ids = list(dict.fromkeys(point_ids))
         with self._mutex:
             client = self._client
             if client is None or not ids or not self._exists(client):
@@ -193,6 +203,17 @@ class _QdrantIndex:
                 )
                 vectors.update((str(point.id), point.vector) for point in points if isinstance(point.vector, list))
             return vectors
+
+    def delete(self, scope_filter: models.Filter, point_ids: Sequence[str]) -> None:
+        ids = list(dict.fromkeys(point_ids))
+        with self._mutex:
+            client = self._client
+            if client is None or not ids or not self._exists(client):
+                return
+            for start in range(0, len(ids), _BATCH_SIZE):
+                condition = models.HasIdCondition(has_id=ids[start:start + _BATCH_SIZE])
+                selector = models.FilterSelector(filter=models.Filter(must=[*scope_filter.must, condition]))
+                client.delete(self._collection, points_selector=selector, wait=True)
 
     def rebuild(self, points: list[models.PointStruct], dimension: int | None) -> None:
         with self._mutex:
@@ -333,6 +354,12 @@ class QdrantVectorStore:
             # Independent local generations let each derived collection be rebuilt without rewriting the other.
             turns_path = self.path / "turns" if not url else path
             self._turns = _QdrantIndex(turns_path, f"{collection}_turns" if url else _TURNS_COLLECTION, client)
+            try:
+                episodes_path = self.path / "episodes" if not url else path
+                self._episodes = _QdrantIndex(episodes_path, f"{collection}_episodes" if url else _EPISODES_COLLECTION, client)
+            except BaseException:
+                self._turns.close(close_client=not self._remote)
+                raise
         except BaseException:
             self._memories.close()
             raise
@@ -379,10 +406,42 @@ class QdrantVectorStore:
         return self._turns.has_points(_turn_scope_filter(scope) if scope is not None else None)
 
     def get_turn_vectors(self, scope: Scope, turn_ids: Sequence[str]) -> dict[str, list[float]]:
-        return self._turns.turn_vectors(_turn_scope_filter(scope), turn_ids)
+        return self._turns.vectors(_turn_scope_filter(scope), turn_ids)
+
+    def upsert_episodes(self, entries: Iterable[tuple[Episode, list[float]]]) -> int:
+        points, dimension = _points(entries, _episode_point, None)
+        if points and dimension is not None:
+            self._episodes.upsert(points, dimension)
+        return len(points)
+
+    def search_episodes(self, scope: Scope, vector: list[float], limit: int) -> list[EpisodeVectorHit]:
+        if limit < 1 or not any(vector):
+            return []
+        _validate_vector(vector)
+        return [
+            EpisodeVectorHit(episode_id=str(point.id), score=point.score)
+            for point in self._episodes.search(_turn_scope_filter(scope), vector, limit, with_payload=False)
+        ]
+
+    def rebuild_episodes(self, entries: Iterable[tuple[Episode, list[float]]], dimension: int | None) -> int:
+        points, dimension = _points(entries, _episode_point, dimension)
+        self._episodes.rebuild(points, dimension)
+        return len(points)
+
+    def has_episode_vectors(self, scope: Scope | None = None) -> bool:
+        return self._episodes.has_points(_turn_scope_filter(scope) if scope is not None else None)
+
+    def get_episode_vectors(self, scope: Scope, episode_ids: Sequence[str]) -> dict[str, list[float]]:
+        return self._episodes.vectors(_turn_scope_filter(scope), episode_ids)
+
+    def delete_episodes(self, scope: Scope, episode_ids: Sequence[str]) -> None:
+        self._episodes.delete(_turn_scope_filter(scope), episode_ids)
 
     def close(self) -> None:
         try:
-            self._turns.close(close_client=not self._remote)
+            self._episodes.close(close_client=not self._remote)
         finally:
-            self._memories.close()
+            try:
+                self._turns.close(close_client=not self._remote)
+            finally:
+                self._memories.close()

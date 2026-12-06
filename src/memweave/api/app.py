@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
 
 from memweave import __version__
 from memweave.agent.chat import TOOLS, ChatAgent, state_change
+from memweave.core.query_expansion import QueryExpander
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter
 from memweave.core.compactor import Compactor, FakeCompactor
@@ -188,6 +189,7 @@ def create_app(
     allow_explicit_writes: bool | None = None,
     reranker: Reranker | None = None,
     provider_transport: httpx.AsyncBaseTransport | None = None,
+    query_expansion_model: ConsolidationModel | None = None,
 ):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -228,7 +230,8 @@ def create_app(
                         ranking_model = OpenAIReranker(client, config.rerank, provider_metrics)
                     memory = MemoryService(repo, vectors, vector_model, ranking_model,
                                            enable_entity_graph=config.enable_entity_graph,
-                                           enable_temporal_index=config.enable_temporal_index)
+                                           enable_temporal_index=config.enable_temporal_index,
+                                           enable_episode_index=config.enable_episode_index)
                     counter = (
                         TokenCounter(config.token_encoding, calibrated=True) if config.mode == "openai" else TokenCounter()
                     )
@@ -240,6 +243,15 @@ def create_app(
                         FakeCompactor(counter) if config.mode == "fake"
                         else OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
                     )
+                    query_expander = None
+                    if config.mode == "openai" and config.enable_query_expansion:
+                        expansion_model = query_expansion_model
+                        if expansion_model is None and llm is None and all((config.consolidation.base_url,
+                                                                           config.consolidation.api_key,
+                                                                           config.consolidation.model)):
+                            expansion_model = OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
+                        if expansion_model is not None:
+                            query_expander = QueryExpander(expansion_model)
                     compactor = Compactor(repo, compaction_model, counter, config, counter(json_text(TOOLS)))
                     worker = ConsolidationWorker(
                         memory, consolidation_model, compactor, automatic=config.auto_consolidate,
@@ -257,6 +269,7 @@ def create_app(
                             config.allow_explicit_writes if allow_explicit_writes is None else allow_explicit_writes
                         ),
                         default_profile=profiles.default,
+                        query_expander=query_expander,
                     )
                     if start_worker:
                         await worker.start()

@@ -19,8 +19,8 @@ def test_fifth_ranked_pair_borrows_budget_without_enlarging_the_tail(monkeypatch
     head = [turn(f"head-{rank}", rank, "Archive details " * 40) for rank in range(1, 5)]
     companion = turn("fifth-source", 5, "The third item is a sapphire coat.")
     fifth = turn("fifth", 6, "I recorded that coat.", role="assistant")
-    tail = turn("sixth", 7, "Tail.")
-    archive = [*head, fifth, tail]
+    tail = turn("tail", 7, "Tail.")
+    archive = [*head, head[0], fifth, tail]
     pairs = {fifth.turn_id: companion}
 
     control = assembler.assemble(user, [], [], [], [], [], [], trace=[])
@@ -62,13 +62,13 @@ def test_65_percent_recovers_full_fifth_quote_after_55_percent_truncation(monkey
     baseline = assembler.assemble(user, [], [], [], [], [], [], trace=[])
     with monkeypatch.context() as patch:
         patch.setattr(budget, "L3_TOP_EVIDENCE_SOFT_PERCENT", 55)
-        assembler.add_archival(baseline, user, [*head, fifth, sixth], {})
+        assembler.add_archival(baseline, user, [*head, head[0], fifth, sixth], {})
     old_quote = next(item for item in injected(baseline, "L3") if item.turn_id == fifth.turn_id)
     assert fifth.turn_id in baseline.telemetry.truncated_turn_ids
     assert quote not in old_quote.content
 
     prompt = assembler.assemble(user, [], [], [], [], [], [], trace=[])
-    assembler.add_archival(prompt, user, [*head, fifth, sixth], {})
+    assembler.add_archival(prompt, user, [*head, head[0], fifth, sixth], {})
     info = prompt.telemetry
     assert budget.L3_TOP_EVIDENCE_SOFT_PERCENT == 65
     assert budget.L3_SOFT_PERCENT == 45

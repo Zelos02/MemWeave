@@ -1,5 +1,7 @@
 """Authoritative writes and retrieval over the storage interfaces."""
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import re
@@ -10,16 +12,19 @@ from datetime import UTC, datetime
 from functools import cache, partial
 from math import isfinite
 from time import perf_counter
+from typing import TYPE_CHECKING
 
 from memweave.llm import Embedding, Reranker
 from memweave.schemas import (
-    Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult, QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
+    Episode, EpisodeVectorHit, Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult, QueryExpansionTelemetry,
+    QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
 )
 from memweave.storage.base import StorageRepository, VectorStore
 from memweave.storage.lexical import _HAN, index_terms
 
 from .budget import can_cite_source, memory_evidence, turn_evidence
 from .entities import _singular, extract_local_entities
+from .episodes import EpisodeMatch, build_episodes
 from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
 from .router import route_query
 from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
@@ -27,6 +32,9 @@ from .temporal import (
     datetime_to_ms, extract_temporal_mentions, recorded_datetime, resolve_temporal_query,
     temporal_query_terms,
 )
+
+if TYPE_CHECKING:
+    from .query_expansion import QueryExpander
 
 logger = logging.getLogger(__name__)
 MAX_FRESHNESS_BONUS = 0.002
@@ -37,10 +45,18 @@ GRAPH_EXTRA_RERANK_SLOTS = 6
 TEMPORAL_CHANNEL_LIMIT = 15
 TEMPORAL_BOOST_WEIGHT = 0.25
 TEMPORAL_EXTRA_RERANK_SLOTS = 6
+EPISODE_EXTRA_RERANK_SLOTS = 6
+EPISODE_CHANNEL_LIMIT = 18
+EPISODE_ASSEMBLY_LIMIT = 2
+EXPANSION_EXTRA_RERANK_SLOTS = 6
+EXPANSION_ASSEMBLY_LIMIT = 2
+EXPANSION_PROTECTED_PRIMARIES = 2
 _HAN_LETTER = re.compile(rf"[{_HAN}]").fullmatch
 MIN_ARCHIVAL_KEEP = 3
 CHANNEL_LIMIT = 25
 DENSE_TURN_RESERVE = 6
+DENSE_MEMORY_RESERVE = 4
+RAW_TURN_PREFER_MARGIN = 0.15
 ADJACENT_ANCHOR_LIMIT = 4
 ADJACENT_MIN_RERANK_SCORE = 0.48
 ADJACENT_QUESTION_MIN_SCORE = 0.60
@@ -140,7 +156,9 @@ def _promote_question_anchor(
     return ranked
 
 
-def _target(item: Evidence) -> Target:
+def _target(item: Evidence) -> Target | tuple[str, str]:
+    if item.kind == "episode":
+        return ("episode", item.episode_id)
     return ("memory", item.memory_id) if item.kind == "memory" else ("turn", item.turn_id)
 
 
@@ -149,18 +167,37 @@ def _protected_dense_turn(item: Evidence) -> bool:
             and item.dense_rank is not None and item.dense_rank <= DENSE_TURN_RESERVE)
 
 
+def _protected_dense_candidate(item: Evidence) -> bool:
+    if _protected_dense_turn(item):
+        return True
+    return (item.kind == "memory" and item.fts_rank is None
+            and item.dense_rank is not None and item.dense_rank <= DENSE_MEMORY_RESERVE)
+
+
 def _head_with_dense_reserve(ranked: list[Evidence], limit: int) -> list[Evidence]:
-    """Keep the strongest eligible Dense-only turns inside the existing limit."""
-    reserved = sum(_protected_dense_turn(item) for item in ranked)
+    """Keep the strongest eligible Dense-only candidates inside the existing limit."""
+    reserved = sum(_protected_dense_candidate(item) for item in ranked)
     room = limit - reserved
     head = []
     for item in ranked:
-        if _protected_dense_turn(item):
+        if _protected_dense_candidate(item):
             head.append(item)
         elif room > 0:
             head.append(item)
             room -= 1
     return head
+
+
+def _interleave_scores(ranked: list[Evidence], supplemental: list[Evidence]) -> list[Evidence]:
+    """Insert supplemental results without disturbing the other arms' order."""
+    pending = list(supplemental)
+    result = []
+    for item in ranked:
+        while (pending and pending[0].rerank_score is not None and isfinite(pending[0].rerank_score)
+               and (item.rerank_score is None or pending[0].rerank_score > item.rerank_score)):
+            result.append(pending.pop(0))
+        result.append(item)
+    return [*result, *pending]
 
 
 def _merge_graph_rank(
@@ -305,6 +342,7 @@ def _record_candidate(
         disposition="observed" if stage == "pre_rerank" else "selected" if drop_reason is None else "omitted",
         turn_id=item.turn_id if source_visible else None, paired_turn_id=item.paired_turn_id if source_visible else None,
         memory_id=item.memory_id, slot_key=item.slot_key, rank=rank, rerank_score=item.rerank_score,
+        episode_id=item.episode_id, episode_turn_ids=item.episode_turn_ids,
         graph_rank=item.graph_rank, graph_score=item.graph_score, graph_path=graph_path,
         temporal_rank=item.temporal_rank, temporal_score=item.temporal_score,
     ))
@@ -329,32 +367,36 @@ def _materialize_visible_memory(row, cached: Memory | None) -> Memory:
 class MemoryService:
     def __init__(self, repo: StorageRepository, vectors: VectorStore, embedding: Embedding,
                  reranker: Reranker | None = None, *, enable_entity_graph: bool = False,
-                 enable_temporal_index: bool = False):
+                 enable_temporal_index: bool = False, enable_episode_index: bool = False):
         self.repo, self.vectors, self.embedding = repo, vectors, embedding
         self.reranker = reranker
         self.enable_entity_graph = enable_entity_graph
         self.enable_temporal_index = enable_temporal_index
+        self.enable_episode_index = enable_episode_index
         self.index_write = asyncio.Lock()
         self.turn_index_write = asyncio.Lock()
+        self.episode_index_write = asyncio.Lock()
 
     async def write(
-        self, scope: Scope, change: MemoryWrite, *, task_state=False, created_by="explicit_api"
+        self, scope: Scope, change: MemoryWrite, *, task_state=False, created_by="explicit_api", merge=False,
     ) -> MemoryWriteResult:
         result = await asyncio.to_thread(
             self.repo.write_memory, scope, change, task_state=task_state, created_by=created_by,
+            **({"merge": True} if merge else {}),
         )
         await self.sync_results([result])
-        if self.enable_temporal_index and result.memory is not None and result.audit.action in {"ADD", "UPDATE"}:
+        if self.enable_temporal_index and result.memory is not None and result.audit.action in {"ADD", "UPDATE", "MERGE"}:
             try:
                 source = await asyncio.to_thread(self.repo.get_source_turn, scope, change.source_turn_id)
-                await asyncio.to_thread(self.index_temporal_target, scope, result.memory, source=source)
+                content = change.content if result.audit.action == "MERGE" else None
+                await asyncio.to_thread(self.index_temporal_target, scope, result.memory, source=source, content=content)
             except Exception:
                 logger.warning("Derived temporal index update failed for memory; authoritative data was committed",
                                exc_info=True)
         return result
 
     async def sync_results(self, results: list[MemoryWriteResult]) -> None:
-        memories = [entry.memory for entry in results if entry.memory and entry.audit.action in {"ADD", "UPDATE"}]
+        memories = [entry.memory for entry in results if entry.memory and entry.audit.action in {"ADD", "UPDATE", "MERGE"}]
         if not memories:
             return
         try:
@@ -396,7 +438,9 @@ class MemoryService:
         temporal_query: TemporalQuery | None = None,
         adjacent_turns: dict[str, list[Turn]] | None = None,
         backreference_turn_ids: set[str] | None = None,
-    ) -> tuple[list[Evidence], list[Memory | Turn], dict[str, Turn], dict[str, Turn]]:
+        query_expander: QueryExpander | None = None,
+        expansion: QueryExpansionTelemetry | None = None,
+    ) -> tuple[list[Evidence], list[Memory | Turn | EpisodeMatch], dict[str, Turn], dict[str, Turn]]:
         """Retrieve the joint ranking and L3 shortlist, optionally collecting neighbor turns by source ID."""
         if self.enable_temporal_index:
             if temporal_query is None:
@@ -406,14 +450,27 @@ class MemoryService:
         if not query.strip() or (not has_memories and not has_history and mode == "current" and temporal_query is None):
             return [], [], {}, {}
 
-        memory_pool = max(25, limit * 4)
+        memory_pool = max(60, limit * 4)
         turn_pool = max(40, min(200, limit * 4 + len(exclude_turn_ids))) if has_history else 0
         memory_fts = asyncio.to_thread(self.repo.search_fts, scope, query, mode, as_of, None, memory_pool)
         memory_dense = has_memories or (has_history and mode != "current")
-        dense = self._dense_routes(scope, query, memory_pool if memory_dense else 0, turn_pool)
+        use_episodes = self.enable_episode_index and has_history
+        dense_args = (scope, query, memory_pool if memory_dense else 0, turn_pool)
+        if use_episodes:
+            dense = self._dense_routes_with_episodes(*dense_args, episode_limit=EPISODE_CHANNEL_LIMIT, trace=trace)
+        else:
+            dense = self._dense_routes(*dense_args)
+        episode_lexical, episode_hits = [], []
         if has_history:
             turns_fts = asyncio.to_thread(self.repo.search_turns_fts, scope, query, turn_pool, exclude_turn_seq=before_seq)
-            lexical, (memory_hits, turn_hits), raw_lexical = await asyncio.gather(memory_fts, dense, turns_fts)
+            requests = [memory_fts, dense, turns_fts]
+            if use_episodes:
+                requests.append(self._episode_lexical(scope, query, trace))
+            lexical, dense_hits, raw_lexical, *episode_lists = await asyncio.gather(*requests)
+            memory_hits, turn_hits, *episode_dense = dense_hits
+            if episode_lists:
+                episode_lexical = episode_lists[0]
+                episode_hits = episode_dense[0]
             (memories, authorized), (turns, raw) = await asyncio.gather(
                 self._score_memories(scope, mode, as_of, None, lexical, memory_hits, before_seq=before_seq, trace=trace),
                 self._score_turns(scope, mode, as_of, before_seq, exclude_turn_ids, raw_lexical, turn_hits, trace=trace),
@@ -425,21 +482,29 @@ class MemoryService:
             )
             turns, raw = [], {}
 
+        expand_current = query_expander is not None and mode == "current" and as_of is None and (has_memories or has_history)
+        top_dense_score = None
+        if expand_current:
+            top_dense_score = max((item.dense_score for item in [*memories, *turns]
+                                   if item.dense_score is not None and isfinite(item.dense_score)), default=None)
         memory_scores = _memory_scores(memories, mode)
         memories.sort(key=lambda item: memory_scores[item.memory_id], reverse=True)
         turns.sort(key=lambda item: item.rrf_score, reverse=True)
+        memory_head = _head_with_dense_reserve(memories, CHANNEL_LIMIT)
         turn_head = _head_with_dense_reserve(turns, CHANNEL_LIMIT)
         if trace is not None:
-            for rank, item in enumerate(memories[CHANNEL_LIMIT:], start=CHANNEL_LIMIT + 1):
-                _record_candidate(trace, item, "memory_channel", "channel_limit", rank=rank,
-                                  source_visible=can_cite_source(authorized[item.memory_id], scope))
+            admitted_memory_ids = {item.memory_id for item in memory_head}
+            for rank, item in enumerate(memories, start=1):
+                if item.memory_id not in admitted_memory_ids:
+                    _record_candidate(trace, item, "memory_channel", "channel_limit", rank=rank,
+                                      source_visible=can_cite_source(authorized[item.memory_id], scope))
             admitted_turn_ids = {item.turn_id for item in turn_head}
             for rank, item in enumerate(turns, start=1):
                 if item.turn_id not in admitted_turn_ids:
                     _record_candidate(trace, item, "turn_channel", "channel_limit", rank=rank)
         use_auxiliary = self.enable_entity_graph or temporal_query is not None
         known = {_target(item): item for item in [*memories, *turns]} if use_auxiliary else {}
-        memories, turns = memories[:CHANNEL_LIMIT], turn_head
+        memories, turns = memory_head, turn_head
         local_memory = memory_scores[memories[0].memory_id] if memories else 1.0
         local_turn = turns[0].rrf_score if turns else 1.0
         # Normalize within a channel so a semantic-only hit can compete with the other channel's hybrid scores.
@@ -496,6 +561,34 @@ class MemoryService:
                 temporal_result.items if temporal_result is not None else [],
                 {key: normalized(row) for key, row in known.items()},
             )
+        episode_matches = {}
+        episode_pool = []
+        if episode_lexical or episode_hits:
+            episode_pool, episode_matches = await asyncio.to_thread(
+                self._score_episodes, scope, mode, as_of, before_seq, exclude_turn_ids,
+                episode_lexical, episode_hits, trace,
+            )
+            rerank_pool = [*rerank_pool, *episode_pool]
+        expansion_pool = []
+        if expand_current:
+            expansion_info = expansion if expansion is not None else QueryExpansionTelemetry()
+            try:
+                sub_queries = await query_expander.expand(query, mode=mode, as_of=as_of,
+                                                         top_dense_score=top_dense_score, telemetry=expansion_info)
+                if sub_queries:
+                    expansion_pool, expansion_memories, expansion_turns = await self._expanded_candidates(
+                        scope, sub_queries, mode, as_of, before_seq, exclude_turn_ids,
+                        memory_pool, turn_pool, memory_dense, [*ranked, *rerank_pool], authorized, trace,
+                    )
+                    authorized.update(expansion_memories)
+                    raw.update(expansion_turns)
+                    rerank_pool = [*rerank_pool, *expansion_pool]
+            except Exception:
+                logger.warning("Query expansion retrieval unavailable; using the original query", exc_info=True)
+                if expansion_info.triggered:
+                    expansion_info.status = "fallback"
+                if trace is not None:
+                    trace.append(EvidenceTrace(stage="expansion_channel", drop_reason="expansion_retrieval_unavailable"))
         graph_paths = graph_result.paths if graph_result is not None else {}
         if trace is not None:
             for rank, item in enumerate(rerank_pool, start=1):
@@ -505,7 +598,8 @@ class MemoryService:
                 if _protected_dense_turn(item):
                     trace.append(EvidenceTrace(stage="dense_reservation", disposition="observed",
                                                turn_id=item.turn_id, rank=item.dense_rank))
-        source_candidates = [*ranked, *rerank_pool] if use_auxiliary and self.reranker is not None else ranked
+        source_candidates = ([*ranked, *rerank_pool]
+                             if (use_auxiliary or expansion_pool) and self.reranker is not None else ranked)
         source_ids = list(dict.fromkeys(
             item.turn_id for item in source_candidates
             if item.kind == "memory" and can_cite_source(authorized[item.memory_id], scope)
@@ -518,18 +612,45 @@ class MemoryService:
         )
         sources_by_id = {turn.turn_id: turn for turn in sources}
         top1_score = 0.0
+        ranked_expansions = []
+        expansion_targets = {_target(item) for item in expansion_pool}
         if self.reranker is not None and len(rerank_pool) > 1:
             ranked = await self._rerank(query, ranked, [
                 memory_rerank_text(authorized[item.memory_id], sources_by_id.get(item.turn_id))
-                if item.kind == "memory" else item.content for item in rerank_pool
+                    if item.kind == "memory" else item.content for item in rerank_pool
             ], pool=rerank_pool)
+            if episode_pool:
+                reranked_episodes = [item for item in ranked if item.kind == "episode"]
+                episode_pool = reranked_episodes or episode_pool
+                ranked = [item for item in ranked if item.kind != "episode"]
+            if expansion_targets:
+                ranked_expansions = [item for item in ranked if _target(item) in expansion_targets
+                                     and item.rerank_score is not None and isfinite(item.rerank_score)]
+                ranked = [item for item in ranked if _target(item) not in expansion_targets]
             top1_score = max(
                 (item.rerank_score for item in ranked
                  if item.rerank_score is not None and isfinite(item.rerank_score)),
                 default=0.0,
             )
 
+        raw_by_source: dict[str, Evidence] = {}
+        for item in ranked:
+            if (item.kind == "turn" and item.turn_id is not None and item.turn_id not in raw_by_source
+                    and item.rerank_score is not None and isfinite(item.rerank_score)):
+                raw_by_source[item.turn_id] = item
+        fact_overlap_ids = [
+            item.memory_id for item in ranked
+            if item.kind == "memory" and item.memory_id is not None and item.turn_id in raw_by_source
+            and authorized[item.memory_id].memory_type == "fact"
+            and authorized[item.memory_id].status == "active"
+            and can_cite_source(authorized[item.memory_id], scope)
+        ]
+        multi_source_ids = (
+            await asyncio.to_thread(self.repo.multi_source_memory_ids, scope, fact_overlap_ids)
+            if fact_overlap_ids and hasattr(self.repo, "multi_source_memory_ids") else set()
+        )
         seen_sources = set()
+        promoted_turns = set()
         distinct = []
         for rank, item in enumerate(ranked, start=1):
             memory = authorized[item.memory_id] if item.kind == "memory" else None
@@ -537,12 +658,26 @@ class MemoryService:
                 item = item.model_copy(update={"turn_id": None, "source_turn_seq": None})
             if item.turn_id is not None:
                 if item.turn_id in seen_sources:
-                    if trace is not None:
+                    if not (item.kind == "turn" and item.turn_id in promoted_turns) and trace is not None:
                         _record_candidate(trace, item, "reranked_pool", "deduped_source", rank=rank)
                     continue
+                if (memory is not None and memory.memory_type == "fact" and memory.status == "active"
+                        and item.memory_id not in multi_source_ids and item.turn_id in raw_by_source
+                        and item.rerank_score is not None and isfinite(item.rerank_score)):
+                    raw_item = raw_by_source[item.turn_id]
+                    if raw_item.rerank_score >= item.rerank_score - RAW_TURN_PREFER_MARGIN:
+                        if trace is not None:
+                            _record_candidate(trace, item, "reranked_pool", "deduped_source", rank=rank)
+                        seen_sources.add(item.turn_id)
+                        promoted_turns.add(item.turn_id)
+                        distinct.append(raw_item.model_copy(
+                            update={"rerank_score": max(item.rerank_score, raw_item.rerank_score)}
+                        ))
+                        continue
                 seen_sources.add(item.turn_id)
             distinct.append(item)
         # A memory can outrank its identical raw source. Only raw representatives expand into a pair.
+        expansion_pairs = {item.turn_id: pairs[item.turn_id] for item in ranked_expansions if item.turn_id in pairs}
         pairs = {item.turn_id: pairs[item.turn_id] for item in distinct if item.kind == "turn" and item.turn_id in pairs}
         ranked = _diversify_sessions(_merge_turn_pairs(distinct, pairs), sources_by_id | raw)
         if adjacent_turns is not None and limit >= ADJACENT_ANCHOR_LIMIT:
@@ -578,7 +713,148 @@ class MemoryService:
                 adjacent_turns.update(neighbors)
                 if backreference_turn_ids is not None and extra is not None:
                     backreference_turn_ids.add(extra)
-        return ranked, selected, sources_by_id, {item.turn_id: pairs[item.turn_id] for item in head if item.turn_id in pairs}
+        if episode_pool:
+            ranked = _interleave_scores(ranked, episode_pool)
+            episode_ranks = {item.episode_id: rank for rank, item in enumerate(ranked, 1) if item.kind == "episode"}
+            supplements = []
+            used_sessions = set()
+            for item in episode_pool:
+                match = episode_matches[item.episode_id]
+                if (item.rerank_score is not None and
+                        (not isfinite(item.rerank_score) or item.rerank_score < max(0.35, top1_score * 0.45))):
+                    if trace is not None:
+                        _record_candidate(trace, item, "episode_shortlist", "rerank_tail_pruned", rank=episode_ranks[item.episode_id])
+                    continue
+                if match.session_id in used_sessions or len(supplements) >= EPISODE_ASSEMBLY_LIMIT:
+                    if trace is not None:
+                        _record_candidate(trace, item, "episode_shortlist", "episode_diversity_limit", rank=episode_ranks[item.episode_id])
+                    continue
+                used_sessions.add(match.session_id)
+                supplements.append(match)
+                if trace is not None:
+                    _record_candidate(trace, item, "selected_for_assembly", None, rank=episode_ranks[item.episode_id])
+            pack_after = min(MIN_ARCHIVAL_KEEP, limit)
+            selected[pack_after:pack_after] = supplements
+        selected_pairs = {item.turn_id: pairs[item.turn_id] for item in head if item.turn_id in pairs}
+        if ranked_expansions:
+            ranked, entries = self._select_expansions(
+                ranked, ranked_expansions, head, authorized, raw, scope, top1_score, trace,
+            )
+            pack_after = min(EXPANSION_PROTECTED_PRIMARIES, limit)
+            selected[pack_after:pack_after] = entries
+            selected_pairs.update({item.turn_id: expansion_pairs[item.turn_id] for item in entries
+                                   if isinstance(item, Turn) and item.turn_id in expansion_pairs})
+        return ranked, selected, sources_by_id, selected_pairs
+
+    async def _expanded_dense(
+        self, scope: Scope, queries: list[str], memory_limit: int, turn_limit: int,
+    ):
+        vectors = await self.embedding.embed(queries)
+        if len(vectors) != len(queries):
+            raise ValueError("Unexpected number of query expansion vectors")
+        return await asyncio.gather(*(
+            asyncio.gather(self._vector_hits(scope, vector, memory_limit, turns=False),
+                           self._vector_hits(scope, vector, turn_limit, turns=True))
+            for vector in vectors
+        ))
+
+    async def _expanded_candidates(
+        self, scope: Scope, queries: list[str], mode: QueryMode, as_of: datetime | None, before_seq: int | None,
+        excluded: set[str], memory_limit: int, turn_limit: int, memory_dense: bool,
+        primary: list[Evidence], primary_memories: dict[str, Memory], trace: list[EvidenceTrace] | None,
+    ) -> tuple[list[Evidence], dict[str, Memory], dict[str, Turn]]:
+        async def lexical(query):
+            memories = asyncio.to_thread(self.repo.search_fts, scope, query, mode, as_of, None, memory_limit)
+            if not turn_limit:
+                return await memories, []
+            turns = asyncio.to_thread(self.repo.search_turns_fts, scope, query, turn_limit, exclude_turn_seq=before_seq)
+            return await asyncio.gather(memories, turns)
+
+        lexical_results, dense_results = await asyncio.gather(
+            asyncio.gather(*(lexical(query) for query in queries)),
+            self._expanded_dense(scope, queries, memory_limit if memory_dense else 0, turn_limit),
+        )
+
+        async def score(lexical_hits, dense_hits):
+            memories, turns = lexical_hits
+            dense_memories, dense_turns = dense_hits
+            guard_trace = [] if trace is not None else None
+            memory_result, turn_result = await asyncio.gather(
+                self._score_memories(scope, mode, as_of, None, memories, dense_memories,
+                                     before_seq=before_seq, trace=guard_trace),
+                self._score_turns(scope, mode, as_of, before_seq, excluded, turns, dense_turns, trace=guard_trace),
+            )
+            return memory_result, turn_result, guard_trace
+
+        scored = await asyncio.gather(*(score(lexical_hits, dense_hits)
+                                        for lexical_hits, dense_hits in zip(lexical_results, dense_results, strict=True)))
+        primary_targets = {_target(item) for item in primary}
+        used_sources = {item.turn_id for item in primary if item.kind == "turn" or
+                        (item.kind == "memory" and can_cite_source(primary_memories[item.memory_id], scope))}
+        best, scores, authorized, raw = {}, {}, {}, {}
+        for (memories, memory_rows), (turns, raw_rows), guard_trace in scored:
+            authorized.update(memory_rows)
+            raw.update(raw_rows)
+            if trace is not None:
+                trace.extend(item.model_copy(update={"stage": "expansion_eligibility"}) for item in guard_trace)
+            for item in [*memories, *turns]:
+                key = _target(item)
+                if item.kind == "memory" and item.turn_id in excluded:
+                    if trace is not None:
+                        _record_candidate(trace, item, "expansion_eligibility", "working_window_source", rank=0,
+                                          source_visible=can_cite_source(authorized[item.memory_id], scope))
+                    continue
+                if key in primary_targets:
+                    continue
+                scores.setdefault(key, []).append(item.rrf_score)
+                if key not in best or item.rrf_score > best[key].rrf_score:
+                    best[key] = item
+
+        # Prefer a strong rank within one subquery, using agreement as a tie-breaker.
+        candidates = sorted(best.values(), key=lambda item: (item.rrf_score, sum(scores[_target(item)])), reverse=True)
+        pool = []
+        for rank, item in enumerate(candidates, 1):
+            citable = item.kind == "turn" or can_cite_source(authorized[item.memory_id], scope)
+            source_id = item.turn_id if citable else None
+            if source_id in used_sources:
+                reason = "deduped_source"
+            elif len(pool) >= EXPANSION_EXTRA_RERANK_SLOTS:
+                reason = "channel_limit"
+            else:
+                reason = None
+                pool.append(item)
+                if source_id is not None:
+                    used_sources.add(source_id)
+            if trace is not None:
+                _record_candidate(trace, item, "expansion_channel", reason, rank=rank, source_visible=citable)
+        return (pool, {item.memory_id: authorized[item.memory_id] for item in pool if item.kind == "memory"},
+                {item.turn_id: raw[item.turn_id] for item in pool if item.kind == "turn"})
+
+    @staticmethod
+    def _select_expansions(ranked, supplemental, head, authorized, raw, scope, top1_score, trace):
+        supplemental = [item.model_copy(update={"turn_id": None, "source_turn_seq": None})
+                        if item.kind == "memory" and not can_cite_source(authorized[item.memory_id], scope) else item
+                        for item in supplemental]
+        ranked = _interleave_scores(ranked, supplemental)
+        protected_sources = {source for item in head for source in (item.turn_id, item.paired_turn_id) if source}
+        supplemental_targets = {_target(item) for item in supplemental}
+        selected = []
+        for rank, item in enumerate(ranked, 1):
+            if _target(item) not in supplemental_targets:
+                continue
+            if item.turn_id in protected_sources:
+                reason = "deduped_source"
+            elif item.rerank_score < max(0.20, top1_score * 0.40):
+                reason = "rerank_tail_pruned"
+            elif len(selected) >= EXPANSION_ASSEMBLY_LIMIT:
+                reason = "expansion_assembly_limit"
+            else:
+                reason = None
+                selected.append(authorized[item.memory_id] if item.kind == "memory" else raw[item.turn_id])
+            if trace is not None:
+                _record_candidate(trace, item, "expansion_shortlist" if reason else "selected_for_assembly", reason,
+                                  rank=rank)
+        return ranked, selected
 
     @staticmethod
     def _adjacent_anchors(head: list[Evidence], visible: dict[str, Turn]) -> dict[str, Turn]:
@@ -854,15 +1130,17 @@ class MemoryService:
     def index_temporal_target(
         self, scope: Scope, target: Turn | Memory, *, source: Turn | None = None,
         explicit_occurred: tuple[str | None, str | None] = (None, None),
+        content: str | None = None,
     ) -> int:
-        if not target.content.strip():
+        content = target.content if content is None else content
+        if not content.strip():
             return 0
         if isinstance(target, Turn):
             kind, key, seq, created_at = "turn", target.turn_id, target.turn_seq, target.created_at
         else:
             kind, key, seq, created_at = "memory", target.memory_id, target.source_turn_seq, target.valid_from
         anchor = (recorded_datetime(source.content) or source.created_at) if source is not None else None
-        spans = extract_temporal_mentions(target.content, fallback_created_at=created_at, recorded_anchor=anchor,
+        spans = extract_temporal_mentions(content, fallback_created_at=created_at, recorded_anchor=anchor,
                                           explicit_occurred=explicit_occurred)
         return self.repo.upsert_temporal_spans(scope, kind, key, seq, spans)
 
@@ -940,6 +1218,77 @@ class MemoryService:
         evidence = {key: memory_evidence(item) for key, item in authorized.items()}
         return _rrf(evidence, lexical_ids, dense_ids, dense_scores), authorized
 
+    async def _episode_lexical(self, scope: Scope, query: str, trace: list[EvidenceTrace] | None) -> list[Episode]:
+        try:
+            return await asyncio.to_thread(self.repo.search_episodes_fts, scope, query, EPISODE_CHANNEL_LIMIT)
+        except Exception:
+            logger.warning("Episode lexical retrieval unavailable", exc_info=True)
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="episode_channel", drop_reason="episode_index_unavailable"))
+            return []
+
+    def _score_episodes(
+        self, scope: Scope, mode: QueryMode, as_of: datetime | None, before_seq: int | None,
+        excluded: set[str], lexical: list[Episode], dense: list[EpisodeVectorHit], trace: list[EvidenceTrace] | None,
+    ) -> tuple[list[Evidence], dict[str, EpisodeMatch]]:
+        dense_scores = {hit.episode_id: hit.score for hit in dense}
+        ids = list(dict.fromkeys([*(item.episode_id for item in lexical), *dense_scores]))
+        try:
+            with self.repo.read_snapshot():
+                episodes = [item for item in self.repo.get_episodes(scope, ids) if can_cite_source(item, scope)]
+                source_ids = list(dict.fromkeys(turn_id for item in episodes for turn_id in item.turn_ids))
+                visible = self.repo.get_visible_turns(scope, source_ids, before_seq=before_seq, as_of=as_of) if source_ids else []
+                turns = {turn.turn_id: turn for turn in visible if can_cite_source(turn, scope)
+                         and (before_seq is None or turn.turn_seq < before_seq)
+                         and (as_of is None or turn.created_at <= as_of)}
+                inactive = self.repo.inactive_source_turn_ids(scope, list(turns)) if mode == "current" and turns else set()
+        except Exception:
+            logger.warning("Episode authority read unavailable", exc_info=True)
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="episode_eligibility", drop_reason="episode_index_unavailable"))
+            return [], {}
+
+        matches = {}
+        evidence = {}
+        for item in episodes:
+            members = {}
+            for key in item.turn_ids:
+                source = turns.get(key)
+                if source is None or source.session_id != item.session_id:
+                    reason = "source_ineligible"
+                    source = None
+                elif key in excluded:
+                    reason = "working_window_source"
+                elif key in inactive:
+                    reason = "inactive_superseded_guard"
+                elif not source.content.strip():
+                    reason = "empty_source"
+                else:
+                    members[key] = source
+                    continue
+                if trace is not None:
+                    trace.append(EvidenceTrace(stage="episode_eligibility", episode_id=item.episode_id,
+                                               turn_id=source.turn_id if source is not None else None, drop_reason=reason))
+            if not members:
+                if trace is not None:
+                    trace.append(EvidenceTrace(stage="episode_eligibility", episode_id=item.episode_id,
+                                               drop_reason="no_eligible_members"))
+                continue
+            eligible = tuple(sorted(members.values(), key=lambda turn: turn.turn_seq))
+            matches[item.episode_id] = EpisodeMatch(item.episode_id, item.session_id, eligible)
+            evidence[item.episode_id] = Evidence(
+                kind="episode", layer="L3", episode_id=item.episode_id,
+                episode_turn_ids=[turn.turn_id for turn in eligible], content="\n\n".join(turn.content for turn in eligible),
+            )
+        ranked = _rrf(evidence, [item.episode_id for item in lexical if item.episode_id in matches],
+                      [key for key in dense_scores if key in matches], dense_scores)
+        ranked.sort(key=lambda item: item.rrf_score, reverse=True)
+        if trace is not None:
+            for rank, item in enumerate(ranked, 1):
+                _record_candidate(trace, item, "episode_channel",
+                                  "channel_limit" if rank > EPISODE_EXTRA_RERANK_SLOTS else None, rank=rank)
+        return ranked[:EPISODE_EXTRA_RERANK_SLOTS], matches
+
     async def _score_turns(self, scope, mode, as_of, before_seq, excluded, lexical, dense, *, trace=None):
         dense_scores = {hit.turn_id: hit.score for hit in dense}
         ids = [key for key in dict.fromkeys([*dense_scores, *(turn.turn_id for turn in lexical)]) if key not in excluded]
@@ -982,6 +1331,13 @@ class MemoryService:
             return scored
 
     async def _dense_routes(self, scope: Scope, query: str, memory_limit: int, turn_limit: int):
+        memory_hits, turn_hits, _ = await self._dense_routes_with_episodes(scope, query, memory_limit, turn_limit)
+        return memory_hits, turn_hits
+
+    async def _dense_routes_with_episodes(
+        self, scope: Scope, query: str, memory_limit: int, turn_limit: int, *, episode_limit: int = 0,
+        trace: list[EvidenceTrace] | None = None,
+    ):
         if turn_limit and not memory_limit:
             try:
                 has_indexed_turns = await asyncio.to_thread(self.vectors.has_turn_vectors, scope)
@@ -989,18 +1345,31 @@ class MemoryService:
                 logger.warning("Turn index availability check failed; using lexical retrieval", exc_info=True)
                 has_indexed_turns = False
             if not has_indexed_turns:
-                return [], []
-        if not memory_limit and not turn_limit:
-            return [], []
+                turn_limit = 0
+        if not (memory_limit or turn_limit or episode_limit):
+            return [], [], []
         try:
             vector, = await self.embedding.embed([query])
         except Exception:
             logger.warning("Query embedding unavailable; using lexical retrieval", exc_info=True)
-            return [], []
-        return await asyncio.gather(
-            self._vector_hits(scope, vector, memory_limit, turns=False),
-            self._vector_hits(scope, vector, turn_limit, turns=True),
-        )
+            return [], [], []
+        requests = [self._vector_hits(scope, vector, memory_limit, turns=False),
+                    self._vector_hits(scope, vector, turn_limit, turns=True)]
+        if episode_limit:
+            requests.append(self._episode_vector_hits(scope, vector, episode_limit, trace))
+        memory_hits, turn_hits, *episode_lists = await asyncio.gather(*requests)
+        return memory_hits, turn_hits, episode_lists[0] if episode_lists else []
+
+    async def _episode_vector_hits(
+        self, scope: Scope, vector: list[float], limit: int, trace: list[EvidenceTrace] | None,
+    ) -> list[EpisodeVectorHit]:
+        try:
+            return await asyncio.to_thread(self.vectors.search_episodes, scope, vector, limit)
+        except Exception:
+            logger.warning("Episode vector retrieval unavailable; using lexical retrieval", exc_info=True)
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="episode_channel", drop_reason="episode_index_unavailable"))
+            return []
 
     async def _vector_hits(self, scope, vector, limit, *, turns):
         if not limit:
@@ -1011,6 +1380,56 @@ class MemoryService:
         except Exception:
             logger.warning("Derived %s index unavailable; using lexical retrieval", "turn" if turns else "memory", exc_info=True)
             return []
+
+    async def backfill_episode_index(self, scope: Scope, *, embed: bool = True) -> int:
+        """Synchronize deterministic authority rows and optionally fill their missing vectors."""
+        if not self.enable_episode_index:
+            return 0
+        async with self.episode_index_write:
+            by_session: dict[str, list[Turn]] = {}
+            for turn in await asyncio.to_thread(self.repo.list_task_turns, scope):
+                by_session.setdefault(turn.session_id, []).append(turn)
+            count = 0
+            for session_id, turns in by_session.items():
+                session = scope.model_copy(update={"session_id": session_id})
+                count += await self._sync_episode_session(session, turns, embed=embed)
+            return count
+
+    async def refresh_episode_index(self, scope: Scope, *, embed: bool = True) -> int:
+        """Refresh a single session when its original turns have grown."""
+        if not self.enable_episode_index:
+            return 0
+        async with self.episode_index_write:
+            turns = await asyncio.to_thread(self._episode_session_turns, scope)
+            return await self._sync_episode_session(scope, turns, embed=embed)
+
+    def _episode_session_turns(self, scope: Scope) -> list[Turn]:
+        turns = []
+        after_seq = 0
+        page_size = 256
+        with self.repo.read_snapshot():
+            while True:
+                page = self.repo.list_session_turns(scope, after_seq=after_seq, limit=page_size)
+                turns.extend(page)
+                if len(page) < page_size:
+                    return turns
+                after_seq = page[-1].turn_seq
+
+    async def _sync_episode_session(self, scope: Scope, turns: list[Turn], *, embed: bool) -> int:
+        episodes = build_episodes(scope, turns)
+        stale = await asyncio.to_thread(self.repo.replace_session_episodes, scope, episodes)
+        # Re-read the committed windows if another worker already indexed a longer session.
+        current = await asyncio.to_thread(self.repo.list_session_episodes, scope)
+        if embed:
+            if stale:
+                await asyncio.to_thread(self.vectors.delete_episodes, scope, stale)
+            if current:
+                indexed = await asyncio.to_thread(self.vectors.get_episode_vectors, scope,
+                                                  [item.episode_id for item in current])
+                entries = await self._embed_rows([item for item in current if item.episode_id not in indexed])
+                if entries:
+                    await asyncio.to_thread(self.vectors.upsert_episodes, entries)
+        return len(current)
 
     async def index_turns(self, scope: Scope, turns: list[Turn], *, concurrency: int = 1) -> dict[str, list[float]]:
         """Index missing scoped turns and return the vectors already stored or newly created."""

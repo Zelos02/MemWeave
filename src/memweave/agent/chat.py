@@ -21,11 +21,15 @@ from memweave.core.extractor import confirmed_source, profile_fields
 from memweave.core.language import question_language
 from memweave.core.local_followup import VERBATIM_REQUEST, apply_local_followup
 from memweave.core.memory import MemoryService
+from memweave.core.query_expansion import QueryExpander, needs_multi_evidence_tools as _needs_multi_evidence_tools
 from memweave.core.router import RetrievalRoute, route_query
 from memweave.core.write_policy import assertion_stance, contains_retraction, contains_rule_override, user_sentences
 from memweave.llm import LLM, LLMDelta, Message, ToolCall, json_text
 from memweave.profiles import GENERAL, Profile, existing_slot_keys
-from memweave.schemas import ChatStrategy, Evidence, Identifier, Memory, MemoryWrite, Scope, ToolResult, ToolResultRef, Turn
+from memweave.schemas import (
+    ChatStrategy, Evidence, EvidenceTrace, Identifier, Memory, MemoryWrite, QueryExpansionTelemetry,
+    Scope, ToolResult, ToolResultRef, Turn,
+)
 from memweave.storage.lexical import _BOUNDARY, index_terms
 
 logger = logging.getLogger(__name__)
@@ -43,17 +47,6 @@ _TOOL_TEXT_TAG = re.compile(r"</?[|｜]{1,2}DSML[|｜]{1,2}")
 _TOOL_TEXT_PREFIX = re.compile(r"</?(?:[|｜]{1,2}(?:D|DS|DSM|DSML)?)?\Z")
 _TRUNCATED_TOOL_TEXT_TAG = re.compile(r"</?[|｜]{1,2}DSML?")
 _TOOL_TEXT_PREFIX_LIMIT = len("</||DSML")
-_MULTI_EVIDENCE_QUERY = re.compile(
-    r"\b(?:recently|latest|most\s+recent|lately|all|every|list|enumerate|what\s+types?\s+of|"
-    r"(?:where|what)\s+(?:has|have)|what\s+(?:are|were))\b|最近|最新|近期|哪些|所有|全部|列举|列出",
-    re.IGNORECASE,
-)
-_PLURAL_QUESTION = re.compile(
-    r"\b(?:what|which)\s+(?!(?:is|was|does|has|did|do|have|are|were)\b)"
-    r"(?:[a-z-]+\s+){0,2}([a-z-]+s|people|children)"
-    r"(?:\s+(?:are|were|do|does|did|can|could|have|has|should|will)\b|\s*[?？]\s*$)",
-    re.IGNORECASE,
-)
 DIRECT_INSTRUCTIONS = {
     "zh": "你是 MemWeave。用提问语言直接回答，依据记录、对话日期和共享图片图注作事实判断或直观推断。"
           "给出一致的结论，仅在记录缺乏相关依据时说明信息不足。区分说话人、事件主语和新旧值。逐字引用标注 turn_id。"
@@ -85,13 +78,6 @@ _LOOKUP_LIMIT_NOTICES_ZH = {
     "search_turns": "本轮已执行过一次 search_turns 补查，请直接依据已获取证据作答或如实说明缺口。",
     "get_task_history": "本轮已执行过一次 get_task_history 回查，请直接依据已获取证据作答或如实说明缺口。",
 }
-
-
-def _needs_multi_evidence_tools(query: str) -> bool:
-    if _MULTI_EVIDENCE_QUERY.search(query):
-        return True
-    return any(not match.group(1).lower().endswith(("ss", "us", "is"))
-               for match in _PLURAL_QUESTION.finditer(query))
 
 
 def function(name, description, properties, required=()):
@@ -226,6 +212,7 @@ class ChatAgent:
         self, memory: MemoryService, llm: LLM, settings: Settings, counter: TokenCounter,
         notify_consolidation: Callable[[], None] | None = None,
         *, allow_explicit_writes: bool = False, default_profile: Profile = GENERAL,
+        query_expander: QueryExpander | None = None,
     ):
         self.memory, self.repo, self.llm = memory, memory.repo, llm
         self.settings, self.count = settings, counter
@@ -233,6 +220,7 @@ class ChatAgent:
         self.notify_consolidation = notify_consolidation
         self.allow_explicit_writes = allow_explicit_writes
         self.default_profile = default_profile
+        self.query_expander = query_expander if settings.mode == "openai" and settings.enable_query_expansion else None
 
     async def events(
         self, scope: Scope, content: str, strategy: ChatStrategy = "memweave", *,
@@ -288,13 +276,26 @@ class ChatAgent:
                     working_ids = {entry.turn_id for entry in prompt.telemetry.injected if entry.layer == "L1" and entry.turn_id}
                     adjacent_turns = {}
                     backreference_turn_ids = set()
+                    expansion = QueryExpansionTelemetry() if self.query_expander else None
+                    expansion_args = {"query_expander": self.query_expander, "expansion": expansion} if expansion is not None else {}
                     candidates, ranked, sources, pairs = await self.memory.search_joint(
                         scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq, exclude_turn_ids=working_ids,
                         limit=self.settings.retrieval_limit, has_memories=bool(core_memories), has_history=has_history,
                         trace=evidence_trace, temporal_query=route.temporal_query, adjacent_turns=adjacent_turns,
-                        backreference_turn_ids=backreference_turn_ids,
+                        backreference_turn_ids=backreference_turn_ids, **expansion_args,
                     )
                     prompt.telemetry.candidates = candidates
+                    if expansion is not None:
+                        prompt.telemetry.query_expansion = expansion
+                        if expansion.usage is not None:
+                            prompt.telemetry.provider_usage = expansion.usage
+                            prompt.telemetry.usage["expansion_tokens"] = expansion.usage.total_tokens
+                        if evidence_trace is not None and expansion.triggered:
+                            evidence_trace.append(EvidenceTrace(
+                                stage="expansion_channel", disposition="observed",
+                                expanded_queries=expansion.expanded_queries,
+                                drop_reason="expansion_fallback" if expansion.status == "fallback" else None,
+                            ))
                     verbatim = bool(VERBATIM_REQUEST.search(query) or VERBATIM_REQUEST.search(content))
                     compact = (not allow_writes and not verbatim and route.as_of is None
                                and any(item.rerank_score is not None for item in candidates))
@@ -531,8 +532,10 @@ class ChatAgent:
                 self.notify_consolidation()
             injected_ids = {item.memory_id for item in info.injected if item.memory_id}
             injected_turns = {item.turn_id for item in info.injected if item.kind == "turn"}
+            injected_episodes = {item.episode_id for item in info.injected if item.episode_id is not None}
             info.candidates = [item.model_copy(update={
-                "injected": item.turn_id in injected_turns if item.kind == "turn" else item.memory_id in injected_ids,
+                "injected": (item.turn_id in injected_turns if item.kind == "turn" else
+                             item.episode_id in injected_episodes if item.kind == "episode" else item.memory_id in injected_ids),
             }) for item in info.candidates]
             info.usage.update(prompt_tokens=prompt_tokens, output_tokens=self.count(output),
                               tool_tokens=tool_tokens, total_tokens=prompt_tokens + self.count(output),
@@ -549,7 +552,7 @@ class ChatAgent:
         info = prompt.telemetry
         scores = [
             item for candidate in info.candidates for item in (candidate, candidate.paired_candidate)
-            if item is not None and item.rerank_score is not None and isfinite(item.rerank_score)
+            if item is not None and item.kind != "episode" and item.rerank_score is not None and isfinite(item.rerank_score)
         ]
         if not scores:
             return None

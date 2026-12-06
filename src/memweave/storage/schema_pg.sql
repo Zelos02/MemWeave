@@ -65,10 +65,19 @@ CREATE TABLE IF NOT EXISTS memories (
 );
 CREATE INDEX IF NOT EXISTS memories_scope ON memories (scope_tenant_id, scope_user_id, visibility, status);
 CREATE INDEX IF NOT EXISTS memories_slot_versions ON memories (scope_key, memory_type, slot_key, version DESC);
+CREATE INDEX IF NOT EXISTS memories_source_turn ON memories (source_turn_id);
 CREATE UNIQUE INDEX IF NOT EXISTS memories_active_slot
     ON memories (scope_key, memory_type, slot_key) WHERE status = 'active' AND slot_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS memories_search_document
     ON memories USING GIN (search_document) WHERE NOT is_tombstone;
+
+CREATE TABLE IF NOT EXISTS memory_sources (
+    memory_id TEXT NOT NULL REFERENCES memories (memory_id) ON DELETE CASCADE,
+    source_turn_id TEXT NOT NULL REFERENCES turns (turn_id),
+    source_turn_seq BIGINT NOT NULL REFERENCES turns (turn_seq),
+    PRIMARY KEY (memory_id, source_turn_id)
+);
+CREATE INDEX IF NOT EXISTS memory_sources_turn ON memory_sources (source_turn_id, memory_id);
 
 CREATE TABLE IF NOT EXISTS entity_nodes (
     entity_id TEXT NOT NULL PRIMARY KEY,
@@ -126,7 +135,7 @@ CREATE INDEX IF NOT EXISTS temporal_spans_target ON temporal_spans (target_kind,
 CREATE TABLE IF NOT EXISTS memory_audit_logs (
     event_seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
     audit_id TEXT PRIMARY KEY,
-    action TEXT NOT NULL CHECK (action IN ('ADD', 'UPDATE', 'DELETE', 'NOOP', 'REJECTED_STALE')),
+    action TEXT NOT NULL CHECK (action IN ('ADD', 'UPDATE', 'MERGE', 'DELETE', 'NOOP', 'REJECTED_STALE')),
     target_memory_id TEXT REFERENCES memories (memory_id),
     old_memory_id TEXT REFERENCES memories (memory_id),
     source_turn_id TEXT NOT NULL REFERENCES turns (turn_id),
@@ -208,5 +217,45 @@ CREATE TABLE IF NOT EXISTS memory_vectors (
 
 CREATE TABLE IF NOT EXISTS turn_vectors (
     turn_id TEXT PRIMARY KEY REFERENCES turns (turn_id) ON DELETE CASCADE,
+    embedding vector NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS episodes (
+    episode_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    start_turn_seq BIGINT NOT NULL REFERENCES turns (turn_seq),
+    end_turn_seq BIGINT NOT NULL REFERENCES turns (turn_seq),
+    created_at TIMESTAMPTZ NOT NULL,
+    content TEXT NOT NULL,
+    token_count BIGINT NOT NULL CHECK (token_count >= 0),
+    CHECK (start_turn_seq <= end_turn_seq)
+);
+CREATE INDEX IF NOT EXISTS episodes_session
+    ON episodes (tenant_id, user_id, project_id, task_id, session_id, start_turn_seq, end_turn_seq);
+
+CREATE TABLE IF NOT EXISTS episode_turns (
+    episode_id TEXT NOT NULL REFERENCES episodes (episode_id) ON DELETE CASCADE,
+    turn_id TEXT NOT NULL REFERENCES turns (turn_id),
+    turn_seq BIGINT NOT NULL REFERENCES turns (turn_seq),
+    PRIMARY KEY (episode_id, turn_id),
+    UNIQUE (episode_id, turn_seq)
+);
+CREATE INDEX IF NOT EXISTS episode_turns_turn ON episode_turns (turn_id, episode_id);
+
+CREATE TABLE IF NOT EXISTS episodes_fts (
+    episode_id TEXT PRIMARY KEY REFERENCES episodes (episode_id) ON DELETE CASCADE,
+    indexed_content TEXT NOT NULL,
+    search_document TSVECTOR GENERATED ALWAYS AS
+        (to_tsvector('pg_catalog.simple'::regconfig, indexed_content)) STORED
+);
+CREATE INDEX IF NOT EXISTS episodes_search_document ON episodes_fts USING GIN (search_document);
+
+CREATE TABLE IF NOT EXISTS episode_vectors (
+    episode_id TEXT PRIMARY KEY REFERENCES episodes (episode_id) ON DELETE CASCADE,
     embedding vector NOT NULL
 );

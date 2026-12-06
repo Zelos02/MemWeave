@@ -18,6 +18,8 @@ from memweave.schemas import (
     CoreBlock,
     EntityEdge,
     EntityMention,
+    Episode,
+    EpisodeVectorHit,
     GraphEdgeProjection,
     Memory,
     MemoryGuard,
@@ -151,6 +153,16 @@ def rank_temporal_rows(rows: Iterable[tuple], start_ms: int, end_ms: int, limit:
     return nsmallest(limit, rows, key=rank)
 
 
+def inherited_temporal_rows(spans: Iterable[Any], memory_id: str) -> list[tuple]:
+    """Keep each indexed span's original source, task and temporal anchor."""
+    rows = []
+    for row in spans:
+        task = tuple(row[key] for key in ("tenant_id", "user_id", "project_id", "task_id"))
+        mention = TemporalMention(*(row[key] for key in ("span_kind", "granularity", "start_ms", "end_ms", "anchor_text")))
+        rows.extend(temporal_span_rows(row["scope_key"], task, "memory", memory_id, row["source_turn_seq"], [mention]))
+    return rows
+
+
 def new_job_id(profile_id: str | None) -> str:
     identifier = str(uuid4())
     return f"profile:{profile_id}:{identifier}" if profile_id else identifier
@@ -161,6 +173,26 @@ def job_profile_id(job_id: str) -> str | None:
     if len(parts) == 3 and parts[0] == "profile" and parts[1] and parts[2]:
         return parts[1]
     return None
+
+
+def validate_episode_sources(scope: Scope, episodes: Sequence[Episode], turns: Iterable[Turn]) -> dict[str, int]:
+    """Check that each episode is an exact, ordered transcription of its session sources."""
+    by_id = {turn.turn_id: turn for turn in turns if turn.session_id == scope.session_id and turn.content.strip()}
+    fields = ("tenant_id", "user_id", "project_id", "task_id", "session_id")
+    if len({episode.episode_id for episode in episodes}) != len(episodes):
+        raise ValueError("Episode IDs must be unique within a session replacement")
+    for episode in episodes:
+        if any(getattr(episode, field) != getattr(scope, field) for field in fields):
+            raise InvalidSourceTurn("Episode belongs to a different session or scope")
+        ordered = [by_id[turn_id] for turn_id in episode.turn_ids if turn_id in by_id]
+        if not ordered or len(ordered) != len(episode.turn_ids):
+            raise InvalidSourceTurn("Episode sources must be nonempty turns in the indexed session")
+        sequences = [turn.turn_seq for turn in ordered]
+        if (sequences != sorted(set(sequences)) or episode.start_turn_seq != sequences[0]
+                or episode.end_turn_seq != sequences[-1] or episode.created_at != ordered[-1].created_at
+                or episode.content != "\n\n".join(turn.content for turn in ordered)):
+            raise InvalidSourceTurn("Episode content, sequence or timestamp differs from its original turns")
+    return {turn_id: turn.turn_seq for turn_id, turn in by_id.items()}
 
 
 class StorageRepository(Protocol):
@@ -182,6 +214,20 @@ class StorageRepository(Protocol):
     def list_session_turns(
         self, scope: Scope, *, after_seq: int = 0, through_seq: int | None = None, limit: int = 100,
     ) -> list[Turn]: ...
+
+    def replace_session_episodes(self, scope: Scope, episodes: Sequence[Episode]) -> list[str]:
+        """Synchronize a session's derived windows and return the removed episode IDs."""
+        ...
+
+    def list_session_episodes(self, scope: Scope) -> list[Episode]: ...
+
+    def get_episodes_for_turn(self, scope: Scope, turn_id: str) -> list[Episode]: ...
+
+    def get_episodes(self, scope: Scope, episode_ids: Sequence[str]) -> list[Episode]:
+        """Return task-local episodes across sessions in ID request order."""
+        ...
+
+    def search_episodes_fts(self, scope: Scope, query: str, limit: int = 10) -> list[Episode]: ...
 
     def get_session_summary(self, scope: Scope) -> SessionSummary | None: ...
 
@@ -258,6 +304,10 @@ class StorageRepository(Protocol):
         """Find task-local candidates with inactive memory and no active memory across sessions."""
         ...
 
+    def multi_source_memory_ids(self, scope: Scope, memory_ids: Sequence[str]) -> set[str]:
+        """Return memory IDs backed by more than one distinct source turn (MERGE lineage)."""
+        ...
+
     def get_core_blocks(self, scope: Scope) -> list[CoreBlock]: ...
 
     def write_memory(
@@ -267,6 +317,7 @@ class StorageRepository(Protocol):
         *,
         task_state: bool = False,
         created_by: str = "explicit_api",
+        merge: bool = False,
     ) -> MemoryWriteResult: ...
 
     def list_memories(
@@ -416,5 +467,17 @@ class VectorStore(Protocol):
     def has_turn_vectors(self, scope: Scope | None = None) -> bool: ...
 
     def get_turn_vectors(self, scope: Scope, turn_ids: Sequence[str]) -> dict[str, list[float]]: ...
+
+    def upsert_episodes(self, entries: Iterable[tuple[Episode, list[float]]]) -> int: ...
+
+    def search_episodes(self, scope: Scope, vector: list[float], limit: int) -> list[EpisodeVectorHit]: ...
+
+    def rebuild_episodes(self, entries: Iterable[tuple[Episode, list[float]]], dimension: int | None) -> int: ...
+
+    def has_episode_vectors(self, scope: Scope | None = None) -> bool: ...
+
+    def get_episode_vectors(self, scope: Scope, episode_ids: Sequence[str]) -> dict[str, list[float]]: ...
+
+    def delete_episodes(self, scope: Scope, episode_ids: Sequence[str]) -> None: ...
 
     def close(self) -> None: ...

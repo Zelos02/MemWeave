@@ -21,8 +21,9 @@ EXTRACT_PROMPT = """仅从用户本人陈述的独立分句提取可跨轮保留
 忽略问句、假设及未确定的提议。禁止、不得、不使用可作为确认的约束。「旧约束是……」也记录，除非用户明确声明失效。
 明确撤销已有偏好或任务状态，返回 intent="retract"、原 slot_key 和撤销原话，不设替代默认值。同一轮同槽合并。
 只返回 {"candidates":[...]}。每项含 memory_type（preference/task_state/fact/decision）、visibility（user/task/session）、slot_key、content、value、confidence（0–1）、intent（assert/retract）、source_turn_id、source_turn_seq、source_quote。
-照录来源 ID 和序号。source_quote 是同轮 user_text 的连续原文，须支持值或撤销。字符串 value 取原文子串，数字可等价规范化。
-有 original speaker 姓名时以姓名作 content 主语，勿用「用户」「你」「我」。有 Recorded session date 和昨天、上周或 last Saturday 等相对时间时，content 保留记录日期语境或换算的绝对日期或年份。引文和值仍按原话取证。
+照录来源 ID 和序号。source_quote 必填且必须是同轮 user_text 的连续原文，须支持值或撤销。字符串 value 必须是 source_quote 中的精确连续子串（不得改写、翻译或用省略号删节），数字可等价规范化。
+保留改变事实含义的关键限定、动机、对象和关系，不补造推断。可跨轮保留的个人长期经历、活动或演出、习惯与爱好、用于解压或恢复的做法、作品或创作，以及对他人或关系的明确评价，优先用 fact 按原话分别提取并在 content 中完整自包含保留语境与动机，仅明确的长期通用偏好用 preference。只有原话明确支持时才记录这些类别；不要把问句、礼貌回应、假设或推测改写成事实。
+content 必须严格保持与 user_text 相同的主语言（英文原话用英文写 content，中文原话用中文写 content，禁止把英文原话翻译成中文）。有 original speaker 姓名时以姓名作 content 主语，勿用「用户」「你」「我」。有 Recorded session date 和昨天、上周或 last Saturday 等相对时间时，content 保留记录日期语境或换算的绝对日期或年份。引文和值仍按原话取证。
 仅用户长期通用偏好用 user，value 只取偏好本身。任务、项目或单件产物限制用 task_state/task，包括写作和实现约束。任务决定用 task。
 active_slots 提示已生效键，profile 为可选场景。清单外的已确认字段也提取。""" + SLOT_GUIDANCE + """
 无可保留内容返回 {"candidates":[]}。每项可附 entities 数组，最多 5 个核心实体或概念（人、地点、物品类别、项目等）。"""
@@ -252,8 +253,14 @@ def estimate_extract_input_tokens(
 
 def _value_in(value, text: str) -> bool:
     normalized = unicodedata.normalize("NFKC", text).casefold()
-    if isinstance(value, str) and value.strip():
+    if isinstance(value, (list, tuple)):
+        return bool(value) and all(_value_in(item, text) for item in value)
+    if isinstance(value, dict):
+        return bool(value) and all(_value_in(item, text) for item in value.values())
+    if isinstance(value, str):
         clean = unicodedata.normalize("NFKC", value).casefold().strip()
+        if not clean:
+            return False
         amount = _NORMALIZED_MONEY.fullmatch(clean)
         if amount:
             return Decimal(amount[1].replace(",", "")) in cited_numbers(normalized)

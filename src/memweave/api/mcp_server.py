@@ -14,6 +14,7 @@ from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_valida
 
 from memweave.agent.chat import state_change
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
+from memweave.core.episodes import EpisodeMatch
 from memweave.core.extractor import profile_fields
 from memweave.core.memory import MemoryService
 from memweave.core.router import route_query
@@ -211,12 +212,12 @@ class MemoryTools:
             eligible = {item.memory_id: item for item in visible}
             matching = [eligible[item.memory_id] for item in candidates if item.memory_id in eligible]
             remaining = args.limit - min(len(matching), args.limit)
-            selected = [*matching[:args.limit], *[item for item in selected if isinstance(item, Turn)][:remaining]]
+            selected = [*matching[:args.limit], *[item for item in selected if isinstance(item, (Turn, EpisodeMatch))][:remaining]]
         return self._joint_result(scope, candidates, selected, source_turns, pairs)
 
     @staticmethod
     def _joint_result(
-        scope: Scope, candidates: list[Evidence], selected: list[Memory | Turn],
+        scope: Scope, candidates: list[Evidence], selected: list[Memory | Turn | EpisodeMatch],
         source_turns: dict[str, Turn], pairs: dict[str, Turn],
     ) -> dict:
         memories = []
@@ -226,6 +227,8 @@ class MemoryTools:
                 citable = can_cite_source(item, scope)
                 memories.append(item if citable else item.model_dump(exclude={"source_turn_id", "source_turn_seq"}))
                 sources = (source_turns.get(item.source_turn_id),) if citable else ()
+            elif isinstance(item, EpisodeMatch):
+                sources = item.turns
             else:
                 sources = (item, pairs.get(item.turn_id))
             for turn in sources:

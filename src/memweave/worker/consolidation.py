@@ -101,12 +101,20 @@ class ConsolidationWorker:
                     batches += 1
                     group = list(grouped)
                     semantic_labels = await self._extract_group(batch_scope, group, profile_id, trace=trace)
+                    turns_indexed = False
                     try:
                         await self.memory.index_turns(batch_scope, [
                             turn for job in group for turn in (job.source_turn, job.assistant_turn)
                         ])
+                        turns_indexed = True
                     except Exception:
                         logger.warning("Derived turn index update failed; authoritative transcript was committed", exc_info=True)
+                    if getattr(self.memory, "enable_episode_index", False):
+                        try:
+                            await self.memory.refresh_episode_index(batch_scope, embed=turns_indexed)
+                        except Exception:
+                            logger.warning("Derived episode index update failed; authoritative transcript was committed",
+                                           exc_info=True)
                     await asyncio.to_thread(self._index_turn_entities, group, semantic_labels)
                 processed.update(job.job_id for job in jobs)
 
@@ -223,7 +231,7 @@ class ConsolidationWorker:
         source_labels = []
         for candidate, result in zip(candidates, results):
             memory = result.memory
-            if memory is None or result.audit.action not in {"ADD", "UPDATE"}:
+            if memory is None or result.audit.action not in {"ADD", "UPDATE", "MERGE"}:
                 continue
             if memory.source_turn_seq != candidate.source_turn_seq:
                 continue
@@ -232,7 +240,8 @@ class ConsolidationWorker:
                                 candidate.entities)
             if self.enable_temporal_index:
                 self._link_temporal(scope, memory, source=source,
-                                    explicit_occurred=(candidate.occurred_at, candidate.occurred_end))
+                                    explicit_occurred=(candidate.occurred_at, candidate.occurred_end),
+                                    content=candidate.content if result.audit.action == "MERGE" else None)
         return source_labels
 
     def _link_entities(self, scope: Scope, kind: TargetKind, target_id: str, seq: int, content: str,
@@ -286,7 +295,7 @@ class ConsolidationWorker:
             return []
         if committed_types is not None:
             committed_types.update((item.memory.visibility, item.memory.memory_type) for item in results
-                                   if item.memory and item.audit.action in {"ADD", "UPDATE", "DELETE"})
+                                   if item.memory and item.audit.action in {"ADD", "UPDATE", "MERGE", "DELETE"})
         if trace is not None:
             ledger.record(
                 "apply_job", source_turn_id=job.source_turn.turn_id, source_turn_seq=job.source_turn_seq,

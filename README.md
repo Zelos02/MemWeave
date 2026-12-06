@@ -1,10 +1,10 @@
-# MemWeave v4.5.1
+# MemWeave v4.6.0
 
 **分层双时态四路检索上下文管理智能体 · Cross-Session Task Memory & Source Auditing**
 
-[![Version](https://img.shields.io/badge/version-4.5.1-1D4ED8.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-4.6.0-1D4ED8.svg)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-0D9488.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/v4.4%20%7C%20PG16%20%2B%20pgvector-541%20passed-16A34A.svg)](eval/v4_4_report.md)
+[![Tests](https://img.shields.io/badge/v4.6%20%7C%20SQLite%20%2B%20PG16-636%20passed-16A34A.svg)](eval/v4_6_locomo100_report.md)
 [![Retrieval](https://img.shields.io/badge/4--Way%20Retrieval-Dense%20%7C%20BM25%20%7C%20Graph%20PPR%20%7C%20Bi--Temporal-6D28D9.svg)](eval/v4_3c_report.md)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20stdio-D97706.svg)](src/memweave/api/mcp_server.py)
 
@@ -22,13 +22,13 @@ MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权
   - **Arm 2 · 词法 BM25**：SQLite FTS5 / PostgreSQL `tsvector`，精准命中专有名词、代码与人名。
   - **Arm 3 · 轻量实体二部图 + 稀疏单步 PPR**：基于 `entity_nodes` / `entity_edges` 覆盖索引与 2 跳活跃集扩散，冷启动 P95 **13.15 ms**。
   - **Arm 4 · 发生时间双时态索引（`temporal_spans`）**：守住 `turns` 的 `append-only` 触发器，以 UTC 整数毫秒统一 SQLite/PG16 区间重叠查询，支持 `April 2022`、`this year`、`4 years ago`、`去年夏天` 等相对/绝对区间换算，严格防“时间穿越”，触发题 P95 **8.04 ms**（Arm 3+4 组合 **15.05 ms**）。
-  - **追加式精排池（`30 + 6 + 6`）**：主池最多 30 条，为 Dense 前 6 名中符合条件的纯向量原话保留位置。图谱与时间各最多追加 6 条池外候选，交由 Reranker（如 `qwen3-rerank`）统一评分。
-- **强一致双时态版本链与 0% 淘汰值污染**：
-  - 更新与撤销绝不硬删，旧值标记 `superseded` 并闭合 `[valid_from, valid_to)`；显式区分 `current` / `as_of` / `history` 三模式。
+  - **追加式精排池（`30 + 6 + 6`）与对称纯向量预留**：主池最多 30 条，对称保留 Dense 前 6 名纯向量原话与前 4 名纯向量记忆（`memory_pool=60`）；图谱与时间各最多追加 6 条池外候选，交由 Reranker（如 `qwen3-rerank`）统一评分；单源 `fact` 与可见原话分差在 `0.15` 内时优先保留逐字原话以防摘要漂移。
+- **强一致双时态版本链、多源 `MERGE` 与 0% 淘汰值污染**：
+  - 兼容多值补充走 `MERGE` 双轨整理并写入 `memory_sources` 多源溯源表（旧来源保持活跃）；互斥更新与撤销标记 `superseded` 并闭合 `[valid_from, valid_to)`；显式区分 `current` / `as_of` / `history` 三模式。
   - `current` 模式下对原话通道同样执行 `inactive_superseded_guard`，杜绝被替代的旧原话回流污染。
   - 两阶段 Outbox + `expected_version` 乐观锁 + 单调 `source_turn_seq` 水位，迟到写入返回 `409 / REJECTED_STALE`。
 - **L0–L3 严格 100% 弹性预算与白盒审计**：
-  - L0 核心状态块（大库相关性门控）、L1 近期原文窗（Prefix Cache 友好）、L2 固定 4 组结构化增量摘要、L3 四路归档与配对原话（Top-5 弹性保护 + 首尾二分截断留 `turn_id`）。
+  - L0 核心状态块（大库相关性门控）、L1 近期原文窗（Prefix Cache 友好）、L2 固定 4 组结构化增量摘要、L3 四路归档与配对原话（`compact` 紧凑归档记忆序列化、Top-6 弹性保护 `900/740` 与回指桥接邻轮原子优先）。
   - 内置 **MemWeave Studio** 控制台，实时可视化注入证据、各路评分、冲突版本链与压缩仪表盘。
 - **生产级接入与双后端对等**：
   - **双后端严格对等**：业务层零数据库 SDK 耦合，支持本地 SQLite + 嵌入式 Qdrant 与生产 **PostgreSQL 16 + pgvector / 远程 Qdrant** 平滑切换。
@@ -40,13 +40,17 @@ MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权
 
 ## 实测结果总览
 
-### v4.5.1 · LoCoMo-100
+### v4.6.0 · LoCoMo-100（最新）
 
-v4.5.1 优先保留归档主证据和回指所需的桥接邻轮，并为跨会话列举和近况查询保留工具补查。以下分数取自已完成并封存的 v4.5.1 线上评测。本次 DSML 续答守卫采用离线工程验证。
+v4.6.0 在离线整理侧新增兼容多值 `MERGE` 双轨整理与 `memory_sources` 多来源溯源，修复英文句点分句、英文否定 `forget` 保护与同语种保持规则（抽取误杀率从 27.5% 降至 <3%）；在在线检索侧新增记忆通道 `memory_pool=60` 与对称 `DENSE_MEMORY_RESERVE=4`、单源 `fact` 原话优先去重、`compact` 模式 L3 归档记忆紧凑序列化（单条节省 64.4 Token）及多点聚合门控（Episode 与 Query Expansion 已完成消融并保持默认关闭）。
 
-在 `conv-26` 和 `conv-41` 的冻结题集上，v4.5.1 经冻结 Judge 判为正确 **82/100（82.0%）**，其中 86 道此前未测题答对 **74/86（86.0%）**。全量平均每题实报 Chat **1,869.85 Token**，与 v4.4 的 98 道同题比较节省 **41.3%**。全量装配 P95 为 **780 ms**，TTFT P95 为 **3,645 ms**。
+在 `conv-26`（先导 50 题）和 `conv-41`（全程未触碰留出 50 题）的冻结 100 题上，v4.6.0 经冻结 Judge 判为正确 **83/100（83.0%，Wilson 95% CI 74.5%–89.1%）**，其中 86 道此前未测题答对 **74/86（86.0%）**，Cat 2 时态 **20/20（100%）**、Cat 5 拒答 **21/21（100%）**。全量均题实报 Chat 降至 **1,607.5 Token**，较 **v4.5.1 再降 14.0%**、较 **v4.4 省 49.5%**、较 **Full-Context 省 52.0%**；全量 TTFT P95 为 **2,829.9 ms**（较 v4.5.1 快 22.4%，较 Full-Context 快 3.8 倍）。
 
-相对 Naive-RAG，全量与 86 道未测题的同题 McNemar 精确双侧检验分别为 **p = 0.0118** 和 **p = 0.0309**。相对 Full-Context，正确率点估计分别为 **82.0% 对 81.0%** 和 **86.0% 对 83.7%**，全量同题 Chat 实报 Token 节省 **44.1%**。[正式评测报告](eval/v4_5_1_locomo100_report.md) · [逐题结果](eval/v4_5_1_locomo100_results.json)
+相对 Naive-RAG，全量 100 题与 86 道未测题同题 McNemar 精确双侧检验分别为 **p = 0.0106（+13.0pp）** 与 **p = 0.0414（+11.6pp）**；相对 Full-Context，正确率分别为 **83.0% 对 81.0%**（全量，留出语料 `conv-41` 为 **78.0% 对 74.0%**）与 **86.0% 对 83.7%**（未测 86 题）。[v4.6 正式评测报告](eval/v4_6_locomo100_report.md) · [逐题结果](eval/v4_6_locomo100_results.json)
+
+### v4.5.1 · LoCoMo-100（前代基线）
+
+v4.5.1 优先保留归档主证据和回指所需的桥接邻轮，并为跨会话列举和近况查询保留工具补查。在冻结 100 题上正确 **82/100（82.0%）**、未测 86 题 **74/86（86.0%）**、均题 Chat **1,869.8 Token**、TTFT P95 **3,645 ms**。[v4.5.1 正式评测报告](eval/v4_5_1_locomo100_report.md) · [逐题结果](eval/v4_5_1_locomo100_results.json)
 
 ### 历史评测
 

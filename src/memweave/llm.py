@@ -38,6 +38,7 @@ class LLMDelta:
 class ModelReply:
     text: str
     usage: TokenUsage
+    usage_reported: bool = True
 
 
 class ConsolidationModel(Protocol):
@@ -79,7 +80,10 @@ class ProviderMetrics:
 
     def snapshot(self) -> dict:
         routes = {}
-        for name in ("chat", "consolidation", "embedding", "rerank"):
+        names = ("chat", "consolidation", "embedding", "rerank")
+        if self.calls.get("expansion"):
+            names = (*names, "expansion")
+        for name in names:
             calls = self.calls[name]
             observed = [call["usage"] for call in calls if call["usage"]]
             totals = {
@@ -253,12 +257,17 @@ class OpenAIConsolidation:
         payload = {"model": self.route.model, "messages": messages, "max_tokens": max_tokens, "stream": False}
         if self.route.thinking:
             payload["thinking"] = {"type": self.route.thinking}
+        if operation == "query_expansion":
+            payload.update(max_tokens=96, temperature=0.0, response_format={"type": "json_object"})
+            if self.route.thinking:
+                payload["thinking"] = {"type": "disabled"}
+            return await self._request(payload, messages, metrics_route="expansion")
         if temperature is not None:
             payload["temperature"] = temperature
         return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
 
-    async def _request(self, payload: dict, messages: list[Message]) -> ModelReply:
-        with _provider_observation(self.metrics, "consolidation") as observation:
+    async def _request(self, payload: dict, messages: list[Message], *, metrics_route="consolidation") -> ModelReply:
+        with _provider_observation(self.metrics, metrics_route) as observation:
             response = await self.client.post(
                 self.route.base_url.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {self.route.api_key}"},
@@ -269,6 +278,13 @@ class OpenAIConsolidation:
             content = body["choices"][0]["message"].get("content") or ""
             usage = body.get("usage") or {}
             observation["usage"] = usage
+        if metrics_route == "expansion":
+            counts = _usage_counts(usage)
+            reported = "total_tokens" in counts or {"prompt_tokens", "completion_tokens"} <= counts.keys()
+            return ModelReply(content, TokenUsage(
+                prompt_tokens=counts.get("prompt_tokens", 0), output_tokens=counts.get("completion_tokens", 0),
+                reported_total_tokens=counts.get("total_tokens"),
+            ), usage_reported=reported)
         return ModelReply(content, TokenUsage(
             prompt_tokens=usage.get("prompt_tokens", self.count.messages(messages)),
             output_tokens=usage.get("completion_tokens", self.count(content)),

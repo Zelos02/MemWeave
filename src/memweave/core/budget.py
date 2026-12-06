@@ -9,11 +9,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from memweave.core.episodes import EpisodeMatch
 from memweave.core.language import PromptLanguage, question_language
 from memweave.core.source import is_assistant_turn, source_metadata
 from memweave.llm import Message, json_text
 from memweave.profiles import GENERAL, SLOT_GUIDANCE, Profile, existing_slot_keys
-from memweave.schemas import AssemblyTelemetry, ChatStrategy, CoreBlock, Evidence, EvidenceTrace, Memory, QueryMode, Scope, SessionSummary, SummaryData, ToolResult, Turn
+from memweave.schemas import AssemblyTelemetry, ChatStrategy, CoreBlock, Episode, Evidence, EvidenceTrace, Memory, QueryMode, Scope, SessionSummary, SummaryData, ToolResult, Turn
 from memweave.storage.lexical import index_terms
 
 LONG_TOOL_TOKENS = 500
@@ -21,17 +22,18 @@ L0_LARGE_THRESHOLD = 8
 L0_LARGE_BASE_SLOTS = 6
 L0_LARGE_MAX_SLOTS = 8
 L3_SOFT_PERCENT = 45
-L3_TOP_EVIDENCE_LIMIT = 5
+L3_TOP_EVIDENCE_LIMIT = 6
 L3_TOP_EVIDENCE_SOFT_PERCENT = 65
 L3_CORE_EXTENSION_RESERVE = 128
 L3_RAW_TURN_CAP = 360
 L3_PAIRED_ASSISTANT_CAP = 240
-L3_COMPACT_CAP = 780
-L3_COMPACT_TAIL_CAP = 600
+L3_COMPACT_CAP = 900
+L3_COMPACT_TAIL_CAP = 740
 L3_NEIGHBOR_RESERVE = 155
 L3_NEIGHBOR_TURN_CAP = 140
 L3_PRIMARY_UNTRUNCATE_SLACK = 80
 L3_BRIDGE_SLACK = 100
+L3_EPISODE_CAP = 220
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -179,7 +181,7 @@ def memory_evidence(memory: Memory, layer: str = "L3", *, scope: Scope | Turn | 
     )
 
 
-def can_cite_source(source: Memory | Turn, scope: Scope | Turn) -> bool:
+def can_cite_source(source: Memory | Turn | Episode, scope: Scope | Turn) -> bool:
     return (source.tenant_id, source.user_id, source.project_id, source.task_id) == (
         scope.tenant_id, scope.user_id, scope.project_id, scope.task_id,
     )
@@ -195,7 +197,7 @@ def turn_evidence(turn: Turn, layer: str, content: str | None = None) -> Evidenc
 def _record_archive_trace(
     trace: list[EvidenceTrace] | None, entry: Memory | Turn, user: Turn, *,
     drop_reason: str | None = None, truncated: bool = False,
-    stage: str = "assembly", anchor_id: str | None = None,
+    stage: str = "assembly", anchor_id: str | None = None, episode_id: str | None = None,
 ) -> None:
     if trace is None:
         return
@@ -204,6 +206,7 @@ def _record_archive_trace(
         stage=stage, paired_turn_id=anchor_id,
         drop_reason=drop_reason, disposition="truncated" if truncated else "omitted" if drop_reason else "selected",
         turn_id=turn_id if can_cite_source(entry, user) else None,
+        episode_id=episode_id,
         memory_id=entry.memory_id if isinstance(entry, Memory) else None,
         slot_key=entry.slot_key if isinstance(entry, Memory) else None,
     ))
@@ -468,7 +471,7 @@ class Assembler:
         return max(info.quotas["L3"], info.history_budget * L3_SOFT_PERCENT // 100)
 
     def add_archival(
-        self, prompt: Prompt, user: Turn, entries: list[Memory | Turn], sources: dict[str, Turn],
+        self, prompt: Prompt, user: Turn, entries: list[Memory | Turn | EpisodeMatch], sources: dict[str, Turn],
         *, pairs: dict[str, Turn] | None = None, allow_full_budget: bool = False,
         adjacent_turns: dict[str, list[Turn]] | None = None, compact: bool = False, stage: str = "assembly",
         backreference_turn_ids: set[str] | None = None,
@@ -482,9 +485,10 @@ class Assembler:
             base_soft = self._soft_archive_budget(info)
             top_soft = max(info.quotas["L3"], info.history_budget * L3_TOP_EVIDENCE_SOFT_PERCENT // 100)
             if compact:
+                primaries = [entry for entry in entries if not isinstance(entry, EpisodeMatch)]
                 first_sources = {
                     entry.turn_id if isinstance(entry, Turn) else entry.source_turn_id
-                    for entry in entries[:L3_TOP_EVIDENCE_LIMIT]
+                    for entry in primaries[:L3_TOP_EVIDENCE_LIMIT]
                 } | {item.turn_id for item in info.injected if item.layer == "L1"}
                 needs_neighbors = adjacent_turns and any(
                     neighbor.turn_id not in first_sources and neighbor.turn_id not in backreference_turn_ids
@@ -497,14 +501,23 @@ class Assembler:
         archive_start, evidence_start = len(prompt.archival), len(info.injected)
         pairs = pairs or {}
         visible_turns = {item.turn_id for item in info.injected if item.kind == "turn" and item.layer in {"L1", "L3"}}
+        primary_rank = 0
         for index, entry in enumerate(entries):
             room = free_room
             if not allow_full_budget:
-                soft = top_soft if index < L3_TOP_EVIDENCE_LIMIT else base_soft
+                soft = top_soft if primary_rank < L3_TOP_EVIDENCE_LIMIT else base_soft
                 room = min(room, soft - info.layers["L3"])
+            if isinstance(entry, EpisodeMatch):
+                free_room -= self._add_episode_archive(prompt, user, entry, visible_turns, room, single_cap)
+                continue
+            primary_rank += 1
             if room <= 0:
                 if trace is not None:
                     for remaining_entry in entries[index:]:
+                        if isinstance(remaining_entry, EpisodeMatch):
+                            trace.append(EvidenceTrace(stage="episode_assembly", episode_id=remaining_entry.episode_id,
+                                                       drop_reason="l3_budget_cap"))
+                            continue
                         _record_archive_trace(trace, remaining_entry, user, drop_reason="l3_budget_cap", stage=stage)
                         if isinstance(remaining_entry, Turn) and (paired_turn := pairs.get(remaining_entry.turn_id)):
                             _record_archive_trace(trace, paired_turn, user, drop_reason="l3_budget_cap")
@@ -550,11 +563,15 @@ class Assembler:
                     )
                 items = (item for item in (prefix, primary) if item is not None)
             else:
-                data = entry.model_dump(mode="json", include={
-                    "memory_id", "slot_key", "version", "content", "status", "valid_from", "valid_to",
-                })
-                if entry.valid_to is None:
-                    del data["valid_to"]
+                if compact and entry.status == "active" and entry.valid_to is None:
+                    fields = {"content"} if entry.memory_type == "fact" else {"slot_key", "content"}
+                    data = entry.model_dump(mode="json", include=fields)
+                else:
+                    data = entry.model_dump(mode="json", include={
+                        "memory_id", "slot_key", "version", "content", "status", "valid_from", "valid_to",
+                    })
+                    if entry.valid_to is None:
+                        del data["valid_to"]
                 if can_cite_source(entry, user):
                     data["source_turn_id"] = entry.source_turn_id
                     source = sources.get(entry.source_turn_id)
@@ -583,6 +600,34 @@ class Assembler:
             self._add_adjacent_archive(prompt, user, adjacent_turns, anchors, archive_start, evidence_start,
                                        compact=compact, backreference_turn_ids=backreference_turn_ids,
                                        borrowed_slack=borrowed_slack)
+
+    def _add_episode_archive(
+        self, prompt: Prompt, user: Turn, episode: EpisodeMatch, visible_turns: set[str], room: int, single_cap: int,
+    ) -> int:
+        info = prompt.telemetry
+        budget = min(room, L3_EPISODE_CAP)
+        spent = 0
+        for turn in episode.turns:
+            if not can_cite_source(turn, user) or turn.session_id != episode.session_id:
+                reason = "scope_guard"
+            elif turn.turn_id in visible_turns:
+                reason = "deduped_source"
+            else:
+                limit = min(budget - spent, single_cap)
+                packed = self._archival_turn(turn, limit, allow_truncate=False, language=prompt.language) if limit > 0 else None
+                if packed is not None:
+                    message, evidence, cost, _ = packed
+                    prompt.archival.append(message)
+                    info.injected.append(evidence.model_copy(update={"episode_id": episode.episode_id}))
+                    info.layers["L3"] += cost
+                    spent += cost
+                    visible_turns.add(turn.turn_id)
+                    reason = None
+                else:
+                    reason = "episode_budget_cap"
+            _record_archive_trace(info.evidence_trace, turn, user, drop_reason=reason, stage="episode_assembly",
+                                  episode_id=episode.episode_id)
+        return spent
 
     def _add_adjacent_archive(
         self, prompt: Prompt, user: Turn, adjacent_turns: dict[str, list[Turn]], anchors: dict[str, Turn | None],
