@@ -63,7 +63,13 @@ _HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
 def _state_dir(mode: str) -> Path:
-    return BENCHMARKS / ("v4_9_rebuild_state" if mode == "rebuild" else "v4_9_zerorebuild_state")
+    if mode == "rebuild":
+        return BENCHMARKS / "v4_9_rebuild_state"
+    if mode == "rebuild-v2":
+        return BENCHMARKS / "v4_9_rebuild2_state"
+    if mode == "rebuild-v3":
+        return BENCHMARKS / "v4_9_rebuild3_state"
+    return BENCHMARKS / "v4_9_zerorebuild_state"
 
 
 def _output_paths(mode: str) -> tuple[Path, Path, Path]:
@@ -72,6 +78,18 @@ def _output_paths(mode: str) -> tuple[Path, Path, Path]:
             Path("eval/v4_9_rebuild_conv26_results.json"),
             Path("eval/v4_9_locomo100_results.json"),
             Path("eval/v4_9_locomo100_report.md"),
+        )
+    if mode == "rebuild-v2":
+        return (
+            Path("eval/v4_9_rebuild2_conv26_results.json"),
+            Path("eval/v4_9_rebuild2_locomo100_results.json"),
+            Path("eval/v4_9_rebuild2_locomo100_report.md"),
+        )
+    if mode == "rebuild-v3":
+        return (
+            Path("eval/v4_9_rebuild3_conv26_results.json"),
+            Path("eval/v4_9_rebuild3_locomo100_results.json"),
+            Path("eval/v4_9_rebuild3_locomo100_report.md"),
         )
     return (
         Path("eval/v4_9_zerorebuild_conv26_results.json"),
@@ -662,7 +680,7 @@ async def run_v49(args) -> int:
         "rerank": settings.rerank.model,
         "embedding": settings.embedding.model,
         "scenes": True,
-        "total_limit": int(args.total_limit),
+        "total_limit": int(args.sig_total_limit if args.sig_total_limit is not None else args.total_limit),
     }
     signature = hashlib.sha256(json.dumps(sig_input, sort_keys=True).encode()).hexdigest()
 
@@ -688,7 +706,7 @@ async def run_v49(args) -> int:
 
         # Stage 1: conv-26
         if args.stage in (1, 0):
-            if args.mode == "rebuild":
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
                 rebuild_audits["conv-26"] = await _rebuild_corpus(
                     state, "conv-26", cohorts["conv-26"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.stage1_limit, meter.charged + 360_000),
@@ -780,10 +798,10 @@ async def run_v49(args) -> int:
             if "conv-26" not in dossier_audits:
                 dossier_audits["conv-26"] = json.loads((state / "conv-26_dossier_audit.json").read_text(encoding="utf-8"))
                 scene_audits["conv-26"] = json.loads((state / "conv-26_scene_audit.json").read_text(encoding="utf-8"))
-                if args.mode == "rebuild":
+                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
                     rebuild_audits["conv-26"] = json.loads((state / "conv-26_consolidation_audit.json").read_text(encoding="utf-8"))
 
-            if args.mode == "rebuild":
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
                 rebuild_audits["conv-41"] = await _rebuild_corpus(
                     state, "conv-41", cohorts["conv-41"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.total_limit, meter.charged + 580_000),
@@ -810,7 +828,7 @@ async def run_v49(args) -> int:
             stats = build_v47_statistics(manifest, ordered_cases, v46, v451, v44)
             gates = _evaluate_v49_gates(
                 stats, bill, protection_after, dossier_audits, scene_audits,
-                rebuild_audits if args.mode == "rebuild" else None,
+                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3") else None,
             )
             for a in dossier_audits.values():
                 a.setdefault("zh_drift_rate", a["zh_drift_count"] / a["dossier_count"] if a.get("dossier_count") else 0.0)
@@ -866,12 +884,13 @@ async def run_v49(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild"), default="zero-rebuild")
+    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3"), default="zero-rebuild")
     parser.add_argument("--stage", type=int, choices=(0, 1, 2), default=0,
                         help="0=Stage 1 then Stage 2 if pass, 1=conv-26 only, 2=conv-41 + 100-Q report")
     parser.add_argument("--stage1-min-correct", type=int, default=46)
     parser.add_argument("--stage1-limit", type=int, default=260_000)
     parser.add_argument("--total-limit", type=int, default=320_000)
+    parser.add_argument("--sig-total-limit", type=int, default=None)
     return asyncio.run(run_v49(parser.parse_args()))
 
 

@@ -254,3 +254,158 @@ def test_pg_schema_declares_session_scene_vectors():
     schema_pg = Path("src/memweave/storage/schema_pg.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS session_scene_vectors" in schema_pg
     assert "REFERENCES session_scenes (scene_id) ON DELETE CASCADE" in schema_pg
+
+
+def test_non_contradictory_fact_update_disambiguates_atomically_and_preserves_sources(tmp_path: Path):
+    from memweave.core.consolidator import Choice, DecisionInput, FACT_MERGE_MAX_CHARS
+    from memweave.schemas import Candidate
+
+    repo = SQLiteRepository(tmp_path / "fact-update-atomic.db")
+    repo.initialize()
+    try:
+        t1 = repo.append_user_turn(SCOPE, "My pets are Luna and Oliver!", 7)
+        w1 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="melanie_pets", content="Melanie's pets are named Luna and Oliver.",
+            value="Luna and Oliver", visibility="task", memory_type="fact", expected_version=0,
+            source_turn_id=t1.turn_id, source_turn_seq=t1.turn_seq,
+        ))
+        t2 = repo.append_user_turn(SCOPE, "Here is my cat Bailey too!", 7)
+        guard = repo.get_write_guard(SCOPE, "task", "fact", "melanie_pets")
+        cand = Candidate(
+            slot_key="melanie_pets", content="Melanie has a cat named Bailey.",
+            value="Bailey", visibility="task", memory_type="fact", confidence=0.95,
+            source_turn_id=t2.turn_id, source_turn_seq=t2.turn_seq,
+            source_quote="Here is my cat Bailey too!",
+        )
+        decision = DecisionInput(cand, guard, []).resolve(
+            Choice(action="UPDATE", target_memory_id=w1.memory.memory_id, reason="update pets")
+        )
+        # Short compatible facts (<= FACT_MERGE_MAX_CHARS) merge cleanly and keep both source turns active.
+        assert decision.action == "MERGE"
+        assert decision.slot_key == "melanie_pets"
+        assert "Luna and Oliver" in decision.content and "Bailey" in decision.content
+        assert decision.value == ["Luna and Oliver", "Bailey"]
+
+        w2 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key=decision.slot_key, content=decision.content, value=decision.value,
+            visibility="task", memory_type="fact", expected_version=decision.expected_version,
+            source_turn_id=t2.turn_id, source_turn_seq=t2.turn_seq,
+        ), merge=True)
+        assert w2.audit.action == "MERGE"
+        assert repo.inactive_source_turn_ids(SCOPE, [t1.turn_id, t2.turn_id]) == set()
+
+        # Longer compatible prose facts (> FACT_MERGE_MAX_CHARS) split into independent atomic ADD slots
+        # on BOTH UPDATE and explicit MERGE, preventing 500-800 char mega-facts!
+        long_a = "A" * (FACT_MERGE_MAX_CHARS - 20)
+        long_b = "B" * 80
+        t_la = repo.append_user_turn(SCOPE, long_a, 20)
+        w_la = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="long_topic", content=long_a, value=None, visibility="task", memory_type="fact",
+            expected_version=0, source_turn_id=t_la.turn_id, source_turn_seq=t_la.turn_seq,
+        ))
+        t_lb = repo.append_user_turn(SCOPE, long_b, 20)
+        for proposed in ("UPDATE", "MERGE"):
+            dec_long = DecisionInput(
+                Candidate(
+                    slot_key="long_topic", content=long_b, value=None, visibility="task", memory_type="fact",
+                    confidence=0.9, source_turn_id=t_lb.turn_id, source_turn_seq=t_lb.turn_seq, source_quote=long_b,
+                ),
+                repo.get_write_guard(SCOPE, "task", "fact", "long_topic"),
+                [],
+            ).resolve(Choice(action=proposed, target_memory_id=w_la.memory.memory_id, reason="elaborate"))
+            assert dec_long.action == "ADD"
+            assert dec_long.slot_key.startswith("long_topic__")
+            assert dec_long.expected_version == 0
+
+        # Genuine replacement cue ("is now" / "moved to") STILL strictly UPDATEs and supersedes old turns!
+        t3 = repo.append_user_turn(SCOPE, "Actually I moved to Seattle now.", 7)
+        t_city = repo.append_user_turn(SCOPE, "I live in Denver.", 5)
+        w_city = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="residence", content="Lives in Denver.", value="Denver",
+            visibility="task", memory_type="fact", expected_version=0,
+            source_turn_id=t_city.turn_id, source_turn_seq=t_city.turn_seq,
+        ))
+        guard_city = repo.get_write_guard(SCOPE, "task", "fact", "residence")
+        cand_move = Candidate(
+            slot_key="residence", content="Moved to Seattle.", value="Seattle",
+            visibility="task", memory_type="fact", confidence=0.95,
+            source_turn_id=t3.turn_id, source_turn_seq=t3.turn_seq,
+            source_quote="Actually I moved to Seattle now.",
+        )
+        dec_move = DecisionInput(cand_move, guard_city, []).resolve(
+            Choice(action="UPDATE", target_memory_id=w_city.memory.memory_id, reason="relocated")
+        )
+        assert dec_move.action == "UPDATE"
+
+        # Scalar incompatibility (int 2 -> 3) STILL strictly UPDATEs (ConflictingValues)!
+        t_num1 = repo.append_user_turn(SCOPE, "Team size is 2.", 5)
+        w_num = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="team_count", content="Team size is 2.", value=2,
+            visibility="task", memory_type="fact", expected_version=0,
+            source_turn_id=t_num1.turn_id, source_turn_seq=t_num1.turn_seq,
+        ))
+        t_num2 = repo.append_user_turn(SCOPE, "Team size is 3.", 5)
+        dec_num = DecisionInput(
+            Candidate(
+                slot_key="team_count", content="Team size is 3.", value=3,
+                visibility="task", memory_type="fact", confidence=0.95,
+                source_turn_id=t_num2.turn_id, source_turn_seq=t_num2.turn_seq,
+                source_quote="Team size is 3.",
+            ),
+            repo.get_write_guard(SCOPE, "task", "fact", "team_count"),
+            [],
+        ).resolve(Choice(action="UPDATE", target_memory_id=w_num.memory.memory_id, reason="count"))
+        assert dec_num.action == "UPDATE"
+    finally:
+        repo.close()
+
+
+def test_history_mode_deduplicates_merge_subsumed_ancestors_but_keeps_true_updates(tmp_path: Path):
+    repo = SQLiteRepository(tmp_path / "history-merge-dedup.db")
+    repo.initialize()
+    vectors = QdrantVectorStore(tmp_path / "qdrant")
+    try:
+        # 1. MERGE chain on hobbies: v1 ("pottery") -> v2 ("pottery\nhiking")
+        t1 = repo.append_user_turn(SCOPE, "I enjoy pottery on weekends.", 7)
+        w1 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="hobbies", content="Enjoys pottery on weekends.", value="pottery",
+            visibility="task", memory_type="fact", expected_version=0,
+            source_turn_id=t1.turn_id, source_turn_seq=t1.turn_seq,
+        ))
+        t2 = repo.append_user_turn(SCOPE, "I also enjoy mountain hiking.", 7)
+        w2 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="hobbies", content="Enjoys pottery on weekends.\nAlso enjoys mountain hiking.",
+            value=["pottery", "hiking"], visibility="task", memory_type="fact", expected_version=w1.memory.version,
+            source_turn_id=t2.turn_id, source_turn_seq=t2.turn_seq,
+        ), merge=True)
+
+        # 2. True UPDATE chain on city: v1 ("Denver") -> v2 ("Seattle")
+        t3 = repo.append_user_turn(SCOPE, "Used to live in Denver mountain town.", 8)
+        w3 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="city", content="Lives in Denver mountain town.", value="Denver",
+            visibility="task", memory_type="fact", expected_version=0,
+            source_turn_id=t3.turn_id, source_turn_seq=t3.turn_seq,
+        ))
+        t4 = repo.append_user_turn(SCOPE, "Moved to Seattle coastal city.", 8)
+        w4 = repo.write_memory(SCOPE, MemoryWrite(
+            slot_key="city", content="Lives in Seattle coastal city.", value="Seattle",
+            visibility="task", memory_type="fact", expected_version=w3.memory.version,
+            source_turn_id=t4.turn_id, source_turn_seq=t4.turn_seq,
+        ))
+
+        reranker = _SpyReranker(lambda _q, doc: 0.90 if "hiking" in doc else 0.85 if "pottery" in doc else 0.80)
+        service = MemoryService(repo, vectors, _FixedEmbedding(), reranker)
+        trace = []
+        _, selected, _, _ = asyncio.run(service.search_joint(
+            SCOPE, "pottery hiking Denver Seattle", mode="history", as_of=None, before_seq=None,
+            exclude_turn_ids=set(), limit=10, has_memories=True, has_history=False, trace=trace,
+        ))
+        selected_ids = {m.memory_id for m in selected}
+        # MERGE-subsumed ancestor w1 is deduplicated; active merged w2 AND both UPDATE versions w3 & w4 survive!
+        assert w2.memory.memory_id in selected_ids
+        assert w1.memory.memory_id not in selected_ids
+        assert w3.memory.memory_id in selected_ids and w4.memory.memory_id in selected_ids
+        assert any(t.drop_reason == "merge_ancestor_subsumed" and t.memory_id == w1.memory.memory_id for t in trace)
+    finally:
+        vectors.close()
+        repo.close()

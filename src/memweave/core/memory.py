@@ -1195,11 +1195,30 @@ class MemoryService:
             await asyncio.to_thread(self.repo.multi_source_memory_ids, scope, fact_overlap_ids)
             if fact_overlap_ids and hasattr(self.repo, "multi_source_memory_ids") else set()
         )
+        active_lines_by_slot: dict[tuple[str, str, str], set[str]] = {}
+        if mode == "history":
+            for item in ranked:
+                if item.kind == "memory" and item.memory_id in authorized:
+                    mem = authorized[item.memory_id]
+                    if mem.status == "active" and mem.slot_key:
+                        skey = (mem.visibility, mem.memory_type, mem.slot_key)
+                        active_lines_by_slot.setdefault(skey, set()).update(
+                            line.strip() for line in mem.content.splitlines() if line.strip()
+                        )
         seen_sources = set()
         promoted_turns = set()
         distinct = []
         for rank, item in enumerate(ranked, start=1):
             memory = authorized[item.memory_id] if item.kind == "memory" else None
+            if (mode == "history" and memory is not None and memory.status == "superseded" and memory.slot_key):
+                skey = (memory.visibility, memory.memory_type, memory.slot_key)
+                active_lines = active_lines_by_slot.get(skey)
+                if active_lines:
+                    mem_lines = {line.strip() for line in memory.content.splitlines() if line.strip()}
+                    if mem_lines and mem_lines <= active_lines:
+                        if trace is not None:
+                            _record_candidate(trace, item, "reranked_pool", "merge_ancestor_subsumed", rank=rank)
+                        continue
             if memory is not None and not can_cite_source(memory, scope):
                 item = item.model_copy(update={"turn_id": None, "source_turn_seq": None})
             if item.turn_id is not None:

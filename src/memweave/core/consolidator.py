@@ -23,6 +23,7 @@ HIGH_SIMILARITY = 0.85
 LARGE_SCOPE_SIMILARITY = 0.45
 FACT_ALIAS_SIMILARITY = 0.68
 FACT_ALIAS_LIMIT = 3
+FACT_MERGE_MAX_CHARS = 220
 MERGEABLE = {"fact", "task_state", "preference"}
 CORE_TYPES = {"task_state", "preference"}
 _GENERIC_SLOT_WORDS = frozenset({
@@ -30,6 +31,16 @@ _GENERIC_SLOT_WORDS = frozenset({
     "state", "status", "task", "update", "user", "value",
 })
 _REPLACEMENT = re.compile(r"\b(?:no longer|instead of|rather than|replaced? by|correction)\b|不再|更正|改为|替换为|而非", re.I)
+_FACT_REPLACEMENT = re.compile(
+    r"\b(?:no\s+longer|instead\s+of|rather\s+than|replaced?\s+by|correction|actually|"
+    r"used\s+to|switched\s+to|changed\s+(?:to|from|my|his|her|their)|"
+    r"moved\s+(?:to|from|out|away)|quit|resigned|stopped|gave\s+up|"
+    r"sold|broke\s+up|divorced|passed\s+away|formerly|previously|"
+    r"(?:is|are|was|were|am)\s+now|now\s+(?:lives?|works?|uses?|is|are|called|named)|"
+    r"not\s+anymore|anymore)\b|"
+    r"不再|更正|改为|替换为|而非|搬到|搬家|换了|辞职|不再做|以前是|原本是|其实不是|分手|离婚|卖掉了|去世|现为|现在是|目前已",
+    re.I,
+)
 DECISION_RULES = """独立新字段用 ADD，值相同用 NOOP，即使 slot_key 不同。
 同一字段的修正、互斥值、日期或时间范围变化、数量变化和 task_state 单值（如预算、截止日期）只能用 UPDATE，不继承旧值。
 同主题 fact/preference 的非时间性、非互斥、可共存补充用 MERGE，返回合并的 merged_content 和 merged_value，完整保留新旧兼容要点，且 merged_content 保持与原记忆相同的语言。不同人物、不同关系、不同事件或仅因词面相近的内容不得 MERGE。
@@ -132,12 +143,17 @@ class DecisionInput:
         elif action in {"UPDATE", "MERGE"} and not current:
             action, reason = "NOOP", "更新目标不在同作用域、可见级别和记忆类型的活跃候选中。"
         elif action == "ADD" and current:
-            if candidate.memory_type == "fact" and not _REPLACEMENT.search(candidate.source_quote or candidate.content):
+            evidence_text = f"{candidate.source_quote or ''}\n{candidate.content}"
+            if candidate.memory_type == "fact" and not _FACT_REPLACEMENT.search(evidence_text):
                 current = None
                 expected_version = 0
                 slot_key = _disambiguate_fact_slot(candidate)
             else:
                 action = "UPDATE"
+        elif action == "UPDATE" and current and candidate.memory_type == "fact":
+            evidence_text = f"{candidate.source_quote or ''}\n{candidate.content}"
+            if not _FACT_REPLACEMENT.search(evidence_text):
+                action = "MERGE"
 
         content = candidate.content
         value = {"value": candidate.value} if "value" in candidate.model_fields_set else {}
@@ -146,13 +162,26 @@ class DecisionInput:
                 action, reason = "UPDATE", "单值或明确更正必须覆盖旧值。"
             else:
                 try:
-                    content, merged = combine_memory(current.content, current.value, content, candidate.value)
-                    # The choice classifies compatibility. The grounded operands define the stored union.
-                    value = {"value": merged}
+                    combined_content, merged = combine_memory(current.content, current.value, content, candidate.value)
+                    if candidate.memory_type == "fact" and len(combined_content) > FACT_MERGE_MAX_CHARS:
+                        current = None
+                        expected_version = 0
+                        slot_key = _disambiguate_fact_slot(candidate)
+                        action, reason = "ADD", "兼容事实合并超长，自动转为独立原子槽位保留。"
+                    else:
+                        content = combined_content
+                        # The choice classifies compatibility. The grounded operands define the stored union.
+                        value = {"value": merged}
                 except ConflictingValues:
                     action, reason = "UPDATE", "同一字段存在互斥值。"
                 except MergeTooLarge:
-                    action, reason = "NOOP", "新旧内容无法在单条记忆上限内完整合并。"
+                    if candidate.memory_type == "fact":
+                        current = None
+                        expected_version = 0
+                        slot_key = _disambiguate_fact_slot(candidate)
+                        action, reason = "ADD", "兼容事实超出单条合并上限，分槽保留。"
+                    else:
+                        action, reason = "NOOP", "新旧内容无法在单条记忆上限内完整合并。"
         return ConsolidationDecision(
             action=action, expected_version=expected_version, slot_key=slot_key,
             content=content, visibility=candidate.visibility, memory_type=candidate.memory_type,
