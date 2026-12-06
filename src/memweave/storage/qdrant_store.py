@@ -14,12 +14,15 @@ from uuid import uuid4
 import portalocker
 from qdrant_client import QdrantClient, models
 
-from memweave.schemas import Episode, EpisodeVectorHit, Memory, Scope, Turn, TurnVectorHit, VectorHit
+from memweave.schemas import (
+    Episode, EpisodeVectorHit, Memory, SceneVectorHit, Scope, SessionScene, Turn, TurnVectorHit, VectorHit,
+)
 
 
 _COLLECTION = "memories"
 _TURNS_COLLECTION = "turns"
 _EPISODES_COLLECTION = "episodes"
+_SCENES_COLLECTION = "scenes"
 _TASK_SCOPE_FIELDS = ("tenant_id", "user_id", "project_id", "task_id")
 _BATCH_SIZE = 256
 _GENERATION = re.compile(r"index-(?:initial|[0-9a-f]{32})")
@@ -84,6 +87,15 @@ def _episode_point(episode: Episode, vector: list[float]) -> models.PointStruct:
         id=episode.episode_id,
         vector=vector,
         payload={field: getattr(episode, field) for field in (*_TASK_SCOPE_FIELDS, "session_id")},
+    )
+
+
+def _scene_point(scene: SessionScene, vector: list[float]) -> models.PointStruct:
+    _validate_vector(vector)
+    return models.PointStruct(
+        id=scene.scene_id,
+        vector=vector,
+        payload={field: getattr(scene, field) for field in (*_TASK_SCOPE_FIELDS, "session_id")},
     )
 
 
@@ -357,6 +369,12 @@ class QdrantVectorStore:
             try:
                 episodes_path = self.path / "episodes" if not url else path
                 self._episodes = _QdrantIndex(episodes_path, f"{collection}_episodes" if url else _EPISODES_COLLECTION, client)
+                try:
+                    scenes_path = self.path / "scenes" if not url else path
+                    self._scenes = _QdrantIndex(scenes_path, f"{collection}_scenes" if url else _SCENES_COLLECTION, client)
+                except BaseException:
+                    self._episodes.close(close_client=not self._remote)
+                    raise
             except BaseException:
                 self._turns.close(close_client=not self._remote)
                 raise
@@ -437,11 +455,43 @@ class QdrantVectorStore:
     def delete_episodes(self, scope: Scope, episode_ids: Sequence[str]) -> None:
         self._episodes.delete(_turn_scope_filter(scope), episode_ids)
 
+    def upsert_scenes(self, entries: Iterable[tuple[SessionScene, list[float]]]) -> int:
+        points, dimension = _points(entries, _scene_point, None)
+        if points and dimension is not None:
+            self._scenes.upsert(points, dimension)
+        return len(points)
+
+    def search_scenes(self, scope: Scope, vector: list[float], limit: int) -> list[SceneVectorHit]:
+        if limit < 1 or not any(vector):
+            return []
+        _validate_vector(vector)
+        return [
+            SceneVectorHit(scene_id=str(point.id), score=point.score)
+            for point in self._scenes.search(_turn_scope_filter(scope), vector, limit, with_payload=False)
+        ]
+
+    def rebuild_scenes(self, entries: Iterable[tuple[SessionScene, list[float]]], dimension: int | None) -> int:
+        points, dimension = _points(entries, _scene_point, dimension)
+        self._scenes.rebuild(points, dimension)
+        return len(points)
+
+    def has_scene_vectors(self, scope: Scope | None = None) -> bool:
+        return self._scenes.has_points(_turn_scope_filter(scope) if scope is not None else None)
+
+    def get_scene_vectors(self, scope: Scope, scene_ids: Sequence[str]) -> dict[str, list[float]]:
+        return self._scenes.vectors(_turn_scope_filter(scope), scene_ids)
+
+    def delete_scenes(self, scope: Scope, scene_ids: Sequence[str]) -> None:
+        self._scenes.delete(_turn_scope_filter(scope), scene_ids)
+
     def close(self) -> None:
         try:
-            self._episodes.close(close_client=not self._remote)
+            self._scenes.close(close_client=not self._remote)
         finally:
             try:
-                self._turns.close(close_client=not self._remote)
+                self._episodes.close(close_client=not self._remote)
             finally:
-                self._memories.close()
+                try:
+                    self._turns.close(close_client=not self._remote)
+                finally:
+                    self._memories.close()

@@ -39,6 +39,7 @@ from memweave.schemas import (
     MemoryGuard,
     MemoryWrite,
     Scope,
+    SceneVectorHit,
     SessionScene,
     SessionSceneSummary,
     SessionSummary,
@@ -70,6 +71,7 @@ _MEMORY_SCOPE_COLUMNS = (*_SCOPE_COLUMNS, "agent_id")
 _SCOPE_MATCH = "tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s AND session_id = %s"
 _TURN_SCOPE_MATCH = "t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s AND t.task_id = %s"
 _EPISODE_SCOPE_MATCH = "e.tenant_id = %s AND e.user_id = %s AND e.project_id = %s AND e.task_id = %s"
+_SCENE_SCOPE_MATCH = "s.tenant_id = %s AND s.user_id = %s AND s.project_id = %s AND s.task_id = %s"
 _EPISODE_COLUMNS = """e.*, ARRAY(
     SELECT turn_id FROM episode_turns WHERE episode_id = e.episode_id ORDER BY turn_seq
 ) AS turn_ids"""
@@ -2321,6 +2323,99 @@ class PgVectorStore:
                     WHERE e.episode_id = %s AND {_EPISODE_SCOPE_MATCH} AND e.session_id = %s
                     FOR KEY SHARE
                     ON CONFLICT(episode_id) DO UPDATE SET embedding = excluded.embedding""",
+                rows,
+            )
+            return cursor.rowcount
+
+    def upsert_scenes(self, entries: Iterable[tuple[SessionScene, list[float]]]) -> int:
+        rows = self._scene_embeddings(entries, None)
+        if not rows:
+            return 0
+        with self.repository._connection(write=True) as connection:
+            self.repository._lock(connection, "scene-vector", "rebuild")
+            return self._write_scene_embeddings(connection, rows)
+
+    def search_scenes(self, scope: Scope, vector: list[float], limit: int) -> list[SceneVectorHit]:
+        if limit < 1 or not any(vector):
+            return []
+        embedding = self._embedding(vector)
+        with self.repository._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT s.scene_id,
+                           CASE WHEN vector_dims(v.embedding) = %s
+                                THEN v.embedding <=> %s::vector END AS distance
+                    FROM session_scenes s JOIN session_scene_vectors v ON v.scene_id = s.scene_id
+                    WHERE {_SCENE_SCOPE_MATCH} AND NOT s.dirty
+                    ORDER BY distance NULLS LAST, s.end_turn_seq DESC, s.scene_id LIMIT %s""",
+                (len(vector), embedding, *_scope_values(scope)[:4], limit),
+            ).fetchall()
+        return [
+            SceneVectorHit(scene_id=row["scene_id"], score=1 - row["distance"])
+            for row in rows if row["distance"] is not None and math.isfinite(row["distance"])
+        ]
+
+    def rebuild_scenes(self, entries: Iterable[tuple[SessionScene, list[float]]], dimension: int | None) -> int:
+        rows = self._scene_embeddings(entries, dimension)
+        with self.repository._connection(write=True) as connection:
+            self.repository._lock(connection, "scene-vector", "rebuild")
+            connection.execute("DELETE FROM session_scene_vectors")
+            return self._write_scene_embeddings(connection, rows)
+
+    def has_scene_vectors(self, scope: Scope | None = None) -> bool:
+        relation = "session_scene_vectors"
+        parameters = ()
+        if scope is not None:
+            relation = f"session_scene_vectors v JOIN session_scenes s ON s.scene_id = v.scene_id WHERE {_SCENE_SCOPE_MATCH}"
+            parameters = _scope_values(scope)[:4]
+        with self.repository._connection() as connection:
+            return connection.execute(f"SELECT EXISTS (SELECT 1 FROM {relation}) AS found", parameters).fetchone()["found"]
+
+    def get_scene_vectors(self, scope: Scope, scene_ids: Sequence[str]) -> dict[str, list[float]]:
+        if not scene_ids:
+            return {}
+        with self.repository._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT v.scene_id, v.embedding::text AS embedding FROM session_scene_vectors v
+                    JOIN session_scenes s ON s.scene_id = v.scene_id
+                    WHERE {_SCENE_SCOPE_MATCH} AND v.scene_id = ANY(%s::text[])""",
+                (*_scope_values(scope)[:4], list(scene_ids)),
+            ).fetchall()
+        return {row["scene_id"]: json.loads(row["embedding"]) for row in rows}
+
+    def delete_scenes(self, scope: Scope, scene_ids: Sequence[str]) -> None:
+        if not scene_ids:
+            return
+        with self.repository._connection(write=True) as connection:
+            self.repository._lock(connection, "scene-vector", "rebuild")
+            connection.execute(
+                f"""DELETE FROM session_scene_vectors v USING session_scenes s WHERE s.scene_id = v.scene_id
+                    AND {_SCENE_SCOPE_MATCH} AND v.scene_id = ANY(%s::text[])""",
+                (*_scope_values(scope)[:4], list(scene_ids)),
+            )
+
+    def _scene_embeddings(
+        self, entries: Iterable[tuple[SessionScene, list[float]]], dimension: int | None,
+    ) -> list[tuple]:
+        if dimension is not None and dimension < 1:
+            raise ValueError("The embedding dimension must be positive")
+        rows = []
+        for scene, vector in entries:
+            if dimension is None:
+                dimension = len(vector)
+            rows.append((self._embedding(vector, dimension), scene.scene_id, *_scope_values(scene)))
+        return rows
+
+    @staticmethod
+    def _write_scene_embeddings(connection: Connection[Row], rows: list[tuple]) -> int:
+        if not rows:
+            return 0
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                f"""INSERT INTO session_scene_vectors (scene_id, embedding)
+                    SELECT s.scene_id, %s::vector FROM session_scenes s
+                    WHERE s.scene_id = %s AND {_SCENE_SCOPE_MATCH} AND s.session_id = %s
+                    FOR KEY SHARE
+                    ON CONFLICT(scene_id) DO UPDATE SET embedding = excluded.embedding""",
                 rows,
             )
             return cursor.rowcount

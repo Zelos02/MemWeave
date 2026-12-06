@@ -130,6 +130,11 @@ class EpisodeVectorHit(BaseModel):
     score: float
 
 
+class SceneVectorHit(BaseModel):
+    scene_id: str
+    score: float
+
+
 class EntityMention(BaseModel):
     canonical_name: Identifier
     norm_key: Identifier

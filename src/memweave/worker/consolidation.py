@@ -138,9 +138,17 @@ class ConsolidationWorker:
             return {**(await self.status()), "processed": len(processed), "batches": batches}
 
     async def refresh_session_scenes(
-        self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4,
+        self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4, embed: bool = True,
     ) -> SceneRefreshReport:
-        return await self.scenes.refresh_dirty(scope, min_turns=min_turns, concurrency=concurrency)
+        report = await self.scenes.refresh_dirty(scope, min_turns=min_turns, concurrency=concurrency)
+        if embed:
+            try:
+                if report.refreshed:
+                    await self.memory.index_session_scenes(scope, report.refreshed, force=True)
+                await self.memory.index_session_scenes(scope, None, force=False)
+            except Exception:
+                logger.warning("Derived session scene vector update failed; authoritative scenes were committed", exc_info=True)
+        return report
 
     async def _refresh_scenes(self, scope: Scope) -> None:
         try:

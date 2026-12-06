@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from memweave.llm import Embedding, Reranker
 from memweave.schemas import (
     EntityDossier, Episode, EpisodeVectorHit, Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult,
-    QueryExpansionTelemetry, QueryMode, Scope, SessionScene, TemporalQuery, TemporalSpan, Turn,
+    QueryExpansionTelemetry, QueryMode, SceneVectorHit, Scope, SessionScene, TemporalQuery, TemporalSpan, Turn,
 )
 from memweave.storage.base import StorageRepository, VectorStore
 from memweave.storage.lexical import _HAN, index_terms
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 MAX_FRESHNESS_BONUS = 0.002
-RERANK_LIMIT = 30
+RERANK_LIMIT = 36
 MEMORY_RERANK_LIMIT = 20
 GRAPH_BOOST_WEIGHT = 0.25
 GRAPH_EXTRA_RERANK_SLOTS = 6
@@ -50,14 +50,18 @@ TEMPORAL_EXTRA_RERANK_SLOTS = 6
 EPISODE_EXTRA_RERANK_SLOTS = 6
 EPISODE_CHANNEL_LIMIT = 18
 EPISODE_ASSEMBLY_LIMIT = 2
+SCENE_CHANNEL_LIMIT = 8
+SCENE_RERANK_LIMIT = 4
+SCENE_RERANK_MIN_SCORE = 0.48
+SCENE_RERANK_TOP1_RATIO = 0.58
 EXPANSION_EXTRA_RERANK_SLOTS = 6
 EXPANSION_ASSEMBLY_LIMIT = 2
 EXPANSION_PROTECTED_PRIMARIES = 2
 _HAN_LETTER = re.compile(rf"[{_HAN}]").fullmatch
 MIN_ARCHIVAL_KEEP = 3
-CHANNEL_LIMIT = 25
-DENSE_TURN_RESERVE = 6
-DENSE_MEMORY_RESERVE = 4
+CHANNEL_LIMIT = 28
+DENSE_TURN_RESERVE = 8
+DENSE_MEMORY_RESERVE = 5
 RAW_TURN_PREFER_MARGIN = 0.15
 ADJACENT_ANCHOR_LIMIT = 4
 ADJACENT_MIN_RERANK_SCORE = 0.48
@@ -386,6 +390,7 @@ class MemoryService:
         self.index_write = asyncio.Lock()
         self.turn_index_write = asyncio.Lock()
         self.episode_index_write = asyncio.Lock()
+        self.scene_index_write = asyncio.Lock()
 
     async def retrieve_entity_dossiers(
         self,
@@ -459,64 +464,105 @@ class MemoryService:
                 return True
         return False
 
-    async def retrieve_session_scenes(
+    async def _scene_lexical(self, scope: Scope, query: str, limit: int = SCENE_CHANNEL_LIMIT) -> list[SessionScene]:
+        try:
+            return await asyncio.to_thread(self.repo.search_session_scenes_fts, scope, query, limit=limit)
+        except Exception:
+            logger.warning("Session scene lexical search unavailable; continuing without lexical scenes", exc_info=True)
+            return []
+
+    async def _scene_vector_hits(
+        self, scope: Scope, vector: list[float], limit: int, trace: list[EvidenceTrace] | None = None,
+    ) -> list[SceneVectorHit]:
+        if not limit or not hasattr(self.vectors, "search_scenes"):
+            return []
+        try:
+            return await asyncio.to_thread(self.vectors.search_scenes, scope, vector, limit)
+        except Exception:
+            logger.warning("Session scene vector retrieval unavailable; using lexical retrieval", exc_info=True)
+            if trace is not None:
+                trace.append(EvidenceTrace(stage="session_scene", drop_reason="scene_index_unavailable"))
+            return []
+
+    async def _prepare_scene_candidates(
         self,
         scope: Scope,
         query: str,
         *,
-        mode: QueryMode = "current",
-        as_of: datetime | None = None,
-        before_seq: int | None = None,
-        extra_queries: Sequence[str] = (),
-        top1_score: float = 0.0,
-        max_scenes: int = 2,
+        before_seq: int | None,
+        lexical_scenes: Sequence[SessionScene],
+        dense_hits: Sequence[SceneVectorHit],
         trace: list[EvidenceTrace] | None = None,
+        limit: int = SCENE_RERANK_LIMIT,
     ) -> list[SessionScene]:
-        """Retrieve clean, active-verified grounded session scenes (MemScenes) reranked against the query."""
-        if not self.enable_session_scenes or mode != "current" or as_of is not None or max_scenes <= 0:
-            return []
-        if _DATE_QUESTION.search(query):
-            return []
-        queries = [q for q in [query, *extra_queries] if q and q.strip()]
-        if not queries:
-            return []
+        """Fuse lexical + dense scene hits, verify active turn provenance (0% obsolete leaks), return top candidates."""
         try:
-            fts_batches = await asyncio.gather(*(
-                asyncio.to_thread(self.repo.search_session_scenes_fts, scope, q, limit=6) for q in queries
-            ))
-            by_sid: dict[str, SessionScene] = {}
-            for batch in fts_batches:
-                for scene in batch:
-                    if before_seq is None or scene.end_turn_seq < before_seq:
-                        by_sid.setdefault(scene.session_id, scene)
-            if len(by_sid) < 8:
-                mentions = [m.norm_key for m in extract_local_entities(query) if len(m.norm_key) >= 2]
+            by_id: dict[str, SessionScene] = {}
+            fts_ranks: dict[str, int] = {}
+            for rank, scene in enumerate(lexical_scenes, start=1):
+                if before_seq is not None and scene.end_turn_seq >= before_seq:
+                    continue
+                if scene.scene_id not in fts_ranks:
+                    fts_ranks[scene.scene_id] = rank
+                by_id.setdefault(scene.scene_id, scene)
+
+            dense_ranks: dict[str, int] = {}
+            for rank, hit in enumerate(dense_hits, start=1):
+                if hit.scene_id not in dense_ranks:
+                    dense_ranks[hit.scene_id] = rank
+
+            missing_dense = [sid for sid in dense_ranks if sid not in by_id]
+            all_clean: list[SessionScene] | None = None
+            if missing_dense or len(by_id) < limit:
                 all_clean = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
+                clean_by_id = {
+                    s.scene_id: s for s in all_clean
+                    if before_seq is None or s.end_turn_seq < before_seq
+                }
+                for sid in missing_dense:
+                    if sid in clean_by_id:
+                        by_id[sid] = clean_by_id[sid]
+
+            rrf_scores: dict[str, float] = {}
+            for sid in by_id:
+                score = 0.0
+                if sid in fts_ranks:
+                    score += 1.0 / (60 + fts_ranks[sid])
+                if sid in dense_ranks:
+                    score += 1.0 / (60 + dense_ranks[sid])
+                rrf_scores[sid] = score
+
+            ordered = sorted(by_id.values(), key=lambda s: (-rrf_scores.get(s.scene_id, 0.0), -s.end_turn_seq))
+
+            if len(ordered) < limit and all_clean is not None:
+                mentions = [m.norm_key for m in extract_local_entities(query) if len(m.norm_key) >= 2]
+                seen_ids = {s.scene_id for s in ordered}
                 for scene in all_clean:
-                    if scene.session_id in by_sid:
+                    if scene.scene_id in seen_ids:
                         continue
                     if before_seq is not None and scene.end_turn_seq >= before_seq:
                         continue
                     lowered = scene.content.casefold()
                     if not mentions or any(key in lowered for key in mentions):
-                        by_sid[scene.session_id] = scene
-                    if len(by_sid) >= 12:
+                        ordered.append(scene)
+                        seen_ids.add(scene.scene_id)
+                    if len(ordered) >= max(limit * 2, 8):
                         break
         except Exception:
             logger.warning("Session scene read unavailable; proceeding without scenes", exc_info=True)
             return []
-        if not by_sid:
+
+        if not ordered:
             return []
 
-        candidates = list(by_sid.values())
-        all_turn_ids = list(dict.fromkeys(tid for scene in candidates for tid in scene.source_turn_ids))
+        all_turn_ids = list(dict.fromkeys(tid for scene in ordered for tid in scene.source_turn_ids))
         inactive = (
             await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, all_turn_ids)
             if all_turn_ids else set()
         )
         clean: list[SessionScene] = []
         stale_sids: list[str] = []
-        for scene in candidates:
+        for scene in ordered:
             if not scene.summary_json.points or not scene.source_turn_ids:
                 stale_sids.append(scene.session_id)
                 continue
@@ -530,43 +576,137 @@ class MemoryService:
                     ))
                 continue
             clean.append(scene)
+            if len(clean) >= limit:
+                break
         if stale_sids:
             await asyncio.to_thread(self.repo.mark_session_scenes_dirty, scope, stale_sids)
+        return clean
+
+    @staticmethod
+    def _select_reranked_scenes(
+        scored: Sequence[tuple[SessionScene, float]],
+        *,
+        top1_score: float,
+        max_scenes: int,
+        trace: list[EvidenceTrace] | None = None,
+    ) -> list[SessionScene]:
+        cutoff = max(SCENE_RERANK_MIN_SCORE, top1_score * SCENE_RERANK_TOP1_RATIO)
+        selected: list[SessionScene] = []
+        for rank, (scene, score) in enumerate(scored, start=1):
+            if not isfinite(score) or score < cutoff:
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="omitted",
+                        drop_reason="rerank_tail_pruned", scene_id=scene.scene_id,
+                        session_id=scene.session_id, rank=rank, rerank_score=score,
+                    ))
+                continue
+            if len(selected) < max_scenes:
+                selected.append(scene)
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="observed",
+                        scene_id=scene.scene_id, session_id=scene.session_id, rank=rank, rerank_score=score,
+                    ))
+            elif trace is not None:
+                trace.append(EvidenceTrace(
+                    stage="session_scene", layer="L3", disposition="omitted",
+                    drop_reason="scene_limit", scene_id=scene.scene_id,
+                    session_id=scene.session_id, rank=rank, rerank_score=score,
+                ))
+        return selected
+
+    async def index_session_scenes(
+        self, scope: Scope, scenes: Sequence[SessionScene] | None = None, *, force: bool = False,
+    ) -> int:
+        """Index clean session scenes into the dense vector store (re-embedding refreshed scenes when force=True)."""
+        if not hasattr(self.vectors, "upsert_scenes"):
+            return 0
+        async with self.scene_index_write:
+            targets = list(scenes) if scenes is not None else await asyncio.to_thread(
+                self.repo.get_session_scenes, scope, None, include_dirty=False,
+            )
+            targets = [s for s in targets if not s.dirty and s.content.strip()]
+            if not targets:
+                return 0
+            if not force and hasattr(self.vectors, "get_scene_vectors"):
+                indexed = await asyncio.to_thread(
+                    self.vectors.get_scene_vectors, scope, [s.scene_id for s in targets],
+                )
+                targets = [s for s in targets if s.scene_id not in indexed]
+            if not targets:
+                return 0
+            entries = await self._embed_rows(targets)
+            if not entries:
+                return 0
+            return await asyncio.to_thread(self.vectors.upsert_scenes, entries)
+
+    async def retrieve_session_scenes(
+        self,
+        scope: Scope,
+        query: str,
+        *,
+        mode: QueryMode = "current",
+        as_of: datetime | None = None,
+        before_seq: int | None = None,
+        extra_queries: Sequence[str] = (),
+        top1_score: float = 0.0,
+        max_scenes: int = 2,
+        trace: list[EvidenceTrace] | None = None,
+    ) -> list[SessionScene]:
+        """Retrieve clean, active-verified grounded session scenes (MemScenes) via FTS + dense + rerank."""
+        if not self.enable_session_scenes or mode != "current" or as_of is not None or max_scenes <= 0:
+            return []
+        if _DATE_QUESTION.search(query):
+            return []
+        queries = [q for q in [query, *extra_queries] if q and q.strip()]
+        if not queries:
+            return []
+        fts_coro = asyncio.gather(*(self._scene_lexical(scope, q, limit=SCENE_CHANNEL_LIMIT) for q in queries))
+        dense_hits: list[SceneVectorHit] = []
+        if hasattr(self.vectors, "search_scenes"):
+            async def _dense() -> list[SceneVectorHit]:
+                try:
+                    vectors = await self.embedding.embed(queries)
+                    batches = await asyncio.gather(*(
+                        self._scene_vector_hits(scope, vec, SCENE_CHANNEL_LIMIT, trace) for vec in vectors
+                    ))
+                    merged: dict[str, SceneVectorHit] = {}
+                    for batch in batches:
+                        for hit in batch:
+                            if hit.scene_id not in merged or hit.score > merged[hit.scene_id].score:
+                                merged[hit.scene_id] = hit
+                    return sorted(merged.values(), key=lambda h: h.score, reverse=True)
+                except Exception:
+                    logger.warning("Session scene embedding unavailable; using lexical retrieval", exc_info=True)
+                    return []
+
+            fts_batches, dense_hits = await asyncio.gather(fts_coro, _dense())
+        else:
+            fts_batches = await fts_coro
+
+        lexical_merged: list[SessionScene] = []
+        seen_lex: set[str] = set()
+        for batch in fts_batches:
+            for scene in batch:
+                if scene.scene_id not in seen_lex:
+                    seen_lex.add(scene.scene_id)
+                    lexical_merged.append(scene)
+
+        clean = await self._prepare_scene_candidates(
+            scope, query, before_seq=before_seq, lexical_scenes=lexical_merged, dense_hits=dense_hits,
+            trace=trace, limit=max(SCENE_RERANK_LIMIT, max_scenes * 2),
+        )
         if not clean:
             return []
-
         if self.reranker is not None:
             try:
                 scores = await self.reranker.rerank(query, [scene.content for scene in clean])
                 scored = sorted(zip(clean, scores, strict=True), key=lambda pair: pair[1], reverse=True)
             except Exception:
-                logger.warning("Session scene rerank failed; using FTS order", exc_info=True)
+                logger.warning("Session scene rerank failed; using fused order", exc_info=True)
                 return clean[:1]
-            cutoff = max(0.48, top1_score * 0.58)
-            selected: list[SessionScene] = []
-            for rank, (scene, score) in enumerate(scored, start=1):
-                if not isfinite(score) or score < cutoff:
-                    if trace is not None:
-                        trace.append(EvidenceTrace(
-                            stage="session_scene", layer="L3", disposition="omitted",
-                            drop_reason="rerank_tail_pruned", scene_id=scene.scene_id,
-                            session_id=scene.session_id, rank=rank, rerank_score=score,
-                        ))
-                    continue
-                if len(selected) < max_scenes:
-                    selected.append(scene)
-                    if trace is not None:
-                        trace.append(EvidenceTrace(
-                            stage="session_scene", layer="L3", disposition="observed",
-                            scene_id=scene.scene_id, session_id=scene.session_id, rank=rank, rerank_score=score,
-                        ))
-                elif trace is not None:
-                    trace.append(EvidenceTrace(
-                        stage="session_scene", layer="L3", disposition="omitted",
-                        drop_reason="scene_limit", scene_id=scene.scene_id,
-                        session_id=scene.session_id, rank=rank, rerank_score=score,
-                    ))
-            return selected
+            return self._select_reranked_scenes(scored, top1_score=top1_score, max_scenes=max_scenes, trace=trace)
         return clean[:1]
 
     async def search_sufficiency_followup(
@@ -709,8 +849,9 @@ class MemoryService:
         backreference_turn_ids: set[str] | None = None,
         query_expander: QueryExpander | None = None,
         expansion: QueryExpansionTelemetry | None = None,
+        scenes_out: list[SessionScene] | None = None,
     ) -> tuple[list[Evidence], list[Memory | Turn | EpisodeMatch], dict[str, Turn], dict[str, Turn]]:
-        """Retrieve the joint ranking and L3 shortlist, optionally collecting neighbor turns by source ID."""
+        """Retrieve the joint ranking and L3 shortlist, optionally collecting neighbor turns and batched scenes."""
         if self.enable_temporal_index:
             if temporal_query is None:
                 temporal_query = route_query(query).temporal_query
@@ -724,28 +865,56 @@ class MemoryService:
         memory_fts = asyncio.to_thread(self.repo.search_fts, scope, query, mode, as_of, None, memory_pool)
         memory_dense = has_memories or (has_history and mode != "current")
         use_episodes = self.enable_episode_index and has_history
+        use_scenes = (
+            scenes_out is not None and self.enable_session_scenes and mode == "current"
+            and as_of is None and not _DATE_QUESTION.search(query)
+        )
         dense_args = (scope, query, memory_pool if memory_dense else 0, turn_pool)
-        if use_episodes:
-            dense = self._dense_routes_with_episodes(*dense_args, episode_limit=EPISODE_CHANNEL_LIMIT, trace=trace)
+        if use_episodes or use_scenes:
+            dense = self._dense_routes_with_episodes(
+                *dense_args,
+                episode_limit=EPISODE_CHANNEL_LIMIT if use_episodes else 0,
+                scene_limit=SCENE_CHANNEL_LIMIT if use_scenes else 0,
+                trace=trace,
+            )
         else:
             dense = self._dense_routes(*dense_args)
         episode_lexical, episode_hits = [], []
+        scene_lexical: list[SessionScene] = []
+        scene_dense_hits: list[SceneVectorHit] = []
         if has_history:
             turns_fts = asyncio.to_thread(self.repo.search_turns_fts, scope, query, turn_pool, exclude_turn_seq=before_seq)
             requests = [memory_fts, dense, turns_fts]
             if use_episodes:
                 requests.append(self._episode_lexical(scope, query, trace))
-            lexical, dense_hits, raw_lexical, *episode_lists = await asyncio.gather(*requests)
-            memory_hits, turn_hits, *episode_dense = dense_hits
-            if episode_lists:
-                episode_lexical = episode_lists[0]
-                episode_hits = episode_dense[0]
+            if use_scenes:
+                requests.append(self._scene_lexical(scope, query, SCENE_CHANNEL_LIMIT))
+            lexical, dense_hits, raw_lexical, *extra_lists = await asyncio.gather(*requests)
+            if use_episodes or use_scenes:
+                memory_hits, turn_hits, episode_hits, scene_dense_hits = dense_hits
+            else:
+                memory_hits, turn_hits = dense_hits
+            cursor = 0
+            if use_episodes:
+                episode_lexical = extra_lists[cursor]
+                cursor += 1
+            if use_scenes:
+                scene_lexical = extra_lists[cursor]
             (memories, authorized), (turns, raw) = await asyncio.gather(
                 self._score_memories(scope, mode, as_of, None, lexical, memory_hits, before_seq=before_seq, trace=trace),
                 self._score_turns(scope, mode, as_of, before_seq, exclude_turn_ids, raw_lexical, turn_hits, trace=trace),
             )
         else:
-            lexical, (memory_hits, _) = await asyncio.gather(memory_fts, dense)
+            requests = [memory_fts, dense]
+            if use_scenes:
+                requests.append(self._scene_lexical(scope, query, SCENE_CHANNEL_LIMIT))
+            lexical, dense_hits, *extra_lists = await asyncio.gather(*requests)
+            if use_episodes or use_scenes:
+                memory_hits, _, _, scene_dense_hits = dense_hits
+            else:
+                memory_hits, _ = dense_hits
+            if use_scenes:
+                scene_lexical = extra_lists[0]
             memories, authorized = await self._score_memories(
                 scope, mode, as_of, None, lexical, memory_hits, before_seq=before_seq, trace=trace,
             )
@@ -880,19 +1049,49 @@ class MemoryService:
         ))
         assistant_turns = {item.turn_id: raw[item.turn_id] for item in source_candidates
                            if item.kind == "turn" and is_assistant_turn(raw[item.turn_id])}
-        sources, pairs = await asyncio.gather(
-            asyncio.to_thread(self.repo.get_visible_turns, scope, source_ids, before_seq=before_seq, as_of=as_of),
-            self._preceding_users(scope, mode, as_of, exclude_turn_ids, assistant_turns, trace=trace),
-        )
+        scene_candidates: list[SessionScene] = []
+        if use_scenes:
+            sources, pairs, scene_candidates = await asyncio.gather(
+                asyncio.to_thread(self.repo.get_visible_turns, scope, source_ids, before_seq=before_seq, as_of=as_of),
+                self._preceding_users(scope, mode, as_of, exclude_turn_ids, assistant_turns, trace=trace),
+                self._prepare_scene_candidates(
+                    scope, query, before_seq=before_seq, lexical_scenes=scene_lexical,
+                    dense_hits=scene_dense_hits, trace=trace, limit=SCENE_RERANK_LIMIT,
+                ),
+            )
+        else:
+            sources, pairs = await asyncio.gather(
+                asyncio.to_thread(self.repo.get_visible_turns, scope, source_ids, before_seq=before_seq, as_of=as_of),
+                self._preceding_users(scope, mode, as_of, exclude_turn_ids, assistant_turns, trace=trace),
+            )
         sources_by_id = {turn.turn_id: turn for turn in sources}
         top1_score = 0.0
         ranked_expansions = []
         expansion_targets = {_target(item) for item in expansion_pool}
         if self.reranker is not None and len(rerank_pool) > 1:
-            ranked = await self._rerank(query, ranked, [
+            primary_docs = [
                 memory_rerank_text(authorized[item.memory_id], sources_by_id.get(item.turn_id))
-                    if item.kind == "memory" else item.content for item in rerank_pool
-            ], pool=rerank_pool)
+                if item.kind == "memory" else item.content for item in rerank_pool
+            ]
+            scene_scores: list[float] | None = None
+            if scene_candidates:
+                scene_docs = [scene.content for scene in scene_candidates]
+                try:
+                    combined_scores = await self.reranker.rerank(query, [*primary_docs, *scene_docs])
+                    primary_scores = combined_scores[:len(primary_docs)]
+                    scene_scores = combined_scores[len(primary_docs):]
+                    reranked_head = [
+                        item.model_copy(update={"rerank_score": score})
+                        for item, score in zip(rerank_pool, primary_scores, strict=True)
+                    ]
+                    reranked_head.sort(key=lambda item: item.rerank_score, reverse=True)
+                    reranked_targets = {_target(item) for item in rerank_pool}
+                    ranked = [*reranked_head, *(item for item in ranked if _target(item) not in reranked_targets)]
+                except Exception as exc:
+                    logger.warning("Reranking failed; using local scores (%s)", type(exc).__name__)
+                    scene_scores = None
+            else:
+                ranked = await self._rerank(query, ranked, primary_docs, pool=rerank_pool)
             if episode_pool:
                 reranked_episodes = [item for item in ranked if item.kind == "episode"]
                 episode_pool = reranked_episodes or episode_pool
@@ -906,6 +1105,31 @@ class MemoryService:
                  if item.rerank_score is not None and isfinite(item.rerank_score)),
                 default=0.0,
             )
+            if scenes_out is not None and scene_candidates:
+                if scene_scores is not None and len(scene_scores) == len(scene_candidates):
+                    scored_scenes = sorted(
+                        zip(scene_candidates, scene_scores, strict=True), key=lambda pair: pair[1], reverse=True,
+                    )
+                    scenes_out.extend(self._select_reranked_scenes(
+                        scored_scenes, top1_score=top1_score, max_scenes=2, trace=trace,
+                    ))
+                else:
+                    scenes_out.extend(scene_candidates[:1])
+        elif scenes_out is not None and scene_candidates:
+            if self.reranker is not None:
+                try:
+                    scene_scores = await self.reranker.rerank(query, [s.content for s in scene_candidates])
+                    scored_scenes = sorted(
+                        zip(scene_candidates, scene_scores, strict=True), key=lambda pair: pair[1], reverse=True,
+                    )
+                    scenes_out.extend(self._select_reranked_scenes(
+                        scored_scenes, top1_score=top1_score, max_scenes=2, trace=trace,
+                    ))
+                except Exception:
+                    logger.warning("Session scene rerank failed; using fused order", exc_info=True)
+                    scenes_out.extend(scene_candidates[:1])
+            else:
+                scenes_out.extend(scene_candidates[:1])
         if post_rerank_expand and (len(rerank_pool) > 1 or len(rerank_pool) == 0):
             expansion_info = expansion if expansion is not None else QueryExpansionTelemetry()
             try:
@@ -1009,7 +1233,10 @@ class MemoryService:
             for rank, item in enumerate(ranked[limit:], start=limit + 1):
                 _record_candidate(trace, item, "shortlist", "retrieval_limit", rank=rank)
         if top1_score > 0:
-            cutoff = max(0.20, top1_score * 0.35) if adjacent_turns is not None else max(0.15, top1_score * 0.25)
+            if adjacent_turns is not None and not needs_multi_evidence_tools(query):
+                cutoff = max(0.20, top1_score * 0.35)
+            else:
+                cutoff = max(0.15, top1_score * 0.25)
             pruned_head = []
             for rank, item in enumerate(head, start=1):
                 if rank <= MIN_ARCHIVAL_KEEP or item.rerank_score is None or item.rerank_score >= cutoff:
@@ -1289,7 +1516,9 @@ class MemoryService:
                                                           before_seq=before_seq, projected=True, **read_options)
                 ppr_started = perf_counter()
                 read_ms = (ppr_started - read_started) * 1000
-                nominations = personalize_entity_graph(edges, keys, bridge_targets, limit=GRAPH_CHANNEL_LIMIT * 4)
+                nominations = personalize_entity_graph(
+                    edges, keys, bridge_targets, limit=GRAPH_CHANNEL_LIMIT * 4, balance_multi_entity=True,
+                )
                 ppr_finished = perf_counter()
                 ppr_ms = (ppr_finished - ppr_started) * 1000
                 cold_ms = (ppr_finished - started) * 1000
@@ -1681,12 +1910,12 @@ class MemoryService:
             return scored
 
     async def _dense_routes(self, scope: Scope, query: str, memory_limit: int, turn_limit: int):
-        memory_hits, turn_hits, _ = await self._dense_routes_with_episodes(scope, query, memory_limit, turn_limit)
+        memory_hits, turn_hits, _, _ = await self._dense_routes_with_episodes(scope, query, memory_limit, turn_limit)
         return memory_hits, turn_hits
 
     async def _dense_routes_with_episodes(
         self, scope: Scope, query: str, memory_limit: int, turn_limit: int, *, episode_limit: int = 0,
-        trace: list[EvidenceTrace] | None = None,
+        scene_limit: int = 0, trace: list[EvidenceTrace] | None = None,
     ):
         if turn_limit and not memory_limit:
             try:
@@ -1696,19 +1925,26 @@ class MemoryService:
                 has_indexed_turns = False
             if not has_indexed_turns:
                 turn_limit = 0
-        if not (memory_limit or turn_limit or episode_limit):
-            return [], [], []
+        if not (memory_limit or turn_limit or episode_limit or scene_limit):
+            return [], [], [], []
         try:
             vector, = await self.embedding.embed([query])
         except Exception:
             logger.warning("Query embedding unavailable; using lexical retrieval", exc_info=True)
-            return [], [], []
+            return [], [], [], []
         requests = [self._vector_hits(scope, vector, memory_limit, turns=False),
                     self._vector_hits(scope, vector, turn_limit, turns=True)]
         if episode_limit:
             requests.append(self._episode_vector_hits(scope, vector, episode_limit, trace))
-        memory_hits, turn_hits, *episode_lists = await asyncio.gather(*requests)
-        return memory_hits, turn_hits, episode_lists[0] if episode_lists else []
+        if scene_limit:
+            requests.append(self._scene_vector_hits(scope, vector, scene_limit, trace))
+        memory_hits, turn_hits, *extra_lists = await asyncio.gather(*requests)
+        cursor = 0
+        episode_hits = extra_lists[cursor] if episode_limit else []
+        if episode_limit:
+            cursor += 1
+        scene_hits = extra_lists[cursor] if scene_limit else []
+        return memory_hits, turn_hits, episode_hits, scene_hits
 
     async def _episode_vector_hits(
         self, scope: Scope, vector: list[float], limit: int, trace: list[EvidenceTrace] | None,

@@ -307,3 +307,8 @@ CREATE TABLE IF NOT EXISTS episode_vectors (
     episode_id TEXT PRIMARY KEY REFERENCES episodes (episode_id) ON DELETE CASCADE,
     embedding vector NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS session_scene_vectors (
+    scene_id TEXT PRIMARY KEY REFERENCES session_scenes (scene_id) ON DELETE CASCADE,
+    embedding vector NOT NULL
+);

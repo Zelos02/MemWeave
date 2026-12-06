@@ -48,7 +48,7 @@ def _spread(masses, adjacency, transitions, output, *, specificity=None) -> None
 
 def personalize_entity_graph(
     edges: Sequence[EntityEdge | GraphEdgeProjection], query_keys: set[str], bridges: list[Target],
-    *, limit: int = GRAPH_CHANNEL_LIMIT,
+    *, limit: int = GRAPH_CHANNEL_LIMIT, balance_multi_entity: bool = False,
 ) -> list[GraphHit]:
     """Expand query entities and initial sources in one, bounded PPR retrieval pass."""
     by_entity: list[list[tuple[int, float]]] = []
@@ -125,6 +125,59 @@ def personalize_entity_graph(
         return None
 
     bridge_set = set(present)
-    ranked = sorted((target for target, mass in targets.items() if mass and target not in bridge_set),
-                    key=lambda target: (-targets[target], source_sequences[target], target_keys[target]))
-    return [GraphHit(target_keys[target], targets[target], path_to(target)) for target in ranked[:limit]]
+    effective_scores = dict(targets)
+    query_entity_set = set(query_entities)
+    matched_entities: dict[int, set[int]] = {}
+    if balance_multi_entity and len(query_entity_set) >= 2:
+        for target, mass in targets.items():
+            if not mass or target in bridge_set:
+                continue
+            matched = {entity for entity, _ in by_target[target] if entity in query_entity_set}
+            matched_entities[target] = matched
+            if len(matched) >= 2:
+                effective_scores[target] = mass * (1.0 + 0.35 * (len(matched) - 1))
+
+    ranked = sorted((target for target, mass in effective_scores.items() if mass and target not in bridge_set),
+                    key=lambda target: (-effective_scores[target], source_sequences[target], target_keys[target]))
+    if balance_multi_entity and len(query_entity_set) >= 2 and len(ranked) > 1:
+        # Preserve multi-entity intersection hits first, then interleave top hits per distinct
+        # query entity so a single high-frequency speaker cannot monopolize graph rerank slots.
+        selected: list[int] = []
+        selected_set: set[int] = set()
+        for target in ranked:
+            if len(matched_entities.get(target, ())) >= 2:
+                selected.append(target)
+                selected_set.add(target)
+                if len(selected) >= limit:
+                    break
+        if len(selected) < limit:
+            ordered_entities = sorted(query_entity_set, key=lambda e: (-specificity[e], entity_keys[e]))
+            per_entity_buckets: dict[int, list[int]] = {e: [] for e in ordered_entities}
+            for target in ranked:
+                if target in selected_set:
+                    continue
+                matched = matched_entities.get(target, ())
+                if len(matched) == 1:
+                    only = next(iter(matched))
+                    per_entity_buckets[only].append(target)
+            for round_idx in range(2):
+                for entity in ordered_entities:
+                    bucket = per_entity_buckets[entity]
+                    if round_idx < len(bucket):
+                        cand = bucket[round_idx]
+                        if cand not in selected_set:
+                            selected.append(cand)
+                            selected_set.add(cand)
+                            if len(selected) >= limit:
+                                break
+                if len(selected) >= limit:
+                    break
+        if len(selected) < limit:
+            for target in ranked:
+                if target not in selected_set:
+                    selected.append(target)
+                    selected_set.add(target)
+                    if len(selected) >= limit:
+                        break
+        ranked = selected
+    return [GraphHit(target_keys[target], effective_scores[target], path_to(target)) for target in ranked[:limit]]

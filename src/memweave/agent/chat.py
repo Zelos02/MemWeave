@@ -289,11 +289,16 @@ class ChatAgent:
                     backreference_turn_ids = set()
                     expansion = QueryExpansionTelemetry() if self.query_expander else None
                     expansion_args = {"query_expander": self.query_expander, "expansion": expansion} if expansion is not None else {}
+                    scenes: list = []
+                    batched_scenes = (
+                        scenes if (self.settings.enable_session_scenes and route.mode == "current" and route.as_of is None)
+                        else None
+                    )
                     candidates, ranked, sources, pairs = await self.memory.search_joint(
                         scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq, exclude_turn_ids=working_ids,
                         limit=self.settings.retrieval_limit, has_memories=bool(core_memories), has_history=has_history,
                         trace=evidence_trace, temporal_query=route.temporal_query, adjacent_turns=adjacent_turns,
-                        backreference_turn_ids=backreference_turn_ids, **expansion_args,
+                        backreference_turn_ids=backreference_turn_ids, scenes_out=batched_scenes, **expansion_args,
                     )
                     prompt.telemetry.candidates = candidates
                     if expansion is not None:
@@ -308,22 +313,15 @@ class ChatAgent:
                                 drop_reason="expansion_fallback" if expansion.status == "fallback" else None,
                             ))
                     dossiers = []
-                    scenes = []
                     top1_score = max(
                         (item.rerank_score for item in candidates
                          if item.rerank_score is not None and isfinite(item.rerank_score)),
                         default=0.0,
                     )
-                    if route.mode == "current" and route.as_of is None:
-                        dossiers, scenes = await asyncio.gather(
-                            self.memory.retrieve_entity_dossiers(
-                                scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
-                                trace=evidence_trace,
-                            ) if self.settings.enable_entity_dossiers else asyncio.sleep(0, result=[]),
-                            self.memory.retrieve_session_scenes(
-                                scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
-                                top1_score=top1_score, trace=evidence_trace,
-                            ) if self.settings.enable_session_scenes else asyncio.sleep(0, result=[]),
+                    if route.mode == "current" and route.as_of is None and self.settings.enable_entity_dossiers:
+                        dossiers = await self.memory.retrieve_entity_dossiers(
+                            scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
+                            trace=evidence_trace,
                         )
                     suff_expanded = False
                     if (self.sufficiency_verifier is not None and route.mode == "current"
@@ -403,7 +401,7 @@ class ChatAgent:
                         )
                     if dossiers:
                         self.assembler.add_entity_dossiers(prompt, user, dossiers, query=query)
-                    if scenes and (not dossiers or top1_score < 0.72):
+                    if scenes and (not dossiers or top1_score < 0.78):
                         self.assembler.add_session_scenes(
                             prompt, user, scenes, max_scenes=1, query=query,
                         )
