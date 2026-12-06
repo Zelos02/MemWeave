@@ -133,7 +133,7 @@ class ConsolidationWorker:
             for batch_scope in dossier_scopes.values():
                 if self.enable_entity_dossiers:
                     await self._refresh_dossiers(batch_scope)
-                if self.enable_session_scenes:
+                if compact and self.enable_session_scenes:
                     await self._refresh_scenes(batch_scope)
             return {**(await self.status()), "processed": len(processed), "batches": batches}
 

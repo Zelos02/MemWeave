@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from memweave.core.budget import TokenCounter
 from memweave.core.language import PromptLanguage, prose_language
 from memweave.core.source import _RECORDED_HEADER, source_metadata
+from memweave.core.write_policy import is_chitchat_turn
 from memweave.llm import ConsolidationModel, json_text
 from memweave.schemas import (
     DirtySession,
@@ -225,7 +226,9 @@ class SessionSceneSynthesizer:
                     self.repo.inactive_source_turn_ids, scope, [t.turn_id for t in turns],
                 )
                 active_turns = [t for t in turns if t.turn_id not in inactive]
-                if not active_turns:
+                if not active_turns or not any(
+                    not is_chitchat_turn(t.content) for t in active_turns if t.role == "user"
+                ):
                     report.skipped.append(candidate.session_id)
                     return
                 selected_turns = active_turns[-MAX_INPUT_TURNS:]

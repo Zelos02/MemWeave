@@ -525,6 +525,8 @@ class FakeConsolidator:
             output = {"decisions": [{"index": request["index"], **self._decide(request)} for request in payload["requests"]]}
         elif operation == "synthesize_dossier":
             output = self._synthesize_dossier(payload)
+        elif operation == "synthesize_scene":
+            output = self._synthesize_scene(payload)
         else:
             raise ValueError(f"Unknown consolidation operation: {operation}")
         text = json_text(output)
@@ -628,6 +630,18 @@ class FakeConsolidator:
             if text and mid:
                 points.append({"text": text[:160], "memory_ids": [mid]})
         return {"profile_points": points}
+
+    @staticmethod
+    def _synthesize_scene(payload: dict) -> dict:
+        turns = payload.get("turns") or []
+        session_id = str(payload.get("session_id") or "session")
+        points = []
+        for item in turns[:4]:
+            text = str(item.get("text") or item.get("content") or "").strip()
+            ref = str(item.get("ref") or "").strip()
+            if text and ref:
+                points.append({"text": text[:140], "turn_refs": [ref]})
+        return {"title": f"Session {session_id}"[:80], "points": points}
 
 
 class FakeLLM:

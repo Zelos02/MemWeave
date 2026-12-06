@@ -1,80 +1,86 @@
-# MemWeave v4.6.0
+<div align="center">
 
-**分层双时态四路检索上下文管理智能体 · Cross-Session Task Memory & Source Auditing**
+# MemWeave
 
-[![Version](https://img.shields.io/badge/version-4.6.0-1D4ED8.svg)](pyproject.toml)
+**分层双时态上下文管理与可溯源记忆智能体 · Cross-Session Task Memory & Source Auditing**
+
+[![Version](https://img.shields.io/badge/version-4.9.1-1D4ED8.svg)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-0D9488.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/v4.6%20%7C%20SQLite%20%2B%20PG16-636%20passed-16A34A.svg)](eval/v4_6_locomo100_report.md)
-[![Retrieval](https://img.shields.io/badge/4--Way%20Retrieval-Dense%20%7C%20BM25%20%7C%20Graph%20PPR%20%7C%20Bi--Temporal-6D28D9.svg)](eval/v4_3c_report.md)
+[![Tests](https://img.shields.io/badge/SQLite%20%2B%20PG16-658%20passed-16A34A.svg)](tests/)
+[![LoCoMo-100](https://img.shields.io/badge/LoCoMo--100-88%25%20E2E%20%7C%2089%25%20Zero--Rebuild-7C3AED.svg)](eval/v4_9_rebuild3_locomo100_report.md)
+[![Holdout conv-41](https://img.shields.io/badge/Holdout%20conv--41-90.0%25%20(%2B16pp%20vs%20Full--Context)-059669.svg)](eval/v4_9_rebuild3_locomo100_report.md)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20stdio-D97706.svg)](src/memweave/api/mcp_server.py)
 
-MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权威主存** 为核心，通过 **L0–L3 弹性预算内存、双时态软失效版本链、零 Neo4j 四路并行检索（Dense + BM25 + 实体二部图 PPR + 发生时间双时态区间）与 Sleep-Time 异步整理**，为对话智能体提供持续记忆、冲突更正、跨会话续接与逐字 `turn_id` 原话级可审计溯源。
+*零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 `turn_id` 可审计 · 均题 ≤ 1,800 Token*
+
+</div>
+
+---
+
+## 为什么选择 MemWeave？
+
+长周期对话智能体面临三大顽疾：**上下文膨胀导致延迟与成本飙升**、**Naive-RAG 把已过时旧值塞回提示词引发幻觉污染**、以及**跨会话多跳事实被切碎而无法聚合推理**。
+
+MemWeave 不重训大模型底座，而是以 **SQLite / PostgreSQL 16 单一权威主存** 为底座，通过 **L0–L3 弹性预算内存、双时态版本链、零 Neo4j 四路并行检索 + 离线实体站立档案（Grounded Entity Dossiers）+ 会话情景摘要（MemScenes）**，在同模型 `deepseek-flash`（非思考）LoCoMo-100 基准上实现：
+
+- **端到端从零确定性复现 `88/100（88.0%）`**，其中全程未触碰的留出语料 **`conv-41` 达 `45/50（90.0%）`**（较同模型 `Full-Context` 高 **+16.0pp**，McNemar `p = 0.021` 统计显著），未测 86 题 **`90.7%`**，Cat 1 多跳 **`90.5%`**，Cat 2 时态与 Cat 5 拒答双 **`100%`**；
+- **零重建检索对比 `89/100（89.0%）`**，未测 86 题 **`91.9%`**，均题 Chat **`1,765 Token`**（较 `Full-Context` 省 **47.3%**），首字延迟 TTFT P95 **`2.45 s`**（较 `Full-Context` 的 `10.73 s` 快 **4.4 倍**）；
+- **0.0% 淘汰值污染**与**逐字 `turn_id` 原话级白盒审计**。
 
 ---
 
 ## 核心架构
 
-![MemWeave v4 总体架构](docs/assets/architecture.png)
+![MemWeave v4.9.1 总体架构](docs/assets/architecture.png)
 
-### 核心特性一览
-- **四路并行检索引擎（默认全开，零 Neo4j 依赖）**：
-  - **Arm 1 · 稠密向量**：`memories` + `turns` 双语义索引（Qdrant / `pgvector`）。
-  - **Arm 2 · 词法 BM25**：SQLite FTS5 / PostgreSQL `tsvector`，精准命中专有名词、代码与人名。
-  - **Arm 3 · 轻量实体二部图 + 稀疏单步 PPR**：基于 `entity_nodes` / `entity_edges` 覆盖索引与 2 跳活跃集扩散，冷启动 P95 **13.15 ms**。
-  - **Arm 4 · 发生时间双时态索引（`temporal_spans`）**：守住 `turns` 的 `append-only` 触发器，以 UTC 整数毫秒统一 SQLite/PG16 区间重叠查询，支持 `April 2022`、`this year`、`4 years ago`、`去年夏天` 等相对/绝对区间换算，严格防“时间穿越”，触发题 P95 **8.04 ms**（Arm 3+4 组合 **15.05 ms**）。
-  - **追加式精排池（`30 + 6 + 6`）与对称纯向量预留**：主池最多 30 条，对称保留 Dense 前 6 名纯向量原话与前 4 名纯向量记忆（`memory_pool=60`）；图谱与时间各最多追加 6 条池外候选，交由 Reranker（如 `qwen3-rerank`）统一评分；单源 `fact` 与可见原话分差在 `0.15` 内时优先保留逐字原话以防摘要漂移。
-- **强一致双时态版本链、多源 `MERGE` 与 0% 淘汰值污染**：
-  - 兼容多值补充走 `MERGE` 双轨整理并写入 `memory_sources` 多源溯源表（旧来源保持活跃）；互斥更新与撤销标记 `superseded` 并闭合 `[valid_from, valid_to)`；显式区分 `current` / `as_of` / `history` 三模式。
-  - `current` 模式下对原话通道同样执行 `inactive_superseded_guard`，杜绝被替代的旧原话回流污染。
-  - 两阶段 Outbox + `expected_version` 乐观锁 + 单调 `source_turn_seq` 水位，迟到写入返回 `409 / REJECTED_STALE`。
-- **L0–L3 严格 100% 弹性预算与白盒审计**：
-  - L0 核心状态块（大库相关性门控）、L1 近期原文窗（Prefix Cache 友好）、L2 固定 4 组结构化增量摘要、L3 四路归档与配对原话（`compact` 紧凑归档记忆序列化、Top-6 弹性保护 `900/740` 与回指桥接邻轮原子优先）。
-  - 内置 **MemWeave Studio** 控制台，实时可视化注入证据、各路评分、冲突版本链与压缩仪表盘。
-- **生产级接入与双后端对等**：
-  - **双后端严格对等**：业务层零数据库 SDK 耦合，支持本地 SQLite + 嵌入式 Qdrant 与生产 **PostgreSQL 16 + pgvector / 远程 Qdrant** 平滑切换。
-  - **鉴权与租户强隔离**：可选 `MEMWEAVE_API_KEY`（恒定时间 Bearer 校验）与 `MEMWEAVE_ALLOWED_TENANTS` 租户白名单，覆盖 REST API、Streamable HTTP MCP 与 stdio MCP。
-  - **Streamable HTTP MCP（`POST /mcp`）+ stdio MCP**：共用 7 个工具，透传 `profile_id`，支持 `memweave_search_turns` 与 `memweave_search_memory(joint=True)` 四路联合检索。
-  - **轻量 Python Client SDK**：零新增依赖的同步 `MemWeaveClient` 与异步 `AsyncMemWeaveClient`。
+### 五大工程护城河
+
+| 维度 | 核心机制 | 实测表现 |
+| :--- | :--- | :--- |
+| **1. 零 Neo4j 双后端对等** | 业务层零图数据库耦合，原生支持 **SQLite（WAL + FTS5 + 嵌入式 Qdrant）** 与 **PostgreSQL 16（GIN `tsvector` + `pgvector` / 远程 Qdrant）** 无缝切换 | **658 项**自动化回归全绿，存储契约严格对等 |
+| **2. 零在线 LLM 四路检索 + 同批精排** | **Arm 1** 稠密向量（`memories` + `turns` + `scenes` 复用单次 Query Embedding）· **Arm 2** BM25 词法 · **Arm 3** 双实体交集与说话人均衡 PPR · **Arm 4** 双时态区间 `temporal_spans`；主池 `36 + 6 + 6 + 4 scenes` **单次 Rerank 同批打分** | 0 额外在线 LLM / Embedding / Rerank 往返，装配 P95 **701.5 ms**（零重建） |
+| **3. 离线确定性巩固 + 原子防误淘汰** | `temperature=0.0` 确定性 `extract_batch` / `decide_batch`；兼容 `fact` 合并上限 `≤220` 字符（超长自动转独立原子槽位 `ADD`），`task_state` / `preference` / 显式替换信号与标量冲突严格 `UPDATE`；`history` 模式自动去重 `MERGE` 累积祖先 | 误拉黑有效原话 `conv-26` **-84%**（19→3）、`conv-41` **-91%**（32→3） |
+| **4. 站立实体档案 + 会话情景（默认全开）** | **Grounded Entity Dossiers**（`≤220 tok`/实体）与 **Grounded Session Scenes / MemScenes**（`≤160 tok`/会话，已接入 Qdrant & `pgvector` 双后端稠密索引）；在线采用互补门控（未命中 Dossier 或 `top1 < 0.78` 时最多注入 1 份 Scene） | 每条要点强校验 `memory_ids` / `turn_refs`，变更自动标脏 `dirty=1` |
+| **5. 0% 淘汰值污染 & L0–L3 弹性预算** | `current` 模式对记忆、原话、图谱、时态、档案、场景**全通道执行 `inactive_superseded_guard`**；L0 状态块、L1 近期原文窗（Prefix Cache 友好）、L2 增量摘要、L3 归档证据 + 正向 `+2` 独立预算 | 淘汰值污染 **0.0%**，全量均题 Chat **1,765–1,787 Token**（≤1,800 红线） |
 
 ---
 
-## 实测结果总览
+## 公开基准实测全景
 
-### v4.6.0 · LoCoMo-100（最新）
+![MemWeave v4.9.1 公开基准实测对比](docs/assets/benchmarks.png)
 
-v4.6.0 在离线整理侧新增兼容多值 `MERGE` 双轨整理与 `memory_sources` 多来源溯源，修复英文句点分句、英文否定 `forget` 保护与同语种保持规则（抽取误杀率从 27.5% 降至 <3%）；在在线检索侧新增记忆通道 `memory_pool=60` 与对称 `DENSE_MEMORY_RESERVE=4`、单源 `fact` 原话优先去重、`compact` 模式 L3 归档记忆紧凑序列化（单条节省 64.4 Token）及多点聚合门控（Episode 与 Query Expansion 已完成消融并保持默认关闭）。
+### 一、LoCoMo-100 全量与留出语料演进（同模型 `deepseek-flash` 非思考 · 冻结 Judge 3.2）
 
-在 `conv-26`（先导 50 题）和 `conv-41`（全程未触碰留出 50 题）的冻结 100 题上，v4.6.0 经冻结 Judge 判为正确 **83/100（83.0%，Wilson 95% CI 74.5%–89.1%）**，其中 86 道此前未测题答对 **74/86（86.0%）**，Cat 2 时态 **20/20（100%）**、Cat 5 拒答 **21/21（100%）**。全量均题实报 Chat 降至 **1,607.5 Token**，较 **v4.5.1 再降 14.0%**、较 **v4.4 省 49.5%**、较 **Full-Context 省 52.0%**；全量 TTFT P95 为 **2,829.9 ms**（较 v4.5.1 快 22.4%，较 Full-Context 快 3.8 倍）。
+> 冻结 100 题由 `conv-26`（先导 50 题）与 `conv-41`（留出 50 题）组成，其中 86 题为历史未测集。完整报告见 [v4.9.1 端到端从零重建报告](eval/v4_9_rebuild3_locomo100_report.md) · [v4.9 零重建报告](eval/v4_9_zerorebuild_locomo100_report.md) · [v4.7.3 报告](eval/v4_7_3_locomo100_report.md) · [v4.6 报告](eval/v4_6_locomo100_report.md)。
 
-相对 Naive-RAG，全量 100 题与 86 道未测题同题 McNemar 精确双侧检验分别为 **p = 0.0106（+13.0pp）** 与 **p = 0.0414（+11.6pp）**；相对 Full-Context，正确率分别为 **83.0% 对 81.0%**（全量，留出语料 `conv-41` 为 **78.0% 对 74.0%**）与 **86.0% 对 83.7%**（未测 86 题）。[v4.6 正式评测报告](eval/v4_6_locomo100_report.md) · [逐题结果](eval/v4_6_locomo100_results.json)
+| 策略 / 版本 | 全量 100 题 | 未测 86 题 | `conv-41` 留出 (50) | Cat 1 多跳 | Cat 2 时态 | Cat 5 拒答 | 注入命中 (75) | 均题 Chat Token | TTFT P95 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MemWeave v4.9.1（端到端从零复现）** | **88/100 (88.0%)** | **78/86 (90.7%)** | **45/50 (90.0%) ★** | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | **70.9%** | **1,787.1** | **3.15 s** |
+| **MemWeave v4.9（零重建对照）** | **89/100 (89.0%) ★** | **79/86 (91.9%) ★** | 42/50 (84.0%) | 18/21 (85.7%) | 19/20 (95.0%) | **21/21 (100%)** | 65.6% | **1,765.0** | **2.45 s ★** |
+| MemWeave v4.7.3（Entity Dossiers） | 87/100 (87.0%) | 77/86 (89.5%) | 41/50 (82.0%) | 17/21 (81.0%) | **20/20 (100%)** | **21/21 (100%)** | 63.0% | 1,706.0 | 2.58 s |
+| MemWeave v4.6.0（MERGE 双轨） | 83/100 (83.0%) | 74/86 (86.0%) | 39/50 (78.0%) | 14/21 (66.7%) | **20/20 (100%)** | **21/21 (100%)** | 63.0% | 1,607.5 | 2.83 s |
+| MemWeave v4.5.1（回指桥接） | 82/100 (82.0%) | 74/86 (86.0%) | 41/50 (82.0%) | 13/21 (61.9%) | 19/20 (95.0%) | **21/21 (100%)** | 72.3% | 1,869.8 | 3.65 s |
+| Full-Context（同模型全原文） | 81/100 (81.0%) | 72/86 (83.7%) | 37/50 (74.0%) | 15/21 (71.4%) | 18/20 (90.0%) | 20/21 (95.2%) | 98.7% | 3,347.9 | 10.73 s |
+| Naive-RAG（纯向量 Top-K） | 70/100 (70.0%) | 64/86 (74.4%) | 33/50 (66.0%) | 5/21 (23.8%) | **20/20 (100%)** | 19/21 (90.5%) | 57.1% | 471.6 | 2.78 s |
+| Recent-Truncate（滑窗截断） | 35/99 (35.4%) | 30/85 (35.3%) | 15/50 (30.0%) | 2/21 (9.5%) | 3/20 (15.0%) | 19/20 (95.0%) | 9.7% | 2,711.6 | 1.80 s |
 
-### v4.5.1 · LoCoMo-100（前代基线）
+> **端到端可复现性说明**：v4.9.1 从零重建不复用任何历史记忆（仅复用不可变原话向量，SHA-256 100% 校验一致），自动将 `conv-26` / `conv-41` 的误拉黑原话分别压降 **84%**（19→3）与 **91%**（32→3），直接解锁旧库误淘汰题并在留出语料 `conv-41` 上取得 **+16.0pp vs Full-Context（`p = 0.021`）** 的显著领先。
 
-v4.5.1 优先保留归档主证据和回指所需的桥接邻轮，并为跨会话列举和近况查询保留工具补查。在冻结 100 题上正确 **82/100（82.0%）**、未测 86 题 **74/86（86.0%）**、均题 Chat **1,869.8 Token**、TTFT P95 **3,645 ms**。[v4.5.1 正式评测报告](eval/v4_5_1_locomo100_report.md) · [逐题结果](eval/v4_5_1_locomo100_results.json)
+### 二、多套件专项验收汇总
 
-### 历史评测
-
-![MemWeave 公开基准实测对比](docs/assets/benchmarks.png)
-
-### 公开长对话基准与自研真机（默认四路双开 · `temperature=0` 冻结 Judge）
-
-| 评测套件 | MemWeave v4（默认双开） | 关键对照基线 | 前台 Token / 关键亮点 |
+| 评测套件 | MemWeave 实测 | 关键对照基线 | 核心亮点 |
 | :--- | :---: | :---: | :--- |
-| **LoCoMo `conv-26`（20 题 · 4K 窗）** | **18 / 20（90.0%）** | Full-Context 17/20 (85%)<br>Naive-RAG 12/20 (60%)<br>Recent-Truncate 6/20 (30%) | 均题 **3,032 Token**（优于 Mem0 6.8K / Hindsight 8.2K+） |
-| **LongMemEval-S（6 题 · >131K 原文）** | **5 / 6（83.3%）** | Full-Context 超 131K 跳过<br>Naive-RAG 3/6 (50%) | 均题 **4,464 Token**，对 >131K 历史压缩 **96.6%** |
-| **未见跨语料 `conv-41`（15 题 · 663 轮）** | **12 / 15（80.0%）** | Arm 3 OFF 9/15 (60%)<br>Naive-RAG 9/15 (60%) | 对 OFF **3 胜 0 负**，对 Naive-RAG **4 胜 1 负** |
-| **自研真机（跨领域 12 + 旅行 12）** | **24 / 24（100%）** | 前台 Chat Token 较旧写工具降 **53.8%–61.3%** | A2/C2/S2 前台承诺与版本链全通过，首轮装配 **21.16 ms** |
-| **56 轮四基线合成长对话（Phase 3）** | **100% 准确 · 0% 污染** | Naive-RAG 60% 准确 / **50% 污染**<br>Recent-Truncate 30% | 前台查询省 **81.1%**，计入后台折算总成本净省 **41.1%** |
+| **LongMemEval-S 冒烟（6 题 · >131K 原文）** | **5 / 6（83.3%）** | Full-Context 超 131K 跳过 · Naive-RAG 3/6 | 均题 **4,464 Token**，对 >131K 历史压缩 **96.6%** |
+| **自研真机（跨领域 12 + 旅行 12）** | **24 / 24（100%）** | 前台 Chat Token 降 **53.8%–61.3%** | A2/C2/S2 前台承诺与版本链全通过，首轮装配 **21.16 ms** |
+| **56 轮四基线合成长对话（Phase 3）** | **100% 准确 · 0% 污染** | Naive-RAG 60% 准确 / **50% 污染** | 前台省 **81.1%**，计入后台折算总成本净省 **41.1%** |
 | **合成双时态区间集（中英 12 题）** | **12 / 12（双后端）** | Base (Arm 1+2) 0 / 12 | SQLite & PG16 逐题端点/顺序一致，时间穿越 **0** |
-| **工程回归与冷启动延迟** | **541 / 541 全绿** | PG 16.16 + pgvector 0.8.7 | Arm 4 **8.04 ms** · Arm 3 **13.15 ms** · 组合 **15.05 ms** |
-
-> 完整分版本验收记录见：`eval/v4_4_report.md`（产品化）、`eval/v4_3c_report.md`（四路转正 59/65）、`eval/v4_2_report.md`（后台整理降本）、`eval/v4_1b_report.md`（双时态延迟收口）、`eval/v4_0e_report.md`（实体图与跨语料）。
+| **辅助检索微秒/毫秒冷启动延迟** | **P95 15.05 ms** | PG 16.16 + `pgvector` 0.8.7 | Arm 4 **8.04 ms** · Arm 3 **13.15 ms** · 双后端契约全绿 |
 
 ---
 
 ## 快速启动
 
-需要 Python 3.11+。以下命令以 Windows PowerShell 为例（Linux/macOS 将 `.\.venv\Scripts\python.exe` 换为 `.venv/bin/python`）：
+需要 **Python 3.11+**。以下命令以 Windows PowerShell 为例（Linux/macOS 请将 `.\.venv\Scripts\python.exe` 替换为 `.venv/bin/python`）：
 
 ```powershell
 python -m venv .venv
@@ -83,18 +89,18 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m memweave --port 8000
 ```
 
-启动后访问：
+启动后即可访问：
 - **MemWeave Studio 白盒控制台**：`http://127.0.0.1:8000/`
 - **OpenAPI 交互文档**：`http://127.0.0.1:8000/docs`
 - **Streamable HTTP MCP 端点**：`POST http://127.0.0.1:8000/mcp`
 
-默认使用 `MEMWEAVE_MODE=fake`（`FakeLLM` / `FakeEmbedding` / `FakeConsolidator` / `FakeCompactor`），零 API 密钥即可离线体验完整闭环。本地 SQLite 与嵌入式 Qdrant 默认写入 `data/`。
+默认使用 `MEMWEAVE_MODE=fake`（内置 `FakeLLM` / `FakeEmbedding` / `FakeConsolidator` / `FakeCompactor`，已完整支持离线档案与情景合成），无需任何 API 密钥即可体验完整端到端闭环。本地 SQLite 与嵌入式 Qdrant 默认写入 `data/`。
 
 ---
 
 ## Python Client SDK（3 行接入）
 
-`memweave` 内置轻量同步/异步客户端（复用 `httpx`，零额外依赖），支持 SSE 聊天聚合、记忆检索、乐观锁任务状态更新（`409` 完整保留冲突审计详情）、原话溯源与直连 `/mcp`：
+`memweave` 内置零新增依赖的同步 `MemWeaveClient` 与异步 `AsyncMemWeaveClient`（复用 `httpx`），支持 SSE 聊天聚合、四路检索、乐观锁任务状态更新（`409` 保留完整冲突审计）、原话溯源与直连 `/mcp`：
 
 ```python
 from memweave import MemWeaveClient, Scope
@@ -108,8 +114,6 @@ with MemWeaveClient("http://127.0.0.1:8000", api_key="") as client:
     hits = client.search_memories(scope, "目前预算多少？")
     print(hits["memories"])
 ```
-
-异步场景使用对称的 `AsyncMemWeaveClient`（支持 `chat_stream()` 逐帧迭代 SSE 事件与 `mcp_call()` 调用 MCP 工具）。
 
 ---
 
@@ -131,31 +135,23 @@ MemWeave 同时提供 **Streamable HTTP（`POST /mcp`）** 与 **stdio（`python
 
 ---
 
-## 鉴权、租户隔离与场景 Profile
-
-### Bearer 鉴权与租户白名单（`.env`）
-```dotenv
-# 非空时，/api/v1/* 与 /mcp 强制校验 Authorization: Bearer <token>（恒定时间比较，失败返回 401）
-MEMWEAVE_API_KEY=your-secret-token
-# 逗号分隔的允许租户列表；非空时拒绝名单外 tenant_id（REST/HTTP MCP 返回 403，stdio 返回工具错误）
-MEMWEAVE_ALLOWED_TENANTS=default,team-a
-```
-两项默认留空，方便本地开发与 Studio 零配置启动；`/healthz` 始终保持免鉴权供探针使用。
-
-### 场景 Profile
-内置 `general`（通用）、`academic`（学术科研）和 `coding`（软件研发）三套 Profile，并支持通过 `MEMWEAVE_PROFILE_PATH` 加载自定义 JSON Profile。可在 Studio、REST (`profile_id`) 或 MCP 工具中动态指定，不影响作用域隔离与乐观锁校验。
-
----
-
-## 连接真实大模型与生产双后端
+## 生产配置：真实模型、双后端与安全隔离
 
 ### 1. 接入真实模型（DeepSeek + 阿里百炼示例）
-复制 `.env.example` 为 `.env`，将 `MEMWEAVE_MODE` 设为 `openai` 并填入密钥（**切勿提交 `.env`**）：
+
+复制 `.env.example` 为 `.env`，设置 `MEMWEAVE_MODE=openai`（**切勿提交 `.env`**）：
 
 ```dotenv
 MEMWEAVE_MODE=openai
+# v4.9.1 默认全开的核心记忆与检索特性（可按需单项关闭）
 MEMWEAVE_ENABLE_ENTITY_GRAPH=true
 MEMWEAVE_ENABLE_TEMPORAL_INDEX=true
+MEMWEAVE_ENABLE_ENTITY_DOSSIERS=true
+MEMWEAVE_ENABLE_SESSION_SCENES=true
+
+# 可选高阶在线扩展（默认关闭以保持低延迟与 <=1,800 Token 预算）
+MEMWEAVE_ENABLE_SUFFICIENCY_VERIFIER=false
+MEMWEAVE_ENABLE_WEAK_RERANK_QE=false
 
 CHAT_BASE_URL=https://api.deepseek.com
 CHAT_API_KEY=<your-deepseek-key>
@@ -171,24 +167,37 @@ EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 EMBEDDING_API_KEY=<your-bailian-key>
 EMBEDDING_MODEL=text-embedding-v4
 
-# 可选重排（全部留空即可关闭）
+# 可选精排（全部留空即可关闭）
 RERANK_BASE_URL=https://dashscope.aliyuncs.com/compatible-api/v1/reranks
 RERANK_API_KEY=<your-bailian-key>
 RERANK_MODEL=qwen3-rerank
 ```
 
-### 2. 切换 PostgreSQL 16 + pgvector 生产后端
+### 2. 切换 PostgreSQL 16 + `pgvector` 生产后端
+
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,postgres]"
 docker compose -f docker-compose.postgres.yml up -d
 ```
 
-在 `.env` 中启用 PostgreSQL 主存与 `pgvector`：
+在 `.env` 中配置：
+
 ```dotenv
 MEMWEAVE_POSTGRES_DSN=postgresql://memweave:memweave-local@127.0.0.1:5432/memweave
 MEMWEAVE_POSTGRES_SCHEMA=public
 MEMWEAVE_VECTOR_BACKEND=pgvector
 ```
+
+### 3. Bearer 鉴权、租户白名单与场景 Profile
+
+```dotenv
+# 非空时，/api/v1/* 与 /mcp 强制恒定时间 Bearer 校验（/healthz 始终免鉴权）
+MEMWEAVE_API_KEY=your-secret-token
+# 非空时拒绝名单外 tenant_id（REST/HTTP MCP 返回 403，stdio 返回工具错误）
+MEMWEAVE_ALLOWED_TENANTS=default,team-a
+```
+
+内置 `general`、`academic`、`coding` 三套 Profile，并支持通过 `MEMWEAVE_PROFILE_PATH` 加载自定义 JSON Profile。
 
 ---
 
@@ -198,37 +207,36 @@ MEMWEAVE_VECTOR_BACKEND=pgvector
 # 全量单测（配置 MEMWEAVE_TEST_PG_DSN 后同时覆盖 SQLite 和 PG16 + pgvector）
 .\.venv\Scripts\python.exe -m pytest -q
 
-# 分阶段离线基准与夹具复测（零外部 API 费用）
+# 离线基准与夹具复测（零外部 API 费用）
 .\.venv\Scripts\python.exe -m eval.phase3 --foreground-weight 1.0 --background-weight 0.1
 .\.venv\Scripts\python.exe -m eval.phase4 --fixture
 .\.venv\Scripts\python.exe -m eval.qa_cross_domain --fake
 .\.venv\Scripts\python.exe -m eval.qa_live --fake
 
-# 真机冒烟与自研验收（需在 .env 配置真实 API Key）
-.\.venv\Scripts\python.exe -m eval.smoke_live
-.\.venv\Scripts\python.exe -m eval.qa_cross_domain
-.\.venv\Scripts\python.exe -m eval.qa_live
+# 重绘 README 架构图与基准实测图
+.\.venv\Scripts\python.exe scripts/render_readme_charts.py
 ```
 
-公开长对话基准完整数据需从官方仓库自行下载：
-- [LongMemEval 官方仓库](https://github.com/xiaowu0162/LongMemEval)
+公开长对话基准数据来源：
 - [LoCoMo 官方仓库](https://github.com/snap-research/locomo)
+- [LongMemEval 官方仓库](https://github.com/xiaowu0162/LongMemEval)
 
 ---
 
-## 仓库目录与文档导航
+## 仓库目录导航
 
 ```text
 MemWeave/
 ├── src/memweave/
-│   ├── agent/        # ChatAgent 多步只读工具循环、Prefix Cache 与工具超窗兜底
+│   ├── agent/        # ChatAgent 只读补查循环、Prefix Cache 与互补式档案/场景注入
 │   ├── api/          # FastAPI REST/SSE、Bearer 鉴权、Streamable HTTP & stdio MCP
-│   ├── core/         # L0-L3 预算编排、四路检索融合、实体图 PPR、双时态解析与整理器
-│   ├── storage/      # SQLite & PostgreSQL 16 + pgvector / Qdrant 适配器与 Schema
-│   ├── worker/       # Sleep-Time Outbox 批整理与跨轮 decide_batch 调度
+│   ├── core/         # L0-L3 弹性预算、四路并行检索、双实体 PPR、双时态、实体档案与会话情景
+│   ├── storage/      # SQLite & PostgreSQL 16 + pgvector / Qdrant 双后端对等适配器与 Schema
+│   ├── worker/       # Sleep-Time Outbox 确定性批整理、原子防误淘汰与自动标脏刷新
 │   ├── web/          # MemWeave Studio 白盒前端控制台
 │   └── client.py     # 轻量同步 / 异步 Python Client SDK
-├── tests/            # 双后端自动化测试（存储契约、双时态、图谱、鉴权、MCP、SDK）
-├── eval/             # Phase 1–4 基准脚本、自研真机套件与完整历史验收报告
-└── docs/assets/      # 架构图与公开基准评测可视化图表
+├── tests/            # 658 项双后端自动化测试（存储契约、双时态、图谱、档案、情景、MCP、SDK）
+├── eval/             # Phase 1–4 与 v4.4–v4.9.1 全套评测脚本及可审计冻结报告
+├── scripts/          # README 架构图与实测图重绘脚本
+└── docs/assets/      # 架构图与公开基准可视化图表
 ```

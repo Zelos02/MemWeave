@@ -409,3 +409,15 @@ def test_history_mode_deduplicates_merge_subsumed_ancestors_but_keeps_true_updat
     finally:
         vectors.close()
         repo.close()
+
+
+def test_config_flag_enable_session_scenes_defaults_true(monkeypatch, tmp_path: Path):
+    from memweave.config import Settings
+
+    empty_env = tmp_path / "empty.env"
+    empty_env.write_text("", encoding="utf-8")
+    monkeypatch.delenv("MEMWEAVE_ENABLE_SESSION_SCENES", raising=False)
+    assert Settings().enable_session_scenes is True
+    assert Settings.from_env(empty_env).enable_session_scenes is True
+    monkeypatch.setenv("MEMWEAVE_ENABLE_SESSION_SCENES", "false")
+    assert Settings.from_env(empty_env).enable_session_scenes is False

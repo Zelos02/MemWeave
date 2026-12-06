@@ -59,7 +59,7 @@ class Settings:
     enable_weak_rerank_qe: bool = False
     weak_rerank_qe_threshold: float = 0.65
     enable_entity_dossiers: bool = True
-    enable_session_scenes: bool = False
+    enable_session_scenes: bool = True
     enable_sufficiency_verifier: bool = False
     enable_confident_direct_answer: bool = True
     readonly_max_tool_rounds: int = 1
@@ -136,7 +136,7 @@ class Settings:
             enable_weak_rerank_qe=flag("MEMWEAVE_ENABLE_WEAK_RERANK_QE", "false"),
             weak_rerank_qe_threshold=float(lookup("MEMWEAVE_WEAK_RERANK_QE_THRESHOLD", "0.65")),
             enable_entity_dossiers=flag("MEMWEAVE_ENABLE_ENTITY_DOSSIERS", "true"),
-            enable_session_scenes=flag("MEMWEAVE_ENABLE_SESSION_SCENES", "false"),
+            enable_session_scenes=flag("MEMWEAVE_ENABLE_SESSION_SCENES", "true"),
             enable_sufficiency_verifier=flag("MEMWEAVE_ENABLE_SUFFICIENCY_VERIFIER", "false"),
             enable_confident_direct_answer=flag("MEMWEAVE_CONFIDENT_DIRECT_ANSWER", "true"),
             readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
