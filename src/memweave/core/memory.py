@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 import logging
 import re
 import unicodedata
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING
 from memweave.llm import Embedding, Reranker
 from memweave.schemas import (
     EntityDossier, Episode, EpisodeVectorHit, Evidence, EvidenceTrace, Memory, MemoryWrite, MemoryWriteResult,
-    QueryExpansionTelemetry, QueryMode, Scope, TemporalQuery, TemporalSpan, Turn,
+    QueryExpansionTelemetry, QueryMode, Scope, SessionScene, TemporalQuery, TemporalSpan, Turn,
 )
 from memweave.storage.base import StorageRepository, VectorStore
 from memweave.storage.lexical import _HAN, index_terms
@@ -26,7 +27,7 @@ from .budget import can_cite_source, memory_evidence, turn_evidence
 from .entities import _singular, extract_local_entities
 from .episodes import EpisodeMatch, build_episodes
 from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
-from .query_expansion import needs_entity_dossier
+from .query_expansion import _DATE_QUESTION, needs_entity_dossier, needs_multi_evidence_tools
 from .router import route_query
 from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
 from .temporal import (
@@ -66,6 +67,11 @@ ADJACENT_QUESTION_SCAN_LIMIT = 8
 _ADJACENT_BACKREFERENCE = re.compile(
     r"\b(?:yesterday|last\s+night|the\s+day\s+before|earlier)\b|昨天|前一天|"
     r"^(?:it|that|this|they)\s",
+    re.IGNORECASE,
+)
+_ADJACENT_FOLLOWUP_QUESTION = re.compile(
+    r"(?:\b(?:what|which|who|where|when|why|how|did|do|does|are|were|is|was|have|has|can|could|would)\b[^?!.\n]{0,120}\?"
+    r"|(?:什么|哪|怎么|如何|为什么|是否|吗|呢)[^？！。\n]{0,60}[?？])",
     re.IGNORECASE,
 )
 EMBEDDING_BATCH_SIZE = 10
@@ -369,13 +375,14 @@ class MemoryService:
     def __init__(self, repo: StorageRepository, vectors: VectorStore, embedding: Embedding,
                  reranker: Reranker | None = None, *, enable_entity_graph: bool = False,
                  enable_temporal_index: bool = False, enable_episode_index: bool = False,
-                 enable_entity_dossiers: bool = False):
+                 enable_entity_dossiers: bool = False, enable_session_scenes: bool = False):
         self.repo, self.vectors, self.embedding = repo, vectors, embedding
         self.reranker = reranker
         self.enable_entity_graph = enable_entity_graph
         self.enable_temporal_index = enable_temporal_index
         self.enable_episode_index = enable_episode_index
         self.enable_entity_dossiers = enable_entity_dossiers
+        self.enable_session_scenes = enable_session_scenes
         self.index_write = asyncio.Lock()
         self.turn_index_write = asyncio.Lock()
         self.episode_index_write = asyncio.Lock()
@@ -451,6 +458,193 @@ class MemoryService:
             if before_seq is not None and memory.source_turn_seq >= before_seq:
                 return True
         return False
+
+    async def retrieve_session_scenes(
+        self,
+        scope: Scope,
+        query: str,
+        *,
+        mode: QueryMode = "current",
+        as_of: datetime | None = None,
+        before_seq: int | None = None,
+        extra_queries: Sequence[str] = (),
+        top1_score: float = 0.0,
+        max_scenes: int = 2,
+        trace: list[EvidenceTrace] | None = None,
+    ) -> list[SessionScene]:
+        """Retrieve clean, active-verified grounded session scenes (MemScenes) reranked against the query."""
+        if not self.enable_session_scenes or mode != "current" or as_of is not None or max_scenes <= 0:
+            return []
+        if _DATE_QUESTION.search(query):
+            return []
+        queries = [q for q in [query, *extra_queries] if q and q.strip()]
+        if not queries:
+            return []
+        try:
+            fts_batches = await asyncio.gather(*(
+                asyncio.to_thread(self.repo.search_session_scenes_fts, scope, q, limit=6) for q in queries
+            ))
+            by_sid: dict[str, SessionScene] = {}
+            for batch in fts_batches:
+                for scene in batch:
+                    if before_seq is None or scene.end_turn_seq < before_seq:
+                        by_sid.setdefault(scene.session_id, scene)
+            if len(by_sid) < 8:
+                mentions = [m.norm_key for m in extract_local_entities(query) if len(m.norm_key) >= 2]
+                all_clean = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
+                for scene in all_clean:
+                    if scene.session_id in by_sid:
+                        continue
+                    if before_seq is not None and scene.end_turn_seq >= before_seq:
+                        continue
+                    lowered = scene.content.casefold()
+                    if not mentions or any(key in lowered for key in mentions):
+                        by_sid[scene.session_id] = scene
+                    if len(by_sid) >= 12:
+                        break
+        except Exception:
+            logger.warning("Session scene read unavailable; proceeding without scenes", exc_info=True)
+            return []
+        if not by_sid:
+            return []
+
+        candidates = list(by_sid.values())
+        all_turn_ids = list(dict.fromkeys(tid for scene in candidates for tid in scene.source_turn_ids))
+        inactive = (
+            await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, all_turn_ids)
+            if all_turn_ids else set()
+        )
+        clean: list[SessionScene] = []
+        stale_sids: list[str] = []
+        for scene in candidates:
+            if not scene.summary_json.points or not scene.source_turn_ids:
+                stale_sids.append(scene.session_id)
+                continue
+            if any(tid in inactive for tid in scene.source_turn_ids):
+                stale_sids.append(scene.session_id)
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="omitted",
+                        drop_reason="stale_scene_purged", scene_id=scene.scene_id,
+                        session_id=scene.session_id,
+                    ))
+                continue
+            clean.append(scene)
+        if stale_sids:
+            await asyncio.to_thread(self.repo.mark_session_scenes_dirty, scope, stale_sids)
+        if not clean:
+            return []
+
+        if self.reranker is not None:
+            try:
+                scores = await self.reranker.rerank(query, [scene.content for scene in clean])
+                scored = sorted(zip(clean, scores, strict=True), key=lambda pair: pair[1], reverse=True)
+            except Exception:
+                logger.warning("Session scene rerank failed; using FTS order", exc_info=True)
+                return clean[:1]
+            cutoff = max(0.48, top1_score * 0.58)
+            selected: list[SessionScene] = []
+            for rank, (scene, score) in enumerate(scored, start=1):
+                if not isfinite(score) or score < cutoff:
+                    if trace is not None:
+                        trace.append(EvidenceTrace(
+                            stage="session_scene", layer="L3", disposition="omitted",
+                            drop_reason="rerank_tail_pruned", scene_id=scene.scene_id,
+                            session_id=scene.session_id, rank=rank, rerank_score=score,
+                        ))
+                    continue
+                if len(selected) < max_scenes:
+                    selected.append(scene)
+                    if trace is not None:
+                        trace.append(EvidenceTrace(
+                            stage="session_scene", layer="L3", disposition="observed",
+                            scene_id=scene.scene_id, session_id=scene.session_id, rank=rank, rerank_score=score,
+                        ))
+                elif trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="omitted",
+                        drop_reason="scene_limit", scene_id=scene.scene_id,
+                        session_id=scene.session_id, rank=rank, rerank_score=score,
+                    ))
+            return selected
+        return clean[:1]
+
+    async def search_sufficiency_followup(
+        self,
+        scope: Scope,
+        query: str,
+        sub_queries: list[str],
+        *,
+        mode: QueryMode,
+        as_of: datetime | None,
+        before_seq: int | None,
+        exclude_turn_ids: set[str],
+        limit: int,
+        has_memories: bool,
+        has_history: bool,
+        primary_candidates: list[Evidence],
+        primary_selected: list[Memory | Turn | EpisodeMatch],
+        top1_score: float,
+        trace: list[EvidenceTrace] | None = None,
+    ) -> tuple[list[Evidence], list[Memory | Turn], dict[str, Turn], dict[str, Turn]]:
+        """Run a targeted 2nd-hop retrieval pass driven by the sufficiency verifier."""
+        if not sub_queries or mode != "current" or as_of is not None or self.reranker is None:
+            return primary_candidates, [], {}, {}
+        memory_pool = max(limit * 3, 60 if has_history and mode == "current" and as_of is None else 25)
+        turn_pool = max(limit * 5, 40) if has_history else 0
+        primary_memories = {item.memory_id: item for item in primary_selected if isinstance(item, Memory)}
+        missing_mem_ids = list(dict.fromkeys(
+            item.memory_id for item in primary_candidates
+            if item.kind == "memory" and item.memory_id and item.memory_id not in primary_memories
+        ))
+        if missing_mem_ids:
+            fetched = await asyncio.to_thread(self.repo.get_visible_memories, scope, missing_mem_ids, query_mode=mode, as_of=as_of)
+            primary_memories.update({m.memory_id: m for m in fetched})
+        known_primary = [
+            item for item in primary_candidates
+            if item.kind != "memory" or item.memory_id in primary_memories
+        ]
+        expansion_pool, expansion_memories, expansion_turns = await self._expanded_candidates(
+            scope, sub_queries, mode, as_of, before_seq, exclude_turn_ids,
+            memory_pool, turn_pool, has_memories, known_primary, primary_memories, trace,
+        )
+        if not expansion_pool:
+            return primary_candidates, [], {}, {}
+        exp_source_ids = list(dict.fromkeys(
+            item.turn_id for item in expansion_pool
+            if item.kind == "memory" and can_cite_source(expansion_memories[item.memory_id], scope)
+        ))
+        exp_assistant_turns = {
+            item.turn_id: expansion_turns[item.turn_id] for item in expansion_pool
+            if item.kind == "turn" and is_assistant_turn(expansion_turns[item.turn_id])
+        }
+        extra_sources_list, extra_pairs = await asyncio.gather(
+            asyncio.to_thread(
+                self.repo.get_visible_turns, scope, exp_source_ids, before_seq=before_seq, as_of=as_of,
+            ) if exp_source_ids else asyncio.sleep(0, result=[]),
+            self._preceding_users(
+                scope, mode, as_of, exclude_turn_ids, exp_assistant_turns, trace=trace,
+            ) if exp_assistant_turns else asyncio.sleep(0, result={}),
+        )
+        extra_sources = {turn.turn_id: turn for turn in extra_sources_list}
+        reranked_exp = await self._rerank(query, expansion_pool, [
+            memory_rerank_text(expansion_memories[item.memory_id], extra_sources.get(item.turn_id))
+            if item.kind == "memory" else item.content for item in expansion_pool
+        ], pool=expansion_pool)
+        ranked_expansions = [
+            item for item in reranked_exp if item.rerank_score is not None and isfinite(item.rerank_score)
+        ]
+        if not ranked_expansions:
+            return primary_candidates, [], {}, {}
+        head = primary_candidates[:limit]
+        merged_candidates, entries = self._select_expansions(
+            primary_candidates, ranked_expansions, head, expansion_memories, expansion_turns, scope, top1_score, trace,
+        )
+        selected_pairs = {
+            item.turn_id: extra_pairs[item.turn_id]
+            for item in entries if isinstance(item, Turn) and item.turn_id in extra_pairs
+        }
+        return merged_candidates, entries, extra_sources, selected_pairs
 
     async def write(
         self, scope: Scope, change: MemoryWrite, *, task_state=False, created_by="explicit_api", merge=False,
@@ -558,8 +752,13 @@ class MemoryService:
             turns, raw = [], {}
 
         expand_current = query_expander is not None and mode == "current" and as_of is None and (has_memories or has_history)
+        post_rerank_expand = (
+            expand_current
+            and getattr(query_expander, "weak_rerank_threshold", None) is not None
+            and self.reranker is not None
+        )
         top_dense_score = None
-        if expand_current:
+        if expand_current and not post_rerank_expand:
             top_dense_score = max((item.dense_score for item in [*memories, *turns]
                                    if item.dense_score is not None and isfinite(item.dense_score)), default=None)
         memory_scores = _memory_scores(memories, mode)
@@ -645,7 +844,7 @@ class MemoryService:
             )
             rerank_pool = [*rerank_pool, *episode_pool]
         expansion_pool = []
-        if expand_current:
+        if expand_current and not post_rerank_expand:
             expansion_info = expansion if expansion is not None else QueryExpansionTelemetry()
             try:
                 sub_queries = await query_expander.expand(query, mode=mode, as_of=as_of,
@@ -707,6 +906,54 @@ class MemoryService:
                  if item.rerank_score is not None and isfinite(item.rerank_score)),
                 default=0.0,
             )
+        if post_rerank_expand and (len(rerank_pool) > 1 or len(rerank_pool) == 0):
+            expansion_info = expansion if expansion is not None else QueryExpansionTelemetry()
+            try:
+                sub_queries = await query_expander.expand_weak_rerank(
+                    query, mode=mode, as_of=as_of, top_rerank_score=top1_score, telemetry=expansion_info,
+                )
+                if sub_queries:
+                    expansion_pool, expansion_memories, expansion_turns = await self._expanded_candidates(
+                        scope, sub_queries, mode, as_of, before_seq, exclude_turn_ids,
+                        memory_pool, turn_pool, memory_dense, [*ranked, *rerank_pool], authorized, trace,
+                    )
+                    if expansion_pool:
+                        authorized.update(expansion_memories)
+                        raw.update(expansion_turns)
+                        exp_source_ids = list(dict.fromkeys(
+                            item.turn_id for item in expansion_pool
+                            if item.kind == "memory" and item.turn_id not in sources_by_id
+                            and can_cite_source(authorized[item.memory_id], scope)
+                        ))
+                        exp_assistant_turns = {
+                            item.turn_id: raw[item.turn_id] for item in expansion_pool
+                            if item.kind == "turn" and item.turn_id not in pairs and is_assistant_turn(raw[item.turn_id])
+                        }
+                        if exp_source_ids or exp_assistant_turns:
+                            extra_sources, extra_pairs = await asyncio.gather(
+                                asyncio.to_thread(
+                                    self.repo.get_visible_turns, scope, exp_source_ids, before_seq=before_seq, as_of=as_of,
+                                ) if exp_source_ids else asyncio.sleep(0, result=[]),
+                                self._preceding_users(
+                                    scope, mode, as_of, exclude_turn_ids, exp_assistant_turns, trace=trace,
+                                ) if exp_assistant_turns else asyncio.sleep(0, result={}),
+                            )
+                            sources_by_id.update({turn.turn_id: turn for turn in extra_sources})
+                            pairs.update(extra_pairs)
+                        reranked_exp = await self._rerank(query, expansion_pool, [
+                            memory_rerank_text(authorized[item.memory_id], sources_by_id.get(item.turn_id))
+                            if item.kind == "memory" else item.content for item in expansion_pool
+                        ], pool=expansion_pool)
+                        ranked_expansions = [
+                            item for item in reranked_exp
+                            if item.rerank_score is not None and isfinite(item.rerank_score)
+                        ]
+            except Exception:
+                logger.warning("Weak-rerank query expansion unavailable; using the original query", exc_info=True)
+                if expansion_info.triggered:
+                    expansion_info.status = "fallback"
+                if trace is not None:
+                    trace.append(EvidenceTrace(stage="expansion_channel", drop_reason="expansion_retrieval_unavailable"))
 
         raw_by_source: dict[str, Evidence] = {}
         for item in ranked:
@@ -781,13 +1028,20 @@ class MemoryService:
                 backreference = (top.turn_id if top is not None and _ADJACENT_BACKREFERENCE.search(
                     _RECORDED_HEADER.sub("", top.content, count=1).lstrip()
                 ) else None)
-                neighbors, extra = await asyncio.to_thread(
+                followup = (
+                    top.turn_id
+                    if (top is not None and temporal_query is None
+                        and not _DATE_QUESTION.search(query)
+                        and not needs_multi_evidence_tools(query))
+                    else None
+                )
+                neighbors, extras = await asyncio.to_thread(
                     self._read_adjacent_turns, scope, mode, as_of, before_seq, exclude_turn_ids, anchors, trace,
-                    backreference=backreference,
+                    backreference=backreference, followup=followup,
                 )
                 adjacent_turns.update(neighbors)
-                if backreference_turn_ids is not None and extra is not None:
-                    backreference_turn_ids.add(extra)
+                if backreference_turn_ids is not None:
+                    backreference_turn_ids.update(extras)
         if episode_pool:
             ranked = _interleave_scores(ranked, episode_pool)
             episode_ranks = {item.episode_id: rank for rank, item in enumerate(ranked, 1) if item.kind == "episode"}
@@ -948,17 +1202,29 @@ class MemoryService:
     def _read_adjacent_turns(
         self, scope: Scope, mode: QueryMode, as_of: datetime | None, before_seq: int | None,
         excluded: set[str], anchors: dict[str, Turn], trace: list[EvidenceTrace] | None, *,
-        backreference: str | None = None,
-    ) -> tuple[dict[str, list[Turn]], str | None]:
+        backreference: str | None = None, followup: str | None = None,
+    ) -> tuple[dict[str, list[Turn]], list[str]]:
         adjacent = self.repo.get_adjacent_turns(scope, list(anchors), before_seq=before_seq, as_of=as_of)
-        extra = None
+        extra_before = None
         if backreference in adjacent:
             previous = self.repo.get_adjacent_turns(scope, [backreference], window_before=2, window_after=0,
                                                    before_seq=before_seq, as_of=as_of).get(backreference, [])
             if len(previous) == 2 and not any(previous[0].turn_id == turn.turn_id
                                                for turns in adjacent.values() for turn in turns):
-                extra = previous[0].turn_id
+                extra_before = previous[0].turn_id
                 adjacent[backreference] = [previous[0], *adjacent[backreference]]
+        extra_after = None
+        if followup in adjacent:
+            next_turn = next((turn for turn in adjacent[followup] if turn.turn_seq > anchors[followup].turn_seq), None)
+            if next_turn is not None and _ADJACENT_FOLLOWUP_QUESTION.search(
+                _RECORDED_HEADER.sub("", next_turn.content, count=1)
+            ):
+                following = self.repo.get_adjacent_turns(scope, [followup], window_before=0, window_after=2,
+                                                         before_seq=before_seq, as_of=as_of).get(followup, [])
+                if len(following) == 2 and not any(following[1].turn_id == turn.turn_id
+                                                   for turns in adjacent.values() for turn in turns):
+                    extra_after = following[1].turn_id
+                    adjacent[followup] = [*adjacent[followup], following[1]]
         visible = {
             anchor_id: [turn for turn in turns
                         if can_cite_source(turn, scope) and turn.session_id == anchors[anchor_id].session_id
@@ -982,11 +1248,20 @@ class MemoryService:
                     reason = None
                     result.setdefault(anchor_id, []).append(turn)
                 if trace is not None:
-                    stage = "adjacent_backreference" if anchor_id == backreference and turn.turn_id == extra else "adjacent_turn"
+                    if anchor_id == backreference and turn.turn_id == extra_before:
+                        stage = "adjacent_backreference"
+                    elif anchor_id == followup and turn.turn_id == extra_after:
+                        stage = "adjacent_followup"
+                    else:
+                        stage = "adjacent_turn"
                     trace.append(EvidenceTrace(stage=stage, paired_turn_id=anchor_id, turn_id=turn.turn_id,
                                                drop_reason=reason, disposition="omitted" if reason else "observed"))
-        included_extra = extra if any(turn.turn_id == extra for turn in result.get(backreference, [])) else None
-        return result, included_extra
+        included_extras = []
+        if extra_before and any(turn.turn_id == extra_before for turn in result.get(backreference, [])):
+            included_extras.append(extra_before)
+        if extra_after and any(turn.turn_id == extra_after for turn in result.get(followup, [])):
+            included_extras.append(extra_after)
+        return result, included_extras
 
     def _parallel_joint_reads(self) -> bool:
         return True

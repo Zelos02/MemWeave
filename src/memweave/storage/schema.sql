@@ -134,6 +134,36 @@ CREATE TABLE IF NOT EXISTS entity_dossiers (
 CREATE INDEX IF NOT EXISTS entity_dossiers_scope_dirty
     ON entity_dossiers (tenant_id, user_id, project_id, task_id, dirty, entity_key);
 
+CREATE TABLE IF NOT EXISTS session_scenes (
+    scene_seq INTEGER PRIMARY KEY,
+    scene_id TEXT NOT NULL UNIQUE,
+    tenant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    session_date TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    summary_json TEXT NOT NULL,
+    source_turn_ids TEXT NOT NULL,
+    content TEXT NOT NULL,
+    start_turn_seq INTEGER NOT NULL,
+    end_turn_seq INTEGER NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    dirty INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
+    updated_at TEXT NOT NULL,
+    UNIQUE (tenant_id, user_id, project_id, task_id, session_id)
+);
+CREATE INDEX IF NOT EXISTS session_scenes_scope_dirty
+    ON session_scenes (tenant_id, user_id, project_id, task_id, dirty, end_turn_seq DESC);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS session_scenes_fts USING fts5 (lexemes, identifiers, tokenize = 'unicode61');
+
+CREATE TRIGGER IF NOT EXISTS session_scenes_delete_fts AFTER DELETE ON session_scenes
+BEGIN
+    DELETE FROM session_scenes_fts WHERE rowid = old.scene_seq;
+END;
+
 CREATE TABLE IF NOT EXISTS temporal_spans (
     span_id TEXT NOT NULL PRIMARY KEY,
     scope_key TEXT NOT NULL,

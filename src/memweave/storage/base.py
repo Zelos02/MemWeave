@@ -17,6 +17,7 @@ from memweave.schemas import (
     ConsolidationJob,
     CoreBlock,
     DirtyEntity,
+    DirtySession,
     EntityDossier,
     EntityDossierSummary,
     EntityEdge,
@@ -29,6 +30,8 @@ from memweave.schemas import (
     MemoryWrite,
     MemoryWriteResult,
     Scope,
+    SessionScene,
+    SessionSceneSummary,
     SessionSummary,
     SummaryData,
     TargetKind,
@@ -407,6 +410,36 @@ class StorageRepository(Protocol):
 
     def get_memory_source_turn_ids(self, scope: Scope, memory_ids: Sequence[str]) -> dict[str, list[str]]:
         """Map task-local memory IDs to all distinct task-local source turn IDs (including MERGE lineage)."""
+        ...
+
+    def upsert_session_scene(
+        self, scope: Scope, session_id: str, *, session_date: str, title: str,
+        summary_json: SessionSceneSummary, source_turn_ids: Sequence[str], content: str,
+        start_turn_seq: int, end_turn_seq: int, dirty: bool = False,
+    ) -> SessionScene:
+        """Insert or update a task-local grounded session scene and its FTS mirror."""
+        ...
+
+    def get_session_scenes(
+        self, scope: Scope, session_ids: Sequence[str] | None = None, *, include_dirty: bool = False,
+    ) -> list[SessionScene]:
+        """Return task-local session scenes ordered chronologically or by requested session_ids."""
+        ...
+
+    def search_session_scenes_fts(self, scope: Scope, query: str, *, limit: int = 8) -> list[SessionScene]:
+        """Search clean task-local session scenes via full-text index."""
+        ...
+
+    def list_dirty_sessions(self, scope: Scope, *, min_turns: int = 2) -> list[DirtySession]:
+        """List task-local sessions with >= min_turns nonempty turns needing scene synthesis."""
+        ...
+
+    def list_turns_for_session(self, scope: Scope, session_id: str) -> list[Turn]:
+        """Return nonempty task-local turns for one session ordered by turn_seq."""
+        ...
+
+    def mark_session_scenes_dirty(self, scope: Scope, session_ids: Sequence[str]) -> int:
+        """Mark clean session scenes dirty for the supplied session IDs in this task."""
         ...
 
     def upsert_temporal_spans(

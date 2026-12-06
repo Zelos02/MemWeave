@@ -56,7 +56,11 @@ class Settings:
     enable_temporal_index: bool = True
     enable_episode_index: bool = False
     enable_query_expansion: bool = False
+    enable_weak_rerank_qe: bool = False
+    weak_rerank_qe_threshold: float = 0.65
     enable_entity_dossiers: bool = True
+    enable_session_scenes: bool = False
+    enable_sufficiency_verifier: bool = False
     enable_confident_direct_answer: bool = True
     readonly_max_tool_rounds: int = 1
     api_key: str = field(default="", repr=False)
@@ -129,7 +133,11 @@ class Settings:
             enable_temporal_index=flag("MEMWEAVE_ENABLE_TEMPORAL_INDEX", "true"),
             enable_episode_index=flag("MEMWEAVE_ENABLE_EPISODE_INDEX", "false"),
             enable_query_expansion=flag("MEMWEAVE_ENABLE_QUERY_EXPANSION", "false"),
+            enable_weak_rerank_qe=flag("MEMWEAVE_ENABLE_WEAK_RERANK_QE", "false"),
+            weak_rerank_qe_threshold=float(lookup("MEMWEAVE_WEAK_RERANK_QE_THRESHOLD", "0.65")),
             enable_entity_dossiers=flag("MEMWEAVE_ENABLE_ENTITY_DOSSIERS", "true"),
+            enable_session_scenes=flag("MEMWEAVE_ENABLE_SESSION_SCENES", "false"),
+            enable_sufficiency_verifier=flag("MEMWEAVE_ENABLE_SUFFICIENCY_VERIFIER", "false"),
             enable_confident_direct_answer=flag("MEMWEAVE_CONFIDENT_DIRECT_ANSWER", "true"),
             readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
             api_key=lookup("MEMWEAVE_API_KEY"),

@@ -197,6 +197,44 @@ class DirtyEntity:
     existing_version: int = 0
 
 
+class ScenePoint(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+    source_turn_ids: list[str] = Field(default_factory=list)
+
+
+class SessionSceneSummary(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    points: list[ScenePoint] = Field(default_factory=list)
+
+
+class SessionScene(BaseModel):
+    scene_id: str
+    tenant_id: str
+    user_id: str
+    project_id: str
+    task_id: str
+    session_id: str
+    session_date: str = ""
+    title: str
+    summary_json: SessionSceneSummary
+    source_turn_ids: list[str] = Field(default_factory=list)
+    content: str
+    start_turn_seq: int
+    end_turn_seq: int
+    version: int
+    dirty: bool
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DirtySession:
+    session_id: str
+    turn_count: int
+    start_turn_seq: int
+    end_turn_seq: int
+    existing_version: int = 0
+
+
 @dataclass(frozen=True, slots=True)
 class TemporalSpan:
     target_kind: TargetKind
@@ -349,13 +387,13 @@ class _TemporalTelemetry(BaseModel):
         # Existing evidence streams omit the new keys when the channel did not run.
         return {key: value for key, value in result.items()
                 if value is not None or (
-                    not key.startswith(("temporal_", "episode_", "dossier_"))
-                    and key not in {"expanded_queries", "entity_key"}
+                    not key.startswith(("temporal_", "episode_", "dossier_", "scene_"))
+                    and key not in {"expanded_queries", "entity_key", "session_id"}
                 )}
 
 
 class Evidence(_TemporalTelemetry):
-    kind: Literal["memory", "turn", "core", "episode", "dossier"]
+    kind: Literal["memory", "turn", "core", "episode", "dossier", "scene"]
     layer: str
     memory_id: str | None = None
     turn_id: str | None = None
@@ -363,6 +401,8 @@ class Evidence(_TemporalTelemetry):
     episode_turn_ids: list[str] | None = None
     dossier_id: str | None = None
     entity_key: str | None = None
+    scene_id: str | None = None
+    session_id: str | None = None
     paired_turn_id: str | None = None
     paired_candidate: "Evidence | None" = None
     source_turn_seq: int | None = None
@@ -392,6 +432,9 @@ class EvidenceTrace(_TemporalTelemetry):
     dossier_id: str | None = None
     entity_key: str | None = None
     dossier_tokens: int | None = None
+    scene_id: str | None = None
+    session_id: str | None = None
+    scene_tokens: int | None = None
     expanded_queries: list[str] | None = None
     memory_id: str | None = None
     slot_key: str | None = None
@@ -438,9 +481,10 @@ class LocalFollowupTelemetry(BaseModel):
 
 class QueryExpansionTelemetry(BaseModel):
     triggered: bool = False
-    trigger_reason: Literal["structure", "weak_dense"] | None = None
-    status: Literal["skipped", "expanded", "fallback"] = "skipped"
+    trigger_reason: Literal["structure", "weak_dense", "weak_rerank", "sufficiency"] | None = None
+    status: Literal["skipped", "expanded", "sufficient", "fallback"] = "skipped"
     expanded_queries: list[str] = Field(default_factory=list)
+    missing_aspects: str | None = None
     usage: TokenUsage | None = None
     latency_ms: float | None = None
 

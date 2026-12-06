@@ -12,6 +12,7 @@ from memweave.schemas import QueryExpansionTelemetry, QueryMode
 
 
 DENSE_THRESHOLD = 0.62
+WEAK_RERANK_THRESHOLD = 0.65
 EXPANSION_TIMEOUT_SECONDS = 8.0
 _QUERY_LENGTH = 480
 _SUBQUERY_LENGTH = 120
@@ -94,6 +95,18 @@ def expansion_reason(query: str, mode: QueryMode, as_of: datetime | None, top_de
     return None
 
 
+def weak_rerank_expansion_reason(
+    query: str, mode: QueryMode, as_of: datetime | None, top_rerank_score: float | None,
+    *, threshold: float = WEAK_RERANK_THRESHOLD,
+) -> str | None:
+    if (mode != "current" or as_of is not None or not query.strip() or len(query) > _QUERY_LENGTH
+            or _DATE_QUESTION.search(query)):
+        return None
+    if top_rerank_score is not None and isfinite(top_rerank_score) and top_rerank_score < threshold:
+        return "weak_rerank"
+    return None
+
+
 def parse_expanded_queries(text: str, original_query: str) -> list[str]:
     try:
         value = json.loads(text)
@@ -118,16 +131,11 @@ def parse_expanded_queries(text: str, original_query: str) -> list[str]:
 
 
 class QueryExpander:
-    def __init__(self, model: ConsolidationModel):
+    def __init__(self, model: ConsolidationModel, *, weak_rerank_threshold: float | None = None):
         self.model = model
+        self.weak_rerank_threshold = weak_rerank_threshold
 
-    async def expand(
-        self, query: str, *, mode: QueryMode, as_of: datetime | None, top_dense_score: float | None,
-        telemetry: QueryExpansionTelemetry,
-    ) -> list[str]:
-        reason = expansion_reason(query, mode, as_of, top_dense_score)
-        if reason is None:
-            return []
+    async def _run_expand(self, query: str, reason: str, telemetry: QueryExpansionTelemetry) -> list[str]:
         telemetry.triggered = True
         telemetry.trigger_reason = reason
         telemetry.status = "fallback"
@@ -149,3 +157,22 @@ class QueryExpander:
             return []
         finally:
             telemetry.latency_ms = (perf_counter() - started) * 1000
+
+    async def expand(
+        self, query: str, *, mode: QueryMode, as_of: datetime | None, top_dense_score: float | None,
+        telemetry: QueryExpansionTelemetry,
+    ) -> list[str]:
+        reason = expansion_reason(query, mode, as_of, top_dense_score)
+        if reason is None:
+            return []
+        return await self._run_expand(query, reason, telemetry)
+
+    async def expand_weak_rerank(
+        self, query: str, *, mode: QueryMode, as_of: datetime | None, top_rerank_score: float | None,
+        telemetry: QueryExpansionTelemetry,
+    ) -> list[str]:
+        threshold = self.weak_rerank_threshold if self.weak_rerank_threshold is not None else WEAK_RERANK_THRESHOLD
+        reason = weak_rerank_expansion_reason(query, mode, as_of, top_rerank_score, threshold=threshold)
+        if reason is None:
+            return []
+        return await self._run_expand(query, reason, telemetry)

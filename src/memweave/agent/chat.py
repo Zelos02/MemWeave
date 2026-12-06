@@ -20,9 +20,10 @@ from memweave.core.budget import (
 from memweave.core.extractor import confirmed_source, profile_fields
 from memweave.core.language import question_language
 from memweave.core.local_followup import VERBATIM_REQUEST, apply_local_followup
-from memweave.core.memory import MemoryService
+from memweave.core.memory import EXPANSION_PROTECTED_PRIMARIES, MemoryService
 from memweave.core.query_expansion import QueryExpander, needs_multi_evidence_tools as _needs_multi_evidence_tools
 from memweave.core.router import RetrievalRoute, route_query
+from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.core.write_policy import assertion_stance, contains_retraction, contains_rule_override, user_sentences
 from memweave.llm import LLM, LLMDelta, Message, ToolCall, json_text
 from memweave.profiles import GENERAL, Profile, existing_slot_keys
@@ -213,6 +214,7 @@ class ChatAgent:
         notify_consolidation: Callable[[], None] | None = None,
         *, allow_explicit_writes: bool = False, default_profile: Profile = GENERAL,
         query_expander: QueryExpander | None = None,
+        sufficiency_verifier: SufficiencyVerifier | None = None,
     ):
         self.memory, self.repo, self.llm = memory, memory.repo, llm
         self.settings, self.count = settings, counter
@@ -220,7 +222,16 @@ class ChatAgent:
         self.notify_consolidation = notify_consolidation
         self.allow_explicit_writes = allow_explicit_writes
         self.default_profile = default_profile
-        self.query_expander = query_expander if settings.mode == "openai" and settings.enable_query_expansion else None
+        self.query_expander = (
+            query_expander
+            if settings.mode == "openai" and (settings.enable_query_expansion or settings.enable_weak_rerank_qe)
+            else None
+        )
+        self.sufficiency_verifier = (
+            sufficiency_verifier
+            if settings.mode == "openai" and settings.enable_sufficiency_verifier
+            else None
+        )
 
     async def events(
         self, scope: Scope, content: str, strategy: ChatStrategy = "memweave", *,
@@ -296,6 +307,79 @@ class ChatAgent:
                                 expanded_queries=expansion.expanded_queries,
                                 drop_reason="expansion_fallback" if expansion.status == "fallback" else None,
                             ))
+                    dossiers = []
+                    scenes = []
+                    top1_score = max(
+                        (item.rerank_score for item in candidates
+                         if item.rerank_score is not None and isfinite(item.rerank_score)),
+                        default=0.0,
+                    )
+                    if route.mode == "current" and route.as_of is None:
+                        dossiers, scenes = await asyncio.gather(
+                            self.memory.retrieve_entity_dossiers(
+                                scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
+                                trace=evidence_trace,
+                            ) if self.settings.enable_entity_dossiers else asyncio.sleep(0, result=[]),
+                            self.memory.retrieve_session_scenes(
+                                scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
+                                top1_score=top1_score, trace=evidence_trace,
+                            ) if self.settings.enable_session_scenes else asyncio.sleep(0, result=[]),
+                        )
+                    suff_expanded = False
+                    if (self.sufficiency_verifier is not None and route.mode == "current"
+                            and route.as_of is None and (core_memories or has_history)):
+                        suff_tel = QueryExpansionTelemetry()
+                        preview_snippets = [
+                            entry.content for entry in ranked[:4] if isinstance(entry, (Memory, Turn))
+                        ]
+                        if dossiers:
+                            preview_snippets.append(
+                                f"{dossiers[0].entity_name}: " + " ".join(
+                                    pt.text for pt in dossiers[0].summary_json.profile_points
+                                )
+                            )
+                        if scenes:
+                            preview_snippets.append(scenes[0].content)
+                        sub_queries = await self.sufficiency_verifier.verify(
+                            query, preview_snippets, mode=route.mode, as_of=route.as_of,
+                            top_rerank_score=top1_score, telemetry=suff_tel,
+                        )
+                        if suff_tel.triggered:
+                            prompt.telemetry.query_expansion = suff_tel
+                            if suff_tel.usage is not None:
+                                if prompt.telemetry.provider_usage is None:
+                                    prompt.telemetry.provider_usage = suff_tel.usage
+                                else:
+                                    prompt.telemetry.provider_usage += suff_tel.usage
+                                prompt.telemetry.usage["sufficiency_tokens"] = suff_tel.usage.total_tokens
+                            if evidence_trace is not None:
+                                evidence_trace.append(EvidenceTrace(
+                                    stage="sufficiency_verifier", disposition="observed",
+                                    expanded_queries=suff_tel.expanded_queries or None,
+                                    drop_reason=suff_tel.status if suff_tel.status != "expanded" else None,
+                                ))
+                        if sub_queries:
+                            suff_expanded = True
+                            candidates, extra_entries, extra_sources, extra_pairs = (
+                                await self.memory.search_sufficiency_followup(
+                                    scope, query, sub_queries, mode=route.mode, as_of=route.as_of,
+                                    before_seq=before_seq, exclude_turn_ids=working_ids,
+                                    limit=self.settings.retrieval_limit, has_memories=bool(core_memories),
+                                    has_history=has_history, primary_candidates=candidates,
+                                    primary_selected=ranked, top1_score=top1_score, trace=evidence_trace,
+                                )
+                            )
+                            prompt.telemetry.candidates = candidates
+                            if extra_entries:
+                                pack_after = min(EXPANSION_PROTECTED_PRIMARIES, self.settings.retrieval_limit)
+                                ranked[pack_after:pack_after] = extra_entries
+                                sources.update(extra_sources)
+                                pairs.update(extra_pairs)
+                            if self.settings.enable_session_scenes:
+                                scenes = await self.memory.retrieve_session_scenes(
+                                    scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
+                                    extra_queries=sub_queries, top1_score=top1_score, trace=evidence_trace,
+                                )
                     verbatim = bool(VERBATIM_REQUEST.search(query) or VERBATIM_REQUEST.search(content))
                     compact = (not allow_writes and not verbatim and route.as_of is None
                                and any(item.rerank_score is not None for item in candidates))
@@ -317,13 +401,12 @@ class ChatAgent:
                         self.assembler.add_core_overflow(
                             prompt, user, core_memories, sources, compact=compact, before_seq=before_seq,
                         )
-                    if self.settings.enable_entity_dossiers and route.mode == "current" and route.as_of is None:
-                        dossiers = await self.memory.retrieve_entity_dossiers(
-                            scope, query, mode=route.mode, as_of=route.as_of, before_seq=before_seq,
-                            trace=evidence_trace,
+                    if dossiers:
+                        self.assembler.add_entity_dossiers(prompt, user, dossiers, query=query)
+                    if scenes and (not dossiers or top1_score < 0.72):
+                        self.assembler.add_session_scenes(
+                            prompt, user, scenes, max_scenes=1, query=query,
                         )
-                        if dossiers:
-                            self.assembler.add_entity_dossiers(prompt, user, dossiers, query=query)
                     if self.settings.enable_confident_direct_answer and not allow_writes and not verbatim:
                         prompt.telemetry.direct_answer_reason = self._direct_answer_reason(prompt, route, query)
                     if prompt.telemetry.direct_answer_reason:

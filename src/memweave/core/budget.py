@@ -16,7 +16,7 @@ from memweave.llm import Message, json_text
 from memweave.profiles import GENERAL, SLOT_GUIDANCE, Profile, existing_slot_keys
 from memweave.schemas import (
     AssemblyTelemetry, ChatStrategy, CoreBlock, EntityDossier, Episode, Evidence, EvidenceTrace, Memory, QueryMode,
-    Scope, SessionSummary, SummaryData, ToolResult, Turn,
+    Scope, SessionScene, SessionSummary, SummaryData, ToolResult, Turn,
 )
 from memweave.storage.lexical import index_terms
 
@@ -36,9 +36,13 @@ L3_NEIGHBOR_RESERVE = 155
 L3_NEIGHBOR_TURN_CAP = 140
 L3_PRIMARY_UNTRUNCATE_SLACK = 80
 L3_BRIDGE_SLACK = 100
+L3_FOLLOWUP_SLACK = 180
+L3_FOLLOWUP_TURN_CAP = 180
 L3_EPISODE_CAP = 220
 L3_DOSSIER_CAP = 240
 L3_DUAL_DOSSIER_CAP = 340
+L3_SCENE_CAP = 165
+L3_DUAL_SCENE_CAP = 240
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -108,6 +112,7 @@ _HEADINGS_EN = {
     "归档记忆": "Archived memory",
     "归档原话": "Archived source turn",
     "实体档案": "Entity dossier",
+    "会话情景": "Session scene",
     "会话摘要": "Session summary",
     "历史工具输出": "Historical tool output",
 }
@@ -682,32 +687,42 @@ class Assembler:
                 anchor = anchors.get(anchor_id)
                 for antecedent in (item for item in neighbors if item.turn_id in backreference_turn_ids):
                     reason = drop_reason(anchor, antecedent, anchor_id)
+                    forward = anchor is not None and antecedent.turn_seq > anchor.turn_seq
+                    priority_stage = "followup_assembly" if forward else "backreference_assembly"
                     if reason is None:
-                        bridge = next((item for item in reversed(neighbors)
-                                       if antecedent.turn_seq < item.turn_seq < anchor.turn_seq), None)
+                        if forward:
+                            bridge = next((item for item in neighbors
+                                           if anchor.turn_seq < item.turn_seq < antecedent.turn_seq), None)
+                        else:
+                            bridge = next((item for item in reversed(neighbors)
+                                           if antecedent.turn_seq < item.turn_seq < anchor.turn_seq), None)
                         bridge_reason = drop_reason(anchor, bridge, anchor_id) if bridge is not None else None
                         if (bridge is None or (bridge_reason is not None and
                                               (bridge_reason != "deduped_source" or bridge.turn_id not in full_quotes))):
                             reason = "bridge_not_available"
                         else:
-                            needed = (antecedent, bridge) if bridge_reason is None else (antecedent,)
+                            if bridge_reason is None:
+                                needed = (bridge, antecedent) if forward else (antecedent, bridge)
+                            else:
+                                needed = (antecedent,)
                             pair_room = room
                             if compact and len(needed) == 2:
                                 history_room = info.history_budget - sum(info.layers.values())
-                                pair_room = min(history_room, room + L3_BRIDGE_SLACK)
-                            cap = min(pair_room, L3_NEIGHBOR_TURN_CAP)
+                                pair_room = min(history_room, room + (L3_FOLLOWUP_SLACK if forward else L3_BRIDGE_SLACK))
+                            turn_cap = L3_FOLLOWUP_TURN_CAP if forward else L3_NEIGHBOR_TURN_CAP
+                            cap = min(pair_room, turn_cap)
                             packed = [self._archival_turn(item, cap, allow_truncate=False, language=prompt.language)
                                       for item in needed] if cap > 0 else []
                             if not packed or any(item is None for item in packed) or sum(item[2] for item in packed) > pair_room:
                                 reason = "l3_budget_cap"
                             else:
                                 for turn, item in zip(needed, packed, strict=True):
-                                    stage = "backreference_assembly" if turn is antecedent else "adjacent_assembly"
+                                    stage = priority_stage if turn is antecedent else "adjacent_assembly"
                                     _record_archive_trace(info.evidence_trace, turn, user, stage=stage, anchor_id=anchor_id)
                                     append_neighbor(anchor, item)
                                     prioritized.add((anchor_id, turn.turn_id))
                     if reason is not None:
-                        _record_archive_trace(info.evidence_trace, antecedent, user, stage="backreference_assembly",
+                        _record_archive_trace(info.evidence_trace, antecedent, user, stage=priority_stage,
                                               anchor_id=anchor_id, drop_reason=reason)
         for anchor_id, neighbors in neighbor_batches:
             anchor = anchors.get(anchor_id)
@@ -844,6 +859,82 @@ class Assembler:
                     stage="entity_dossier", layer="L3", disposition="selected",
                     dossier_id=dossier.dossier_id, entity_key=dossier.entity_key,
                     dossier_tokens=chosen_cost,
+                ))
+
+    def add_session_scenes(
+        self, prompt: Prompt, user: Turn, scenes: list[SessionScene], *, max_scenes: int = 1, query: str = "",
+    ) -> None:
+        if not scenes or max_scenes <= 0:
+            return
+        info = prompt.telemetry
+        trace = info.evidence_trace
+        selected_scenes = scenes[:max_scenes]
+        free_room = info.history_budget - sum(info.layers.values())
+        total_cap = L3_DUAL_SCENE_CAP if len(selected_scenes) > 1 else L3_SCENE_CAP
+        budget = min(free_room, total_cap)
+        if budget <= 0:
+            if trace is not None:
+                for scene in selected_scenes:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="omitted",
+                        drop_reason="l3_scene_budget_cap", scene_id=scene.scene_id, session_id=scene.session_id,
+                    ))
+            return
+
+        heading = _heading("会话情景", prompt.language)
+        query_terms = _core_terms(query) if query else set()
+
+        def build_message(scene: SessionScene, points: list[str]) -> tuple[Message, int]:
+            data: dict[str, object] = {"title": scene.title}
+            if scene.session_date:
+                data["date"] = scene.session_date
+            data["points"] = points
+            msg = system(heading + "\n" + json_text(data))
+            return msg, self.count.message(msg)
+
+        spent = 0
+        for index, scene in enumerate(selected_scenes):
+            remaining_count = len(selected_scenes) - index
+            remaining_budget = budget - spent
+            item_cap = remaining_budget // remaining_count if len(selected_scenes) > 1 else remaining_budget
+            points = [pt.text for pt in scene.summary_json.points]
+            msg, cost = build_message(scene, points)
+            if cost > item_cap:
+                ranked_idx = sorted(
+                    range(len(points)),
+                    key=lambda idx: (-len(query_terms & _core_terms(points[idx])), idx),
+                )
+                picked: list[int] = []
+                for idx in ranked_idx:
+                    trial = sorted([*picked, idx])
+                    t_msg, t_cost = build_message(scene, [points[i] for i in trial])
+                    if t_cost <= item_cap:
+                        picked, msg, cost = trial, t_msg, t_cost
+                if not picked:
+                    if trace is not None:
+                        trace.append(EvidenceTrace(
+                            stage="session_scene", layer="L3", disposition="omitted",
+                            drop_reason="l3_scene_budget_cap", scene_id=scene.scene_id, session_id=scene.session_id,
+                        ))
+                    continue
+            if cost > remaining_budget:
+                if trace is not None:
+                    trace.append(EvidenceTrace(
+                        stage="session_scene", layer="L3", disposition="omitted",
+                        drop_reason="l3_scene_budget_cap", scene_id=scene.scene_id, session_id=scene.session_id,
+                    ))
+                continue
+            prompt.archival.append(msg)
+            info.layers["L3"] += cost
+            spent += cost
+            info.injected.append(Evidence(
+                kind="scene", layer="L3", scene_id=scene.scene_id, session_id=scene.session_id,
+                version=scene.version, content=msg["content"], injected=True,
+            ))
+            if trace is not None:
+                trace.append(EvidenceTrace(
+                    stage="session_scene", layer="L3", disposition="selected",
+                    scene_id=scene.scene_id, session_id=scene.session_id, scene_tokens=cost,
                 ))
 
     def _pick_archival_turn(

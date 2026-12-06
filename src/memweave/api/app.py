@@ -22,6 +22,7 @@ from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
 from memweave import __version__
 from memweave.agent.chat import TOOLS, ChatAgent, state_change
 from memweave.core.query_expansion import QueryExpander
+from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter
 from memweave.core.compactor import Compactor, FakeCompactor
@@ -232,7 +233,8 @@ def create_app(
                                            enable_entity_graph=config.enable_entity_graph,
                                            enable_temporal_index=config.enable_temporal_index,
                                            enable_episode_index=config.enable_episode_index,
-                                           enable_entity_dossiers=config.enable_entity_dossiers)
+                                           enable_entity_dossiers=config.enable_entity_dossiers,
+                                           enable_session_scenes=config.enable_session_scenes)
                     counter = (
                         TokenCounter(config.token_encoding, calibrated=True) if config.mode == "openai" else TokenCounter()
                     )
@@ -245,14 +247,21 @@ def create_app(
                         else OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
                     )
                     query_expander = None
-                    if config.mode == "openai" and config.enable_query_expansion:
+                    sufficiency_verifier = None
+                    if config.mode == "openai" and (
+                        config.enable_query_expansion or config.enable_weak_rerank_qe or config.enable_sufficiency_verifier
+                    ):
                         expansion_model = query_expansion_model
                         if expansion_model is None and llm is None and all((config.consolidation.base_url,
                                                                            config.consolidation.api_key,
                                                                            config.consolidation.model)):
                             expansion_model = OpenAIConsolidation(client, config.consolidation, counter, provider_metrics)
                         if expansion_model is not None:
-                            query_expander = QueryExpander(expansion_model)
+                            if config.enable_sufficiency_verifier:
+                                sufficiency_verifier = SufficiencyVerifier(expansion_model)
+                            if config.enable_query_expansion or config.enable_weak_rerank_qe:
+                                threshold = None if config.enable_query_expansion else config.weak_rerank_qe_threshold
+                                query_expander = QueryExpander(expansion_model, weak_rerank_threshold=threshold)
                     compactor = Compactor(repo, compaction_model, counter, config, counter(json_text(TOOLS)))
                     worker = ConsolidationWorker(
                         memory, consolidation_model, compactor, automatic=config.auto_consolidate,
@@ -271,6 +280,7 @@ def create_app(
                         ),
                         default_profile=profiles.default,
                         query_expander=query_expander,
+                        sufficiency_verifier=sufficiency_verifier,
                     )
                     if start_worker:
                         await worker.start()

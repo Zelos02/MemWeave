@@ -11,6 +11,7 @@ from memweave.core.dossiers import DEFAULT_MAX_ENTITIES, DEFAULT_MIN_MEMORIES, D
 from memweave.core.entities import merge_entity_mentions
 from memweave.core.extractor import UsageLedger, estimate_extract_input_tokens, extract_batch
 from memweave.core.memory import MemoryService
+from memweave.core.scenes import DEFAULT_MIN_SESSION_TURNS, SceneRefreshReport, SessionSceneSynthesizer
 from memweave.core.write_policy import is_chitchat_turn
 from memweave.llm import ConsolidationModel
 from memweave.profiles import Profile, ProfileCatalog, existing_slot_keys
@@ -29,10 +30,12 @@ class ConsolidationWorker:
         self.memory, self.repo, self.model = memory, memory.repo, model
         self.enable_temporal_index = getattr(memory, "enable_temporal_index", False)
         self.enable_entity_dossiers = getattr(memory, "enable_entity_dossiers", False)
+        self.enable_session_scenes = getattr(memory, "enable_session_scenes", False)
         self.compactor = compactor
         self.profiles = profiles or ProfileCatalog()
         self.extract_count = TokenCounter(calibrated=True)
         self.dossiers = EntityDossierSynthesizer(self.repo, self.model, self.extract_count)
+        self.scenes = SessionSceneSynthesizer(self.repo, self.model, self.extract_count)
         self.automatic, self.batch_size, self.idle_seconds = automatic, batch_size, idle_seconds
         self.wake = asyncio.Event()
         self.drain_lock = asyncio.Lock()
@@ -101,7 +104,7 @@ class ConsolidationWorker:
                 batch_scope = self._scope(jobs[0])
                 if compact:
                     scopes[tuple(batch_scope.model_dump().values())] = batch_scope
-                if self.enable_entity_dossiers:
+                if self.enable_entity_dossiers or self.enable_session_scenes:
                     task_key = (batch_scope.tenant_id, batch_scope.user_id, batch_scope.project_id, batch_scope.task_id)
                     dossier_scopes[task_key] = batch_scope
                 for profile_id, grouped in groupby(jobs, key=lambda job: job.profile_id or (profile or self.profiles.default).id):
@@ -128,8 +131,22 @@ class ConsolidationWorker:
             for batch_scope in scopes.values():
                 await self._compact(batch_scope)
             for batch_scope in dossier_scopes.values():
-                await self._refresh_dossiers(batch_scope)
+                if self.enable_entity_dossiers:
+                    await self._refresh_dossiers(batch_scope)
+                if self.enable_session_scenes:
+                    await self._refresh_scenes(batch_scope)
             return {**(await self.status()), "processed": len(processed), "batches": batches}
+
+    async def refresh_session_scenes(
+        self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4,
+    ) -> SceneRefreshReport:
+        return await self.scenes.refresh_dirty(scope, min_turns=min_turns, concurrency=concurrency)
+
+    async def _refresh_scenes(self, scope: Scope) -> None:
+        try:
+            await self.refresh_session_scenes(scope)
+        except Exception:
+            logger.exception("Session scene refresh failed; authoritative memories were committed")
 
     async def refresh_entity_dossiers(
         self, scope: Scope, *, min_memories: int = DEFAULT_MIN_MEMORIES, max_entities: int = DEFAULT_MAX_ENTITIES,

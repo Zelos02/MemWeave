@@ -262,13 +262,20 @@ class OpenAIConsolidation:
             if self.route.thinking:
                 payload["thinking"] = {"type": "disabled"}
             return await self._request(payload, messages, metrics_route="expansion")
-        if operation == "synthesize_dossier":
+        if operation == "sufficiency_check":
+            payload.update(max_tokens=160, temperature=0.0, response_format={"type": "json_object"})
+            if self.route.thinking:
+                payload["thinking"] = {"type": "disabled"}
+            return await self._request(payload, messages, metrics_route="expansion")
+        if operation in {"synthesize_dossier", "synthesize_scene"}:
             payload.update(max_tokens=700, temperature=0.0, response_format={"type": "json_object"})
             if self.route.thinking:
                 payload["thinking"] = {"type": "disabled"}
             return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
         if temperature is not None:
             payload["temperature"] = temperature
+        elif operation in {"extract", "extract_batch", "decide", "decide_batch"} and self.route.thinking == "disabled":
+            payload["temperature"] = 0.0
         return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
 
     async def _request(self, payload: dict, messages: list[Message], *, metrics_route="consolidation") -> ModelReply:

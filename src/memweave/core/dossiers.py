@@ -41,6 +41,7 @@ _TEMPORAL_NOUNS = frozenset((
     "今天 昨天 明天 今年 去年 明年 周一 周二 周三 周四 周五 周六 周日 "
     "星期一 星期二 星期三 星期四 星期五 星期六 星期日"
 ).split())
+_CONTRACTION_RE = re.compile(r"^[a-z]+['’](?:m|re|ve|ll|d|s|t)$", re.IGNORECASE)
 
 _CODE_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _LATIN_CHAR = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]")
@@ -99,7 +100,7 @@ def dossier_message_tokens(
 def is_core_entity(candidate: DirtyEntity, memories: Sequence[Memory], *, min_memories: int = DEFAULT_MIN_MEMORIES) -> bool:
     """Filter out stopwords, temporal nouns, and sentence-initial common words."""
     key = candidate.entity_key.strip().casefold()
-    if len(key) < 2 or key in _STOP or key in _HAN_STOP or key in _TEMPORAL_NOUNS:
+    if len(key) < 2 or key in _STOP or key in _HAN_STOP or key in _TEMPORAL_NOUNS or _CONTRACTION_RE.match(key):
         return False
     if len(memories) < min_memories:
         return False

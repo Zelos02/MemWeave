@@ -27,6 +27,7 @@ from memweave.schemas import (
     ConsolidationJob,
     CoreBlock,
     DirtyEntity,
+    DirtySession,
     EntityDossier,
     EntityDossierSummary,
     EntityEdge,
@@ -38,6 +39,8 @@ from memweave.schemas import (
     MemoryGuard,
     MemoryWrite,
     Scope,
+    SessionScene,
+    SessionSceneSummary,
     SessionSummary,
     SummaryData,
     TargetKind,
@@ -193,6 +196,14 @@ def _load_dossier(row: Row) -> EntityDossier:
     data["source_turn_ids"] = list(data["source_turn_ids"])
     data["dirty"] = bool(data["dirty"])
     return EntityDossier.model_validate(data)
+
+
+def _load_scene(row: Row) -> SessionScene:
+    data = dict(row)
+    data["summary_json"] = SessionSceneSummary.model_validate(data["summary_json"])
+    data["source_turn_ids"] = list(data["source_turn_ids"])
+    data["dirty"] = bool(data["dirty"])
+    return SessionScene.model_validate(data)
 
 
 def _memory_filter(
@@ -1120,6 +1131,24 @@ class PostgresRepository:
                      AND NOT dirty AND source_memory_ids @> %s""",
                 (stamp, *task, self._json_value([active_id])),
             )
+            superseded_turns = [
+                r["source_turn_id"] for r in connection.execute(
+                    """SELECT source_turn_id FROM memories WHERE memory_id = %s
+                       UNION SELECT source_turn_id FROM memory_sources WHERE memory_id = %s""",
+                    (active_id, active_id),
+                ).fetchall() if r["source_turn_id"]
+            ]
+            if superseded_turns:
+                connection.execute(
+                    """UPDATE session_scenes SET dirty = TRUE, updated_at = %s
+                       WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                         AND NOT dirty
+                         AND EXISTS (
+                             SELECT 1 FROM jsonb_array_elements_text(session_scenes.source_turn_ids) AS tid(val)
+                             WHERE tid.val = ANY(%s::text[])
+                         )""",
+                    (stamp, *task, superseded_turns),
+                )
 
     @staticmethod
     def _inherit_memory_provenance(
@@ -1578,6 +1607,153 @@ class PostgresRepository:
                 """UPDATE entity_dossiers SET dirty = TRUE, updated_at = %s
                    WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
                      AND NOT dirty AND entity_key = ANY(%s::text[])""",
+                (stamp, *task, ordered),
+            ).rowcount
+
+    def upsert_session_scene(
+        self, scope: Scope, session_id: str, *, session_date: str, title: str,
+        summary_json: SessionSceneSummary, source_turn_ids: Sequence[str], content: str,
+        start_turn_seq: int, end_turn_seq: int, dirty: bool = False,
+    ) -> SessionScene:
+        cleaned_sid = session_id.strip()
+        cleaned_title = title.strip()
+        if not cleaned_sid or not cleaned_title:
+            raise ValueError("session_id and title must be non-empty")
+        task = _scope_values(scope)[:4]
+        stamp = _timestamp()
+        scene_id = str(uuid4())
+        turn_ids = list(dict.fromkeys(source_turn_ids))
+        with self._connection(write=True) as connection:
+            row = connection.execute(
+                """INSERT INTO session_scenes (
+                       scene_id, tenant_id, user_id, project_id, task_id, session_id, session_date,
+                       title, summary_json, source_turn_ids, content, start_turn_seq, end_turn_seq,
+                       version, dirty, updated_at
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s)
+                   ON CONFLICT (tenant_id, user_id, project_id, task_id, session_id) DO UPDATE SET
+                       session_date = EXCLUDED.session_date,
+                       title = EXCLUDED.title,
+                       summary_json = EXCLUDED.summary_json,
+                       source_turn_ids = EXCLUDED.source_turn_ids,
+                       content = EXCLUDED.content,
+                       start_turn_seq = EXCLUDED.start_turn_seq,
+                       end_turn_seq = EXCLUDED.end_turn_seq,
+                       version = session_scenes.version + 1,
+                       dirty = EXCLUDED.dirty,
+                       updated_at = EXCLUDED.updated_at
+                   RETURNING *""",
+                (scene_id, *task, cleaned_sid, session_date.strip(), cleaned_title,
+                 self._json_value(summary_json.model_dump(mode="json")),
+                 self._json_value(turn_ids), content, start_turn_seq, end_turn_seq, bool(dirty), stamp),
+            ).fetchone()
+            connection.execute(
+                """INSERT INTO session_scenes_fts (scene_id, indexed_content) VALUES (%s, %s)
+                   ON CONFLICT (scene_id) DO UPDATE SET indexed_content = EXCLUDED.indexed_content""",
+                (row["scene_id"], _indexed_terms(content)),
+            )
+        return _load_scene(row)
+
+    def get_session_scenes(
+        self, scope: Scope, session_ids: Sequence[str] | None = None, *, include_dirty: bool = False,
+    ) -> list[SessionScene]:
+        task = _scope_values(scope)[:4]
+        dirty_filter = "" if include_dirty else " AND NOT dirty"
+        if session_ids is None:
+            with self._connection() as connection:
+                rows = connection.execute(
+                    f"""SELECT * FROM session_scenes
+                        WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s{dirty_filter}
+                        ORDER BY start_turn_seq ASC, session_id ASC""",
+                    task,
+                ).fetchall()
+            return [_load_scene(row) for row in rows]
+        ordered = list(dict.fromkeys(sid.strip() for sid in session_ids if sid and sid.strip()))
+        if not ordered:
+            return []
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""SELECT * FROM session_scenes
+                    WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s{dirty_filter}
+                      AND session_id = ANY(%s::text[])""",
+                (*task, ordered),
+            ).fetchall()
+        by_sid = {row["session_id"]: _load_scene(row) for row in rows}
+        return [by_sid[sid] for sid in ordered if sid in by_sid]
+
+    def search_session_scenes_fts(self, scope: Scope, query: str, *, limit: int = 8) -> list[SessionScene]:
+        expression = _search_terms(query)
+        if not expression or limit <= 0:
+            return []
+        task = _scope_values(scope)[:4]
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT s.* FROM session_scenes_fts f
+                   JOIN session_scenes s ON s.scene_id = f.scene_id
+                   CROSS JOIN to_tsquery('pg_catalog.simple', %s) AS q(terms)
+                   WHERE f.search_document @@ q.terms
+                     AND s.tenant_id = %s AND s.user_id = %s AND s.project_id = %s AND s.task_id = %s
+                     AND NOT s.dirty
+                   ORDER BY ts_rank(f.search_document, q.terms) DESC, s.end_turn_seq DESC, s.scene_id LIMIT %s""",
+                (expression, *task, limit),
+            ).fetchall()
+        return [_load_scene(row) for row in rows]
+
+    def list_dirty_sessions(self, scope: Scope, *, min_turns: int = 2) -> list[DirtySession]:
+        if min_turns < 1:
+            raise ValueError("min_turns must be at least 1")
+        task = _scope_values(scope)[:4]
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT t.session_id,
+                          COUNT(*) AS turn_count,
+                          MIN(t.turn_seq) AS start_turn_seq,
+                          MAX(t.turn_seq) AS end_turn_seq,
+                          COALESCE(s.version, 0) AS existing_version
+                   FROM turns t
+                   LEFT JOIN session_scenes s
+                     ON s.tenant_id = t.tenant_id AND s.user_id = t.user_id
+                    AND s.project_id = t.project_id AND s.task_id = t.task_id
+                    AND s.session_id = t.session_id
+                   WHERE t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s AND t.task_id = %s
+                     AND btrim(t.content, %s) <> ''
+                   GROUP BY t.session_id, s.scene_id, s.dirty, s.end_turn_seq, s.version
+                   HAVING COUNT(*) >= %s
+                      AND (s.scene_id IS NULL OR s.dirty OR MAX(t.turn_seq) > s.end_turn_seq)
+                   ORDER BY MIN(t.turn_seq) ASC""",
+                (*task, TURN_WHITESPACE, min_turns),
+            ).fetchall()
+        return [
+            DirtySession(
+                session_id=row["session_id"], turn_count=row["turn_count"],
+                start_turn_seq=row["start_turn_seq"], end_turn_seq=row["end_turn_seq"],
+                existing_version=row["existing_version"],
+            )
+            for row in rows
+        ]
+
+    def list_turns_for_session(self, scope: Scope, session_id: str) -> list[Turn]:
+        task = _scope_values(scope)[:4]
+        with self._connection() as connection:
+            rows = connection.execute(
+                """SELECT * FROM turns
+                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                     AND session_id = %s AND btrim(content, %s) <> ''
+                   ORDER BY turn_seq ASC""",
+                (*task, session_id, TURN_WHITESPACE),
+            ).fetchall()
+        return [Turn.model_validate(row) for row in rows]
+
+    def mark_session_scenes_dirty(self, scope: Scope, session_ids: Sequence[str]) -> int:
+        ordered = list(dict.fromkeys(sid.strip() for sid in session_ids if sid and sid.strip()))
+        if not ordered:
+            return 0
+        task = _scope_values(scope)[:4]
+        stamp = _timestamp()
+        with self._connection(write=True) as connection:
+            return connection.execute(
+                """UPDATE session_scenes SET dirty = TRUE, updated_at = %s
+                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
+                     AND NOT dirty AND session_id = ANY(%s::text[])""",
                 (stamp, *task, ordered),
             ).rowcount
 

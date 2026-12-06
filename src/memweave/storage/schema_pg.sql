@@ -126,6 +126,35 @@ CREATE TABLE IF NOT EXISTS entity_dossiers (
 CREATE INDEX IF NOT EXISTS entity_dossiers_scope_dirty
     ON entity_dossiers (tenant_id, user_id, project_id, task_id, dirty, entity_key);
 
+CREATE TABLE IF NOT EXISTS session_scenes (
+    scene_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    session_date TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    summary_json JSONB NOT NULL,
+    source_turn_ids JSONB NOT NULL,
+    content TEXT NOT NULL,
+    start_turn_seq BIGINT NOT NULL,
+    end_turn_seq BIGINT NOT NULL,
+    version BIGINT NOT NULL CHECK (version > 0),
+    dirty BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (tenant_id, user_id, project_id, task_id, session_id)
+);
+CREATE INDEX IF NOT EXISTS session_scenes_scope_dirty
+    ON session_scenes (tenant_id, user_id, project_id, task_id, dirty, end_turn_seq DESC);
+
+CREATE TABLE IF NOT EXISTS session_scenes_fts (
+    scene_id TEXT PRIMARY KEY REFERENCES session_scenes (scene_id) ON DELETE CASCADE,
+    indexed_content TEXT NOT NULL,
+    search_document TSVECTOR GENERATED ALWAYS AS (to_tsvector('pg_catalog.simple', indexed_content)) STORED
+);
+CREATE INDEX IF NOT EXISTS session_scenes_search_document ON session_scenes_fts USING GIN (search_document);
+
 CREATE TABLE IF NOT EXISTS temporal_spans (
     span_id TEXT NOT NULL PRIMARY KEY,
     scope_key TEXT NOT NULL,
