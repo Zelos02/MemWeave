@@ -73,6 +73,8 @@ def _state_dir(mode: str) -> Path:
         return BENCHMARKS / "v5_0_track1a_state"
     if mode == "v0-5-1-zerorebuild":
         return BENCHMARKS / "v0_5_1_zerorebuild_state"
+    if mode == "v0-5-3-zerorebuild":
+        return BENCHMARKS / "v0_5_3_zerorebuild_state"
     return BENCHMARKS / "v4_9_zerorebuild_state"
 
 
@@ -106,6 +108,12 @@ def _output_paths(mode: str) -> tuple[Path, Path, Path]:
             Path("eval/v0_5_1_zerorebuild_conv26_results.json"),
             Path("eval/v0_5_1_zerorebuild_locomo100_results.json"),
             Path("eval/v0_5_1_zerorebuild_locomo100_report.md"),
+        )
+    if mode == "v0-5-3-zerorebuild":
+        return (
+            Path("eval/v0_5_3_zerorebuild_conv26_results.json"),
+            Path("eval/v0_5_3_zerorebuild_locomo100_results.json"),
+            Path("eval/v0_5_3_zerorebuild_locomo100_report.md"),
         )
     return (
         Path("eval/v4_9_zerorebuild_conv26_results.json"),
@@ -906,7 +914,7 @@ async def run_v49(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild"), default="zero-rebuild")
+    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild", "v0-5-3-zerorebuild"), default="zero-rebuild")
     parser.add_argument("--stage", type=int, choices=(0, 1, 2), default=0,
                         help="0=Stage 1 then Stage 2 if pass, 1=conv-26 only, 2=conv-41 + 100-Q report")
     parser.add_argument("--stage1-min-correct", type=int, default=46)

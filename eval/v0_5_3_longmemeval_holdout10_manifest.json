@@ -1,0 +1,132 @@
+{
+  "benchmark": "longmemeval-s-holdout10",
+  "dataset": "data/benchmarks/longmemeval_s_cleaned.json",
+  "dataset_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+  "excluded_manifest": "eval/v5_0_longmemeval30_manifest.json",
+  "excluded_manifest_sha256": "a758a575b4424f16d4f7acd6d99fc977104d5932eca11c1067a548f1ffcb6652",
+  "excluded_count": 30,
+  "seed": 20260503,
+  "total": 10,
+  "quotas": {
+    "multi-session": 2,
+    "temporal-reasoning": 2,
+    "knowledge-update": 2,
+    "single-session-user": 1,
+    "single-session-assistant": 1,
+    "single-session-preference": 1,
+    "abstention": 1
+  },
+  "items": [
+    {
+      "stage": 3,
+      "question_id": "26bdc477",
+      "task": "knowledge-update",
+      "official_task": "knowledge-update",
+      "sessions": 48,
+      "turns": 498,
+      "user_turns": 245,
+      "question_date": "2023/06/06 (Tue) 18:27",
+      "index": 1
+    },
+    {
+      "stage": 3,
+      "question_id": "0ea62687",
+      "task": "multi-session",
+      "official_task": "multi-session",
+      "sessions": 43,
+      "turns": 460,
+      "user_turns": 227,
+      "question_date": "2023/05/30 (Tue) 23:51",
+      "index": 2
+    },
+    {
+      "stage": 3,
+      "question_id": "a3045048",
+      "task": "temporal-reasoning",
+      "official_task": "temporal-reasoning",
+      "sessions": 53,
+      "turns": 584,
+      "user_turns": 288,
+      "question_date": "2022/05/15 (Sun) 13:45",
+      "index": 3
+    },
+    {
+      "stage": 3,
+      "question_id": "ec81a493",
+      "task": "single-session-user",
+      "official_task": "single-session-user",
+      "sessions": 51,
+      "turns": 495,
+      "user_turns": 246,
+      "question_date": "2023/05/30 (Tue) 17:14",
+      "index": 4
+    },
+    {
+      "stage": 3,
+      "question_id": "e982271f",
+      "task": "single-session-assistant",
+      "official_task": "single-session-assistant",
+      "sessions": 54,
+      "turns": 589,
+      "user_turns": 293,
+      "question_date": "2023/05/30 (Tue) 17:51",
+      "index": 5
+    },
+    {
+      "stage": 3,
+      "question_id": "afdc33df",
+      "task": "single-session-preference",
+      "official_task": "single-session-preference",
+      "sessions": 46,
+      "turns": 502,
+      "user_turns": 250,
+      "question_date": "2023/05/30 (Tue) 19:03",
+      "index": 6
+    },
+    {
+      "stage": 3,
+      "question_id": "gpt4_fe651585_abs",
+      "task": "abstention",
+      "official_task": "temporal-reasoning",
+      "sessions": 49,
+      "turns": 492,
+      "user_turns": 243,
+      "question_date": "2023/03/17 (Fri) 03:09",
+      "index": 7
+    },
+    {
+      "stage": 3,
+      "question_id": "603deb26",
+      "task": "knowledge-update",
+      "official_task": "knowledge-update",
+      "sessions": 48,
+      "turns": 472,
+      "user_turns": 235,
+      "question_date": "2023/12/05 (Tue) 02:37",
+      "index": 8
+    },
+    {
+      "stage": 3,
+      "question_id": "dd2973ad",
+      "task": "multi-session",
+      "official_task": "multi-session",
+      "sessions": 49,
+      "turns": 516,
+      "user_turns": 256,
+      "question_date": "2023/05/30 (Tue) 21:28",
+      "index": 9
+    },
+    {
+      "stage": 3,
+      "question_id": "gpt4_7a0daae1",
+      "task": "temporal-reasoning",
+      "official_task": "temporal-reasoning",
+      "sessions": 61,
+      "turns": 561,
+      "user_turns": 276,
+      "question_date": "2023/04/15 (Sat) 22:38",
+      "index": 10
+    }
+  ],
+  "manifest_sha256": "225097335be5c414b37c8b04500432cb7faf4e189664acf12478808653e876f6"
+}

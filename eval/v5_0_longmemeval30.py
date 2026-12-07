@@ -816,7 +816,11 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
             stamp.write_text(signature, encoding="utf-8")
 
         meter = Phase2aMeter(state, signature, settings, limit=int(args.budget_limit))
-        base_cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        nr_source_tag = (args.reuse_naive_rag_tag or "").strip()
+        base_cases_cp = CaseCheckpoint(
+            state / (f"cases_{nr_source_tag}.jsonl" if nr_source_tag else "cases.jsonl"),
+            signature,
+        )
         seed_cases_cp = (
             CaseCheckpoint(state / f"cases_{seed_from_tag}.jsonl", signature)
             if seed_from_tag
@@ -945,6 +949,7 @@ def main() -> int:
     parser.add_argument("--retest-online-only", action="store_true")
     parser.add_argument("--run-tag", default="")
     parser.add_argument("--seed-from-tag", default="")
+    parser.add_argument("--reuse-naive-rag-tag", default="")
     parser.add_argument("--max-new-cases", type=int, default=0)
     parser.add_argument("--allow-custom-provider", action="store_true")
     return asyncio.run(run_longmemeval(parser.parse_args()))

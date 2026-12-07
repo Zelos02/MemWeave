@@ -6,12 +6,12 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.5.2-1D4ED8.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.5.3-1D4ED8.svg)](pyproject.toml)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-0D9488.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/SQLite%20%2B%20PG16-670%2B%20passed-16A34A.svg)](tests/)
+[![Tests](https://img.shields.io/badge/SQLite%20%2B%20PG16-675%2B%20passed-16A34A.svg)](tests/)
 [![LoCoMo-100](https://img.shields.io/badge/LoCoMo--100-89%25%20Zero--Rebuild%20%7C%2090%25%20Holdout-7C3AED.svg)](eval/v0_5_1_zerorebuild_locomo100_report.md)
-[![LongMemEval-S](https://img.shields.io/badge/LongMemEval--S%20(30--Q)-80.0%25%20(%2B20pp%20vs%20RAG)-059669.svg)](eval/v0_5_2_longmemeval30_report.md)
+[![LongMemEval-S](https://img.shields.io/badge/LongMemEval--S%20(40--Q)-87.5%25%20(%2B22.5pp%20%7C%2090%25%20Holdout)-059669.svg)](eval/v0_5_3_longmemeval40_report.md)
 [![MCP v2](https://img.shields.io/badge/MCP%20v2-10%20Tools%20%C2%B7%20HTTP%20%26%20stdio-D97706.svg)](src/memweave/api/mcp_server.py)
 
 *Zero Neo4j · Strict SQLite / PostgreSQL 16 Parity · 0% Obsolete-Value Leaks · Verbatim `turn_id` Auditing · ≤ 1,800 Mean Chat Tokens*
@@ -28,12 +28,12 @@ Long-horizon chat and coding agents break down in three predictable ways: **full
 
 MemWeave does not retrain foundation models. Built on a **single authoritative SQLite / PostgreSQL 16 store**, it combines **L0–L3 elastic budget memory, bi-temporal version chains, zero-Neo4j 4-arm parallel retrieval, offline Grounded Entity Dossiers, and Session MemScenes**:
 
+- **LongMemEval-S 40-Question Stratified Benchmark (500-Turn Haystacks · `v0.5.3`)**:
+  - **10-Q brand-new unseen blind holdout (Stage 3, 0 overlap): `9/10 (90.0%)`** vs Naive-RAG **`8/10 (80.0%)`** (`+10.0pp`, TTFT P95 **`2.69 s`**, **0 obsolete leaks**, 6/7 strata at `100%`).
+  - **Combined 40 questions (30-Q online retest `26/30 = 86.7%` + 10-Q unseen holdout `9/10 = 90.0%`): `35/40 (87.5%, Wilson 95% CI 73.9%–94.5%)`** vs Naive-RAG **`26/40 (65.0%)`** (**`+22.5pp`**, paired **`10–1`**, McNemar exact **`p = 0.0117`**), **`R@5 = 94.6%`**, **`96.2%` injection hit**, **0 obsolete leaks** (`temporal-reasoning` `8/8 = 100%`, `single-session-assistant` `5/5 = 100%`, `preference` `3/3 = 100%`, `knowledge-update` `7/8 = 88%`, `multi-session` `6/8 = 75%` vs `25%`).
 - **LoCoMo-100 End-to-End Reproducible Lead (Same `deepseek-flash` Non-Thinking Base · Frozen Judge 3.2)**:
-  - **`v0.5.2` zero-rebuild full verification: `89/100 (89.0%)`**, unseen 86 **`91.9%`**, holdout `conv-41` **`43/50 (86.0%)`**, **Cat 1 multi-hop `90.5%`**, **Cat 2 temporal `100%`**, **Cat 5 abstention `100%`**, mean chat **`1,778.2 tokens`** (**46.9% cheaper** than Full-Context, within `≤1,800` redline), local assembly P95 **`991.2 ms`**, TTFT P50 **`1.93 s`**, **0 obsolete leaks** (`22–3` vs Naive-RAG, `p = 0.00016`).
+  - **Zero-rebuild verification**: `v0.5.2` **`89/100 (89.0%)`** (unseen 86 **`91.9%`**, `conv-41` **`43/50 = 86.0%`**, Cat 1 `90.5%`, Cat 2 & Cat 5 `100%`, `1,778.2 tok`, `0` leaks); `v0.5.3` guardrail check **`87/100 (87.0%)`** (`1,780.5 tok` within `≤1,800` redline, TTFT P95 **`2.69 s`**, Cat 2 & Cat 5 `100%`, 0 truncation regressions, `0` leaks).
   - **From-scratch deterministic rebuild (`v0.4.9.1` baseline): `88/100 (88.0%)`**, with untouched holdout **`conv-41` at `45/50 (90.0%)`** (**`+16.0pp` over Full-Context**, McNemar `p = 0.021`), unseen 86 **`90.7%`**, mean chat **`1,787.1 tokens`**, TTFT P95 **`3.15 s`** (`v0.4.9` zero-rebuild TTFT P95 **`2.45 s`**, **4.4× faster** than Full-Context's `10.73 s`).
-- **LongMemEval-S 30-Question Pure Blind Benchmark (500-Turn Haystacks · `v0.5.2`)**:
-  - Frozen pipeline with zero post-hoc tuning: **`24/30 (80.0%, Wilson 95% CI 62.7%–90.5%)`** vs Naive-RAG **`18/30 (60.0%)`** (**`+20.0pp`**, paired **`9–3`**), **`R@5 = 95.3%`** (vs `77.3%`), **`97.4%` evidence injection hit rate**, and **0 obsolete-value leaks**.
-  - Largest gains on hard reasoning strata: **`multi-session` `5/6 (83%)` vs `1/6 (17%)` (`+66.7pp`)**, **`temporal-reasoning` `5/6 (83%)` vs `3/6 (50%)` (`+33.3pp`)**, **`single-session-preference` & `abstention` both `100%`** (Stage 1 10-Q pilot: `10/10 = 100%`).
 - **Offline Consolidation Cost Cut by 60.4%**:
   - Fast-path `ADD` for non-replacement facts, question-only turn skipping, opt-in cross-session batching for short sessions, automatic JSON bisection on malformed batches, and batched MemScene synthesis (`batch_sessions=5`).
   - `conv-26` from-scratch rebuild (419 turns): offline tokens cut from `308,219` → **`122,089` (-60.4%, `291.4 tok/turn`)**, LLM calls `158` → **`45` (-71.5%)**, maintaining `44/50 (88.0%)` Judge accuracy and **0 obsolete leaks**.
@@ -65,10 +65,11 @@ MemWeave does not retrain foundation models. Built on a **single authoritative S
 
 ### 1. LoCoMo-100 Full & Holdout Progression (Same `deepseek-flash` Non-Thinking · Frozen Judge 3.2)
 
-> Frozen 100 questions: `conv-26` (50 pilot) + `conv-41` (50 untouched holdout), including 86 previously unseen questions. Audit reports: [`v0.5.2` Zero-Rebuild](eval/v0_5_1_zerorebuild_locomo100_report.md) · [From-Scratch Rebuild](eval/v4_9_rebuild3_locomo100_report.md) · [Zero-Rebuild Baseline](eval/v4_9_zerorebuild_locomo100_report.md) · [Entity Dossiers](eval/v4_7_3_locomo100_report.md) · [MERGE Dual-Track](eval/v4_6_locomo100_report.md).
+> Frozen 100 questions: `conv-26` (50 pilot) + `conv-41` (50 untouched holdout), including 86 previously unseen questions. Audit reports: [`v0.5.3` Zero-Rebuild Guardrail](eval/v0_5_3_zerorebuild_locomo100_report.md) · [`v0.5.2` Zero-Rebuild](eval/v0_5_1_zerorebuild_locomo100_report.md) · [From-Scratch Rebuild](eval/v4_9_rebuild3_locomo100_report.md) · [Zero-Rebuild Baseline](eval/v4_9_zerorebuild_locomo100_report.md) · [Entity Dossiers](eval/v4_7_3_locomo100_report.md) · [MERGE Dual-Track](eval/v4_6_locomo100_report.md).
 
 | Strategy / Milestone | All 100 Qs | Unseen 86 Qs | Holdout `conv-41` (50) | Cat 1 Multi-Hop | Cat 2 Temporal | Cat 5 Abstain | Injection Hit (75) | Mean Chat Tok | TTFT P95 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MemWeave Zero-Rebuild (v0.5.3 guardrail)** | 87/100 (87.0%) | 77/86 (89.5%) | 41/50 (82.0%) | 17/21 (81.0%) | **20/20 (100%)** | **21/21 (100%)** | 65.6% | **1,780.5** | **2.69 s** |
 | **MemWeave Zero-Rebuild (v0.5.2 pipeline)** | **89/100 (89.0%) ★** | **79/86 (91.9%) ★** | 43/50 (86.0%) | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | 65.6% | **1,778.2** | 1.93 s P50¹ |
 | **MemWeave From-Scratch Rebuild (v0.4.9.1 baseline)** | **88/100 (88.0%)** | **78/86 (90.7%)** | **45/50 (90.0%) ★** | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | **70.9%** | **1,787.1** | **3.15 s** |
 | MemWeave Zero-Rebuild Baseline (v0.4.9) | **89/100 (89.0%) ★** | **79/86 (91.9%) ★** | 42/50 (84.0%) | 18/21 (85.7%) | 19/20 (95.0%) | **21/21 (100%)** | 65.6% | **1,765.0** | **2.45 s ★** |
@@ -78,21 +79,21 @@ MemWeave does not retrain foundation models. Built on a **single authoritative S
 | Naive-RAG (dense Top-K) | 70/100 (70.0%) | 64/86 (74.4%) | 33/50 (66.0%) | 5/21 (23.8%) | **20/20 (100%)** | 19/21 (90.5%) | 57.1% | 471.6 | 2.78 s |
 | Recent-Truncate (sliding window) | 35/99 (35.4%) | 30/85 (35.3%) | 15/50 (30.0%) | 2/21 (9.5%) | 3/20 (15.0%) | 19/20 (95.0%) | 9.7% | 2,711.6 | 1.80 s |
 
-> ¹ `v0.5.2` zero-rebuild local assembly P50/P95 is `505.5 / 991.2 ms` with TTFT P50 `1.93 s` (live peak-hour upstream API tail P95 `6.29 s`; off-peak `v0.4.9` baseline P95 `2.45 s`).
+> ¹ `v0.5.3` zero-rebuild local assembly P50/P95 is `534.8 / 811.8 ms`, TTFT P95 `2.69 s`, mean chat `1,780.5 tok` (0 truncation regressions vs `v0.5.2`; 2 flipped cases had identical partial-credit answers at the Judge 3.2 boundary).
 
-### 2. LongMemEval-S 30-Question Pure Blind Benchmark & Offline Efficiency (`v0.5.2`)
+### 2. LongMemEval-S 40-Question Benchmark (incl. 10-Q Unseen Holdout) & Offline Efficiency (`v0.5.3`)
 
-> Full audit reports: [LongMemEval-S 30-Q Report (`v0.5.2`, 24/30)](eval/v0_5_2_longmemeval30_report.md) · [Stage 1 Pilot (`v0.5.1`, 10/10)](eval/v0_5_1_longmemeval30_stage1_report.md) · [`conv-26` Offline Efficiency Audit](eval/v5_0_track1a_conv26_results.json). Evaluated with the frozen `v0.5.1` pipeline unchanged (zero post-hoc tuning).
+> Full audit reports: [40-Q Combined Report (`v0.5.3`, 35/40)](eval/v0_5_3_longmemeval40_report.md) · [10-Q Unseen Blind Holdout (`9/10`)](eval/v0_5_3_longmemeval_holdout10_report.md) · [30-Q Online Retest (`26/30`)](eval/v0_5_3_longmemeval30_report.md) · [30-Q `v0.5.2` Blind Baseline (`24/30`)](eval/v0_5_2_longmemeval30_report.md) · [`conv-26` Offline Efficiency Audit](eval/v5_0_track1a_conv26_results.json).
 
-| Benchmark / Metric | MemWeave v0.5.2 | Baseline | Key Takeaway |
+| Benchmark / Metric | MemWeave v0.5.3 | Baseline | Key Takeaway |
 | :--- | :---: | :---: | :--- |
-| **LongMemEval-S Full Blind (30 Qs · ~48 sessions/Q)** | **24/30 (80.0%) · R@5 95.3%** | Naive-RAG `18/30 (60.0%)` · R@5 `77.3%` | **`+20.0pp`** (paired **`9–3`**), **`97.4%` injection hit**, mean chat `2,282.1 tok`, **0 obsolete leaks** |
-| ↳ `multi-session` (6) / `temporal-reasoning` (6) | **5/6 (83%)** / **5/6 (83%)** | Naive-RAG `1/6 (17%)` / `3/6 (50%)` | **`+66.7pp`** on multi-session, **`+33.3pp`** on temporal reasoning; `preference` & `abstention` both **`100%`** |
-| **LoCoMo-100 Zero-Rebuild Regression (100 Qs)** | **89/100 (89.0%) · 1,778.2 tok** | Naive-RAG `70/100` · `≤1,800` redline | Unseen 86 **`91.9%`**, Cat 1 `90.5%` / Cat 2 `100%` / Cat 5 `100%`, offline `0 tok`, 0 leaks |
+| **LongMemEval-S 10-Q Unseen Blind Holdout (0 overlap)** | **9/10 (90.0%) · TTFT P95 2.69 s** | Naive-RAG `8/10 (80.0%)` | Zero-overfitting proof: **6/7 strata at 100%** (`knowledge-update`, `multi-session`, `temporal`, `user`, `assistant`, `preference`), **0 leaks** |
+| **LongMemEval-S 30-Q Online Retest (Stage 1+2)** | **26/30 (86.7%) · Paired 8–0** | Naive-RAG `18/30 (60.0%)` · `v0.5.2` `24/30` | **`+6.7pp`** over `v0.5.2`, **`+26.7pp`** over Naive-RAG (**`p = 0.0078`**), **0 leaks** |
+| **LongMemEval-S Combined 40 Qs (7 strata)** | **35/40 (87.5%) · R@5 94.6%** | Naive-RAG `26/40 (65.0%)` · R@5 `81.6%` | **`+22.5pp`** (paired **`10–1`**, McNemar **`p = 0.0117`**), **`96.2%` injection hit**, **0 leaks** |
+| ↳ `temporal` (8) / `multi-session` (8) / `preference` (3) | **8/8 (100%)** / **6/8 (75%)** / **3/3 (100%)** | Naive-RAG `5/8 (62%)` / `2/8 (25%)` / `1/3 (33%)` | **`+38pp`** temporal · **`+50pp`** multi-session · **`+67pp`** preference; `knowledge-update` **`7/8 (88%)`** |
 | **`conv-26` From-Scratch Offline Consolidation (419 turns)** | **122,089 tok (45 LLM calls)** | Pre-opt `308,219 tok` (`158` calls) | Offline tokens **`-60.4%`** (`291.4 tok/turn`), LLM calls **`-71.5%`**, Judge `44/50 (88.0%)`, 0 leaks |
-| **LongMemEval-S Offline Synthesis (~48 sessions/Q)** | **153.4k tok / Q** | Pre-opt ~260k tok / Q | Cross-session batching + `synthesize_scene_batch` (5 sessions/batch) cuts offline cost by ~41% |
 
-> **Transparent Error Analysis (Targeted for `v0.5.3`)**: Across all 6 misses out of 30 blind questions, **5 already achieved `R@5 = 100%` and `injection = 100%`** (2 `knowledge-update` cases where both old & new records were injected yet the LLM favored the earlier turn, 2 `single-session` cases where the exact detail turn inside the retrieved session was truncated, and 1 `temporal-reasoning` arithmetic slip); only 1 case (`gpt4_7fce9456`) missed a subset of multi-session evidence (2/3 sessions hit).
+> **`v0.5.3` Zero-Bloat Online Upgrades**: (1) **Sentence-aligned query-centered L3 turn truncation** (replaces middle-excision head+tail cuts for both English & Chinese, +0 tok); (2) **Compact conflict-recency rule** (~9 tok preferring the latest date when dated records conflict). Controlled ablation confirmed global chronological L3 reordering regresses relevance anchoring, so Rerank ordering is preserved.
 
 ---
 

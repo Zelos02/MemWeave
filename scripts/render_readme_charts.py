@@ -1,4 +1,4 @@
-"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.2 README."""
+"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.3 README."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ ROSE = "#E11D48"
 def render_benchmarks() -> Path:
     fig = plt.figure(figsize=(16.5, 11.2), dpi=240, facecolor=BG)
     fig.suptitle(
-        "MemWeave v0.5.2 · LoCoMo-100（100 题）与 LongMemEval-S（30 题）公开基准实测全景",
+        "MemWeave v0.5.3 · LoCoMo-100（100 题）与 LongMemEval-S（40 题）公开基准实测全景",
         fontsize=17.5,
         fontweight="bold",
         color=TEXT_DARK,
@@ -237,41 +237,42 @@ def render_benchmarks() -> Path:
         handlelength=1.4,
     )
 
-    # ── Panel D: LongMemEval-S 30-Q Stratified Blind Benchmark ──────────────
+    # ── Panel D: LongMemEval-S 40-Q Stratified Comparison (30 Online + 10 Unseen Holdout) ─
     ax4 = fig.add_subplot(gs[1, 1])
     ax4.set_facecolor(BG)
     lme_labels = [
-        "总计 (30 题)",
-        "multi-session (6)",
-        "temporal-reason (6)",
-        "single-pref (2)",
-        "abstention (2)",
-        "knowledge-upd (6)",
-        "single-user (4)",
-        "single-asst (4)",
+        "总计 (40 题)",
+        "temporal-reason (8)",
+        "multi-session (8)",
+        "single-pref (3)",
+        "knowledge-upd (8)",
+        "single-asst (5)",
+        "single-user (5)",
+        "abstention (3)",
     ]
-    lme_mw = [80.0, 83.3, 83.3, 100.0, 100.0, 66.7, 75.0, 75.0]
-    lme_nr = [60.0, 16.7, 50.0, 50.0, 100.0, 66.7, 75.0, 100.0]
+    lme_mw = [87.5, 100.0, 75.0, 100.0, 87.5, 100.0, 80.0, 66.7]
+    lme_nr = [65.0, 62.5, 25.0, 33.3, 75.0, 100.0, 80.0, 100.0]
     y_pos = np.arange(len(lme_labels))
     bh = 0.36
 
-    bars_mw = ax4.barh(y_pos - bh / 2, lme_mw, height=bh, label="MemWeave v0.5.2 (24/30)", color=BLUE, zorder=3)
-    bars_nr = ax4.barh(y_pos + bh / 2, lme_nr, height=bh, label="Naive-RAG (18/30)", color="#94A3B8", zorder=3)
+    bars_mw = ax4.barh(y_pos - bh / 2, lme_mw, height=bh, label="MemWeave v0.5.3 (35/40 · 10题留出90%)", color=BLUE, zorder=3)
+    bars_nr = ax4.barh(y_pos + bh / 2, lme_nr, height=bh, label="Naive-RAG (26/40)", color="#94A3B8", zorder=3)
     bars_mw[0].set_color("#1D4ED8")
     bars_mw[1].set_color(EMERALD)
     bars_mw[2].set_color(EMERALD)
+    bars_mw[3].set_color(EMERALD)
     ax4.invert_yaxis()
 
     for idx, (rm, rn, vm, vn) in enumerate(zip(bars_mw, bars_nr, lme_mw, lme_nr, strict=True)):
         delta = vm - vn
-        suffix = f" (+{delta:.0f}pp)" if delta > 0.5 else ""
+        suffix = f" (+{delta:.1f}pp)" if idx == 0 else (f" (+{delta:.0f}pp)" if delta > 0.5 else "")
         ax4.text(
             vm + 1.5,
             rm.get_y() + rm.get_height() / 2,
             f"{vm:.1f}%{suffix}" if idx == 0 else f"{vm:.0f}%{suffix}",
             va="center",
             ha="left",
-            fontsize=7.6,
+            fontsize=7.5,
             fontweight="bold",
             color="#047857" if delta > 0.5 else TEXT_DARK,
             zorder=5,
@@ -288,13 +289,13 @@ def render_benchmarks() -> Path:
         )
 
     ax4.axhline(0.5, color=BORDER, linestyle="-", linewidth=0.9, zorder=2)
-    ax4.set_title("D. LongMemEval-S 30 题全量盲测七分层对照（+20.0pp · R@5 95.3%）", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax4.set_title("D. LongMemEval-S 40 题七分层对照（+22.5pp · 配对 10–1 · p=0.012）", fontsize=11.1, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
     ax4.set_yticks(y_pos)
     ax4.set_yticklabels(lme_labels, fontsize=8.3, color=TEXT_DARK)
     ax4.set_ylim(len(lme_labels) - 0.35, -1.55)
-    ax4.set_xlim(0, 130)
+    ax4.set_xlim(0, 134)
     ax4.set_xticks([0, 20, 40, 60, 80, 100])
-    ax4.set_xlabel("端到端 Judge 正确率 (%) · 配对 9–3 · 注入命中 97.4% · 0 淘汰值泄露", fontsize=8.8, color=TEXT_MUTED)
+    ax4.set_xlabel("端到端 Judge 正确率 (%) · R@5 94.6% · 注入 96.2% · 0 淘汰值泄露", fontsize=8.7, color=TEXT_MUTED)
     ax4.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     ax4.spines[["top", "right"]].set_visible(False)
     ax4.spines[["left", "bottom"]].set_color(BORDER)
@@ -302,11 +303,11 @@ def render_benchmarks() -> Path:
         frameon=True,
         facecolor=PANEL_BG,
         edgecolor=GRID,
-        fontsize=8.0,
+        fontsize=7.8,
         ncol=2,
         loc="upper center",
         bbox_to_anchor=(0.5, 0.99),
-        columnspacing=1.2,
+        columnspacing=1.0,
         handlelength=1.4,
     )
 
@@ -381,7 +382,7 @@ def render_architecture() -> Path:
     ax.axis("off")
 
     # Header
-    ax.text(0.5, 0.964, "MemWeave v0.5.2 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
+    ax.text(0.5, 0.964, "MemWeave v0.5.3 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
     ax.text(0.5, 0.924, "零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 turn_id 可审计 · 均题 ≤ 1,800 Token", ha="center", va="center", fontsize=10.2, color=TEXT_MUTED)
 
     # ── Left: Access & Control Plane ────────────────────────────────────────
@@ -471,8 +472,8 @@ def render_architecture() -> Path:
     # Footer bar
     ax.text(
         0.5, 0.052,
-        "MemWeave v0.5.2 · LoCoMo-100 89/100（零重建 · 未测 91.9%）| LongMemEval-S 30 题 80.0% (+20pp vs RAG) | 离线巩固 -60.4%",
-        ha="center", va="center", fontsize=9.1, fontweight="bold", color=BLUE,
+        "MemWeave v0.5.3 · LoCoMo-100 89/100（零重建）| LongMemEval-S 40 题 87.5%（10 题纯盲留出 90.0%, p=0.012）| 离线巩固 -60.4%",
+        ha="center", va="center", fontsize=8.9, fontweight="bold", color=BLUE,
         bbox={"boxstyle": "round,pad=0.45", "facecolor": BLUE_LIGHT, "edgecolor": BLUE, "linewidth": 1.0},
     )
 

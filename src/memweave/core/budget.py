@@ -255,6 +255,67 @@ def _core_terms(value: str) -> set[str]:
     return (set(lexemes.split()) | set(identifiers.split())) - _CORE_STOP_WORDS
 
 
+_SNIPPET_STOP_WORDS = frozenset(
+    "a an the i me my mine you your he she it we they their any is was are were did do does "
+    "has have had what when where who which how can could would should to of for at on in "
+    "with from between and or as that this those these about please tell "
+    "什么 哪个 哪些 怎么 是否 请问 告诉 关于 我的 你的 这个 那个 多少 是的".split()
+)
+_SNIPPET_TERM_RE = re.compile(r"[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}")
+
+
+def _query_match_window(content: str, query: str) -> tuple[int, int, int] | None:
+    raw_tokens = _SNIPPET_TERM_RE.findall(query.lower())
+    terms: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for token in raw_tokens:
+        if token in _SNIPPET_STOP_WORDS:
+            continue
+        if token.isascii():
+            candidates = [token]
+            if len(token) >= 6 and token.endswith("ing"):
+                candidates.append(token[:-3])
+            elif len(token) >= 5 and token.endswith(("es", "ed")):
+                candidates.append(token[:-2])
+            elif len(token) >= 4 and token.endswith("s"):
+                candidates.append(token[:-1])
+            for cand in candidates:
+                if len(cand) >= 2 and cand not in _SNIPPET_STOP_WORDS and cand not in seen:
+                    seen.add(cand)
+                    terms.append((cand, token))
+        else:
+            bigrams = [token[i:i + 2] for i in range(len(token) - 1)] if len(token) > 2 else [token]
+            for bg in bigrams:
+                if bg not in _SNIPPET_STOP_WORDS and bg not in seen:
+                    seen.add(bg)
+                    terms.append((bg, bg))
+    if not terms:
+        return None
+    lowered = content.lower()
+    matches: list[tuple[int, int, str]] = []
+    for term, canonical in terms:
+        pattern = rf"\b{re.escape(term)}" if term.isascii() else re.escape(term)
+        for hit in re.finditer(pattern, lowered):
+            matches.append((hit.start(), hit.end(), canonical))
+    if not matches:
+        return None
+    matches.sort()
+    best_score = (-1, -1)
+    best_span: tuple[int, int, int] | None = None
+    half_window = 90
+    for start, end, _ in matches:
+        center = (start + end) // 2
+        lo, hi = center - half_window, center + half_window
+        window_hits = [m for m in matches if m[1] >= lo and m[0] <= hi]
+        distinct = len({m[2] for m in window_hits})
+        score = (distinct, len(window_hits))
+        if score > best_score:
+            best_score = score
+            centroid = sum((m[0] + m[1]) // 2 for m in window_hits) // len(window_hits)
+            best_span = (window_hits[0][0], window_hits[-1][1], centroid)
+    return best_span
+
+
 def tool_placeholder(result: ToolResult, *, language: PromptLanguage = "zh") -> str:
     if language == "en":
         return (
@@ -273,6 +334,7 @@ class Prompt:
     telemetry: AssemblyTelemetry
     instructions: str = READ_SYSTEM
     language: PromptLanguage = "zh"
+    query: str = ""
     large_core: bool = False
     core: list[Message] = field(default_factory=list)
     working: list[Message] = field(default_factory=list)
@@ -332,7 +394,7 @@ class Assembler:
         )
         info.evidence_trace = trace
         large_core = self._large_core(blocks)
-        prompt = Prompt(current, info, instructions, language=language, large_core=large_core)
+        prompt = Prompt(current, info, instructions, language=language, query=query, large_core=large_core)
         if summary:
             info.covered_until_turn_seq = summary.covered_until_turn_seq
             info.summary_version = summary.version
@@ -583,7 +645,7 @@ class Assembler:
                         else:
                             user_room = max(60, min(room, (room * 55) // 100))
                         prefix = self._pick_archival_turn(
-                            preceding, user, user_room, prefix_cap, False, trace, prompt.language,
+                            preceding, user, user_room, prefix_cap, False, trace, prompt.language, query=prompt.query,
                         )
                         if multi_session and prefix is not None and prefix[2] > room:
                             borrowed_slack += prefix[2] - room
@@ -596,7 +658,9 @@ class Assembler:
                     full_cap = min(free_room - (prefix[2] if prefix else 0), primary_cap, rem_room + remaining_slack)
                     primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
                     if primary is None:
-                        primary = self._pick_archival_turn(entry, user, rem_room, primary_cap, False, trace, prompt.language)
+                        primary = self._pick_archival_turn(
+                            entry, user, rem_room, primary_cap, False, trace, prompt.language, query=prompt.query,
+                        )
                     else:
                         borrowed_slack += max(0, primary[2] - rem_room)
                         _record_archive_trace(trace, entry, user, stage=stage)
@@ -605,7 +669,9 @@ class Assembler:
                         full_cap = min(free_room, primary_cap, room + L3_PRIMARY_UNTRUNCATE_SLACK)
                         primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
                         if primary is None:
-                            primary = self._pick_archival_turn(entry, user, room, primary_cap, False, trace, prompt.language)
+                            primary = self._pick_archival_turn(
+                                entry, user, room, primary_cap, False, trace, prompt.language, query=prompt.query,
+                            )
                         else:
                             borrowed_slack += max(0, primary[2] - room)
                             _record_archive_trace(trace, entry, user, stage=stage)
@@ -618,11 +684,13 @@ class Assembler:
                             prefix_room = room - (primary[2] if primary else 0)
                             prefix = self._pick_archival_turn(
                                 preceding, user, prefix_room, prefix_cap, allow_full_budget, trace, prompt.language,
+                                query=prompt.query,
                             )
                     if not compact:
                         remaining = room - (prefix[2] if prefix else 0)
                         primary = self._pick_archival_turn(
                             entry, user, remaining, primary_cap, allow_full_budget, trace, prompt.language,
+                            query=prompt.query,
                         )
                 items = (item for item in (prefix, primary) if item is not None)
             else:
@@ -795,7 +863,7 @@ class Assembler:
                     continue
                 packed = self._pick_archival_turn(
                     neighbor, user, room, L3_NEIGHBOR_TURN_CAP, False, info.evidence_trace, prompt.language,
-                    stage="adjacent_assembly", anchor_id=anchor_id,
+                    stage="adjacent_assembly", anchor_id=anchor_id, query=prompt.query,
                 )
                 if packed is not None:
                     append_neighbor(anchor, packed)
@@ -1014,13 +1082,33 @@ class Assembler:
                     scene_id=scene.scene_id, session_id=scene.session_id, scene_tokens=cost,
                 ))
 
+    @staticmethod
+    def sort_archival_chronologically(prompt: Prompt) -> None:
+        """Order selected L3 archival turns and memories oldest-to-newest while keeping dossiers/scenes trailing."""
+        info = prompt.telemetry
+        l3_indices = [idx for idx, item in enumerate(info.injected) if item.layer == "L3"]
+        if len(l3_indices) != len(prompt.archival) or len(l3_indices) < 2:
+            return
+        pairs = [(prompt.archival[pos], info.injected[ev_idx]) for pos, ev_idx in enumerate(l3_indices)]
+        chronological = [pair for pair in pairs if pair[1].kind in {"turn", "memory"}]
+        trailing = [pair for pair in pairs if pair[1].kind not in {"turn", "memory"}]
+        chronological.sort(key=lambda pair: (pair[1].source_turn_seq is None, pair[1].source_turn_seq or 0))
+        reordered = [*chronological, *trailing]
+        for pos, (ev_idx, (msg, ev)) in enumerate(zip(l3_indices, reordered, strict=True)):
+            prompt.archival[pos] = msg
+            info.injected[ev_idx] = ev
+
     def _pick_archival_turn(
         self, turn: Turn, user: Turn, room: int, single_cap: int, allow_full_budget: bool,
         trace: list[EvidenceTrace] | None, language: PromptLanguage, *,
-        stage: str = "assembly", anchor_id: str | None = None,
+        stage: str = "assembly", anchor_id: str | None = None, query: str = "",
     ) -> tuple[Message, Evidence, int, bool] | None:
         cap = room if allow_full_budget else min(room, single_cap)
-        archived = self._archival_turn(turn, cap, allow_truncate=not allow_full_budget, language=language) if cap > 0 else None
+        archived = (
+            self._archival_turn(turn, cap, allow_truncate=not allow_full_budget, language=language, query=query)
+            if cap > 0
+            else None
+        )
         if trace is not None:
             if archived is not None and not archived[3]:
                 _record_archive_trace(trace, turn, user, stage=stage, anchor_id=anchor_id)
@@ -1053,7 +1141,7 @@ class Assembler:
         return None
 
     def _archival_turn(
-        self, turn: Turn, cap: int, *, allow_truncate: bool = True, language: PromptLanguage = "zh",
+        self, turn: Turn, cap: int, *, allow_truncate: bool = True, language: PromptLanguage = "zh", query: str = "",
     ) -> tuple[Message, Evidence, int, bool] | None:
         data = turn.model_dump(mode="json", include={"turn_id", "turn_seq", "role", "content", "created_at"})
         if is_assistant_turn(turn):
@@ -1070,7 +1158,7 @@ class Assembler:
             if not allow_truncate:
                 return None
             content = self._truncate(content, turn.turn_id, lambda text: self.count.message(archive(text)) <= cap,
-                                     language=language)
+                                     language=language, query=query)
             if content is None:
                 return None
             message = archive(content)
@@ -1278,7 +1366,9 @@ class Assembler:
                               language=language)
 
     @staticmethod
-    def _truncate(content: str, turn_id: str, fits, *, language: PromptLanguage = "zh") -> str | None:
+    def _truncate(
+        content: str, turn_id: str, fits, *, language: PromptLanguage = "zh", query: str = "",
+    ) -> str | None:
         marker = (
             f" [Truncated; full source: turn_id={turn_id}] " if language == "en"
             else f" [已截断，完整原文见 turn_id={turn_id}] "
@@ -1293,4 +1383,37 @@ class Assembler:
                 low = keep
             else:
                 high = keep - 1
+        if query:
+            window = _query_match_window(content, query)
+            if window is not None:
+                win_start, win_end, win_center = window
+                if win_end > low and win_start < len(content) - low:
+                    center = win_center
+                    sentence_start = 0
+                    for sep in (". ", "! ", "? ", "\n", "。", "！", "？"):
+                        pos = content.rfind(sep, 0, win_start)
+                        if pos != -1:
+                            sentence_start = max(sentence_start, pos + len(sep))
+                    snap_start = sentence_start if (0 <= win_start - sentence_start <= 40) else None
+                    suffix = marker.rstrip()
+
+                    def centered(span: int) -> str:
+                        if snap_start is not None and snap_start + span >= win_start:
+                            start = snap_start
+                        else:
+                            start = max(0, center - span // 2)
+                        end = min(len(content), start + span)
+                        start = max(0, end - span)
+                        prefix = "... " if start > 0 else ""
+                        return f"{prefix}{content[start:end]}{suffix}"
+
+                    c_lo, c_hi = 0, len(content)
+                    while c_lo < c_hi:
+                        mid = (c_lo + c_hi + 1) // 2
+                        if fits(centered(mid)):
+                            c_lo = mid
+                        else:
+                            c_hi = mid - 1
+                    if c_lo > 0:
+                        return centered(c_lo)
         return content[:low] + marker + (content[-low:] if low else "")
