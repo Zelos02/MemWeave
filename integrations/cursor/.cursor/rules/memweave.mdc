@@ -1,0 +1,15 @@
+---
+description: Grounded cross-session memory, entity dossiers, and task-state auditing via MemWeave MCP v2
+alwaysApply: true
+---
+
+# MemWeave Grounded Memory (Cursor)
+
+When working across sessions on this repository, use the `memweave` MCP server as your authoritative memory layer:
+
+1. **Recall before acting**: Call `memweave_recall_context` (`token_budget: 1800`) at the start of non-trivial tasks to pull L0 task state, grounded active memories, entity dossiers, MemScenes, and verbatim `turn_id` citations with 0% obsolete-value leaks.
+2. **Targeted inspection**:
+   - Use `memweave_get_entity_dossiers` for structured summaries of key modules, people, or services.
+   - Use `memweave_search_scenes` for cross-session thematic context.
+   - Use `memweave_get_source_turn` when you need the exact verbatim quote behind any citation.
+3. **Persist durable decisions**: Call `memweave_ingest_agent_event` (for facts/decisions) or `memweave_update_task_state` (with optimistic-lock `expected_version` from `memweave_get_task_state`) whenever requirements, constraints, or architecture choices change.

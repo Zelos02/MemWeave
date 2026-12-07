@@ -117,12 +117,15 @@ with MemWeaveClient("http://127.0.0.1:8000", api_key="") as client:
 
 ---
 
-## MCP 接入（Streamable HTTP & stdio）
+## MCP v2 与 Agent 生态接入（Streamable HTTP & stdio 代理桥）
 
-MemWeave 同时提供 **Streamable HTTP（`POST /mcp`）** 与 **stdio（`python -m memweave.api.mcp_server`）** 两种传输，共用同一套 7 个工具：
+MemWeave 提供 **Streamable HTTP（`POST /mcp`）** 与 **stdio（`memweave-mcp`）** 两种传输，共用同一套 **10 个工具**；同时支持可选环境变量默认 Scope（`MEMWEAVE_DEFAULT_TENANT_ID` / `USER_ID` / `PROJECT_ID` / `TASK_ID` / `SESSION_ID`），让 Coding Agent 可一键召回无需每次手填作用域（显式传参优先覆盖，`MEMWEAVE_ALLOWED_TENANTS` 始终严格校验）：
 
 | MCP 工具 | 说明 |
 | :--- | :--- |
+| `memweave_recall_context` | **一站式 L0–L3 上下文包**：按 `token_budget` 组装任务状态、活跃记忆、实体档案、互补 MemScene 与逐字 `turn_id` 引用（0% 淘汰值泄露） |
+| `memweave_get_entity_dossiers` | 读取活跃校验通过的实体站立档案（自动净化并标脏含失效原话的过期档案） |
+| `memweave_search_scenes` | 跨会话检索带 `source_turn_ids` 溯源的语义情景胶囊（MemScenes） |
 | `memweave_search_memory` | 检索可见记忆（支持 `current`/`as_of`/`history`；设 `joint=True` 一键启用完整四路并行检索） |
 | `memweave_search_turns` | 在任务作用域内检索原话（`current` 模式自动启用淘汰值守卫与跨任务隔离） |
 | `memweave_get_task_state` | 读取当前任务状态与乐观锁版本号 |
@@ -131,7 +134,14 @@ MemWeave 同时提供 **Streamable HTTP（`POST /mcp`）** 与 **stdio（`python
 | `memweave_get_source_turn` | 按 `turn_id` 读取本任务可见的逐字原话（支持跨会话，拦截跨任务越权） |
 | `memweave_ingest_agent_event` | 供外部协作 Agent 写入带原话溯源的事实、决策或状态事件（支持 `profile_id`） |
 
-`POST /mcp` 与 REST 共用同一 FastAPI 生命周期与 `app.state.memory`，无需多进程竞争嵌入式 Qdrant。
+> **社区推荐接入方式**：先运行一条 `memweave`（或 `docker compose up -d`）启动本地常驻 HTTP 服务，再将 IDE 插件指向 `http://127.0.0.1:8000/mcp`——多终端、多 IDE、Hooks 与 Web 看板零锁冲突共享同一记忆库，且后台巩固 Worker 全自动刷新 Dossiers / MemScenes。仅支持 `stdio` 的旧客户端可使用 `memweave-mcp` 搭配 `MEMWEAVE_SERVER_URL=http://127.0.0.1:8000` 走无锁转发桥。
+
+### 即插即用插件与框架适配器
+
+- **Claude Code**：[`integrations/claude-code/`](integrations/claude-code/README.md)（`.mcp.json` + 失败静默降级的 `SessionStart`/`Stop` 生命周期 Hooks + `SKILL.md`）
+- **Cursor**：[`integrations/cursor/`](integrations/cursor/README.md)（`.cursor/mcp.json` + `.cursor/rules/memweave.mdc`）
+- **Antigravity**：[`integrations/antigravity-plugin/`](integrations/antigravity-plugin/README.md)（`plugin.json` + `mcp.json` + `skills/memweave-memory/SKILL.md`）
+- **LangGraph & OpenAI Agents SDK（零重依赖适配器）**：`from memweave.integrations import MemWeaveLangGraphMemory, MemWeaveOpenAIAgentsToolkit`（直接复用 `MemWeaveClient` / `AsyncMemWeaveClient`，不引入额外重型框架依赖）
 
 ---
 
@@ -233,9 +243,11 @@ MemWeave/
 │   ├── core/         # L0-L3 弹性预算、四路并行检索、双实体 PPR、双时态、实体档案与会话情景
 │   ├── storage/      # SQLite & PostgreSQL 16 + pgvector / Qdrant 双后端对等适配器与 Schema
 │   ├── worker/       # Sleep-Time Outbox 确定性批整理、原子防误淘汰与自动标脏刷新
+│   ├── integrations/ # 零重依赖 LangGraph & OpenAI Agents SDK 框架适配器
 │   ├── web/          # MemWeave Studio 白盒前端控制台
-│   └── client.py     # 轻量同步 / 异步 Python Client SDK
-├── tests/            # 658 项双后端自动化测试（存储契约、双时态、图谱、档案、情景、MCP、SDK）
+│   └── client.py     # 轻量同步 / 异步 Python Client SDK（含 MCP v2 便捷方法）
+├── integrations/     # Claude Code / Cursor / Antigravity 即插即用插件、规则与 fail-open Hooks
+├── tests/            # 666+ 项双后端自动化测试（存储契约、双时态、图谱、档案、情景、MCP v2、SDK、适配器）
 ├── eval/             # Phase 1–4 与 v4.4–v4.9.1 全套评测脚本及可审计冻结报告
 ├── scripts/          # README 架构图与实测图重绘脚本
 └── docs/assets/      # 架构图与公开基准可视化图表

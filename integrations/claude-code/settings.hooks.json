@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python integrations/claude-code/hooks/session_start_recall.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python integrations/claude-code/hooks/stop_ingest.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

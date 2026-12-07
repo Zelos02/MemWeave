@@ -138,6 +138,69 @@ def _json_response(response: httpx.Response) -> JSON:
     return body
 
 
+def _mcp_structured(result: JSON) -> JSON:
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict):
+        return structured
+    for entry in result.get("content") or ():
+        if isinstance(entry, dict) and isinstance(text := entry.get("text"), str):
+            parsed = json.loads(text)
+            if isinstance(parsed, dict):
+                return parsed
+    return result
+
+
+def _recall_args(
+    scope: ScopeInput, query: str, *, query_mode: QueryMode | None, as_of: datetime | str | None,
+    token_budget: int, limit: int, include_task_state: bool, include_dossiers: bool, include_scenes: bool,
+) -> JSON:
+    args: JSON = {
+        **_scope(scope),
+        "query": query,
+        "token_budget": token_budget,
+        "limit": limit,
+        "include_task_state": include_task_state,
+        "include_dossiers": include_dossiers,
+        "include_scenes": include_scenes,
+    }
+    if query_mode is not None:
+        args["query_mode"] = query_mode
+    if as_of is not None:
+        args["as_of"] = as_of.isoformat() if isinstance(as_of, datetime) else as_of
+    return args
+
+
+def _dossier_args(scope: ScopeInput, *, entity_keys: list[str] | None, query: str, limit: int) -> JSON:
+    args: JSON = {**_scope(scope), "query": query, "limit": limit}
+    if entity_keys is not None:
+        args["entity_keys"] = list(entity_keys)
+    return args
+
+
+def _scene_args(scope: ScopeInput, query: str, *, limit: int) -> JSON:
+    return {**_scope(scope), "query": query, "limit": limit}
+
+
+def _ingest_args(
+    scope: ScopeInput, content: str, *, agent_id: str | None, memory_type: str,
+    slot_key: str | None, value: Any, expected_version: int, profile_id: str | None,
+) -> JSON:
+    scoped = _scope(scope)
+    args: JSON = {
+        **scoped,
+        "agent_id": agent_id or scoped["agent_id"],
+        "content": content,
+        "memory_type": memory_type,
+        "expected_version": expected_version,
+        **_profile(profile_id),
+    }
+    if slot_key is not None:
+        args["slot_key"] = slot_key
+    if value is not None:
+        args["value"] = value
+    return args
+
+
 def _mcp_response(response: httpx.Response, request_id: str | int) -> JSON:
     body = _json_response(response)
     if body.get("jsonrpc") != "2.0" or type(body.get("id")) is not type(request_id) or body["id"] != request_id:
@@ -357,6 +420,44 @@ class MemWeaveClient:
                                      json=_mcp_request(tool_name, arguments, request_id))
         return _mcp_response(response, request_id)
 
+    def recall_context(
+        self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
+        as_of: datetime | str | None = None, token_budget: int = 1800, limit: int = 8,
+        include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
+    ) -> JSON:
+        return _mcp_structured(self.mcp_call(
+            "memweave_recall_context",
+            _recall_args(
+                scope, query, query_mode=query_mode, as_of=as_of, token_budget=token_budget,
+                limit=limit, include_task_state=include_task_state,
+                include_dossiers=include_dossiers, include_scenes=include_scenes,
+            ),
+        ))
+
+    def get_entity_dossiers(
+        self, scope: ScopeInput, *, entity_keys: list[str] | None = None, query: str = "", limit: int = 5,
+    ) -> JSON:
+        return _mcp_structured(self.mcp_call(
+            "memweave_get_entity_dossiers",
+            _dossier_args(scope, entity_keys=entity_keys, query=query, limit=limit),
+        ))
+
+    def search_scenes(self, scope: ScopeInput, query: str = "", *, limit: int = 3) -> JSON:
+        return _mcp_structured(self.mcp_call("memweave_search_scenes", _scene_args(scope, query, limit=limit)))
+
+    def ingest_agent_event(
+        self, scope: ScopeInput, content: str, *, agent_id: str | None = None,
+        memory_type: str = "fact", slot_key: str | None = None, value: Any = None,
+        expected_version: int = 0, profile_id: str | None = None,
+    ) -> JSON:
+        return _mcp_structured(self.mcp_call(
+            "memweave_ingest_agent_event",
+            _ingest_args(
+                scope, content, agent_id=agent_id, memory_type=memory_type,
+                slot_key=slot_key, value=value, expected_version=expected_version, profile_id=profile_id,
+            ),
+        ))
+
 
 class AsyncMemWeaveClient:
     """Async client. Injected clients remain owned by the caller."""
@@ -443,3 +544,41 @@ class AsyncMemWeaveClient:
                                            headers=self._endpoint.request_headers("application/json, text/event-stream"),
                                            json=_mcp_request(tool_name, arguments, request_id))
         return _mcp_response(response, request_id)
+
+    async def recall_context(
+        self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
+        as_of: datetime | str | None = None, token_budget: int = 1800, limit: int = 8,
+        include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
+    ) -> JSON:
+        return _mcp_structured(await self.mcp_call(
+            "memweave_recall_context",
+            _recall_args(
+                scope, query, query_mode=query_mode, as_of=as_of, token_budget=token_budget,
+                limit=limit, include_task_state=include_task_state,
+                include_dossiers=include_dossiers, include_scenes=include_scenes,
+            ),
+        ))
+
+    async def get_entity_dossiers(
+        self, scope: ScopeInput, *, entity_keys: list[str] | None = None, query: str = "", limit: int = 5,
+    ) -> JSON:
+        return _mcp_structured(await self.mcp_call(
+            "memweave_get_entity_dossiers",
+            _dossier_args(scope, entity_keys=entity_keys, query=query, limit=limit),
+        ))
+
+    async def search_scenes(self, scope: ScopeInput, query: str = "", *, limit: int = 3) -> JSON:
+        return _mcp_structured(await self.mcp_call("memweave_search_scenes", _scene_args(scope, query, limit=limit)))
+
+    async def ingest_agent_event(
+        self, scope: ScopeInput, content: str, *, agent_id: str | None = None,
+        memory_type: str = "fact", slot_key: str | None = None, value: Any = None,
+        expected_version: int = 0, profile_id: str | None = None,
+    ) -> JSON:
+        return _mcp_structured(await self.mcp_call(
+            "memweave_ingest_agent_event",
+            _ingest_args(
+                scope, content, agent_id=agent_id, memory_type=memory_type,
+                slot_key=slot_key, value=value, expected_version=expected_version, profile_id=profile_id,
+            ),
+        ))

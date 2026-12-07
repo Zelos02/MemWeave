@@ -65,6 +65,24 @@ class Settings:
     readonly_max_tool_rounds: int = 1
     api_key: str = field(default="", repr=False)
     allowed_tenants: tuple[str, ...] = ()
+    default_tenant_id: str = ""
+    default_user_id: str = ""
+    default_project_id: str = ""
+    default_task_id: str = ""
+    default_session_id: str = ""
+    default_agent_id: str = ""
+
+    @property
+    def default_scope_values(self) -> dict[str, str]:
+        values = {
+            "tenant_id": self.default_tenant_id.strip(),
+            "user_id": self.default_user_id.strip(),
+            "project_id": self.default_project_id.strip(),
+            "task_id": self.default_task_id.strip(),
+            "session_id": self.default_session_id.strip(),
+            "agent_id": self.default_agent_id.strip(),
+        }
+        return {key: value for key, value in values.items() if value}
 
     def __post_init__(self) -> None:
         if self.mode not in {"fake", "openai"}:
@@ -142,4 +160,10 @@ class Settings:
             readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
             api_key=lookup("MEMWEAVE_API_KEY"),
             allowed_tenants=tuple(tenant for part in lookup("MEMWEAVE_ALLOWED_TENANTS").split(",") if (tenant := part.strip())),
+            default_tenant_id=lookup("MEMWEAVE_DEFAULT_TENANT_ID").strip(),
+            default_user_id=lookup("MEMWEAVE_DEFAULT_USER_ID").strip(),
+            default_project_id=lookup("MEMWEAVE_DEFAULT_PROJECT_ID").strip(),
+            default_task_id=lookup("MEMWEAVE_DEFAULT_TASK_ID").strip(),
+            default_session_id=lookup("MEMWEAVE_DEFAULT_SESSION_ID").strip(),
+            default_agent_id=lookup("MEMWEAVE_DEFAULT_AGENT_ID").strip(),
         )

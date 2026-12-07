@@ -270,7 +270,13 @@ def create_app(
                     app.state.config = config
                     app.state.profiles = profiles
                     app.state.memory = memory
-                    app.state.mcp = MCPHandler(MemoryTools(memory, counter, profiles, config.allowed_tenants), app.version)
+                    app.state.mcp = MCPHandler(
+                        MemoryTools(
+                            memory, counter, profiles, config.allowed_tenants,
+                            default_scope=config.default_scope_values,
+                        ),
+                        app.version,
+                    )
                     app.state.compactor = compactor
                     app.state.consolidation = worker
                     app.state.chat = ChatAgent(

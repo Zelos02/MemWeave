@@ -72,6 +72,10 @@ def _key(canonical: str) -> str:
     return " ".join(pieces)
 
 
+def normalize_entity_key(value: str) -> str:
+    return _key(_canonical_name(value))
+
+
 def _mention(value: str, kind: str) -> EntityMention | None:
     canonical = _canonical_name(value)
     norm = _key(canonical)

@@ -24,6 +24,7 @@ postgres = ["psycopg[binary]>=3.2,<4"]
 
 [project.scripts]
 memweave = "memweave.__main__:main"
+memweave-mcp = "memweave.api.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

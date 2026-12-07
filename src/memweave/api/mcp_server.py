@@ -3,24 +3,40 @@
 import asyncio
 import json
 import logging
+import os
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 from typing import BinaryIO, Literal
 
+import httpx
 from fastapi.encoders import jsonable_encoder
 from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
 from memweave.agent.chat import state_change
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
+from memweave.core.entities import extract_local_entities, normalize_entity_key
 from memweave.core.episodes import EpisodeMatch
 from memweave.core.extractor import profile_fields
 from memweave.core.memory import MemoryService
 from memweave.core.router import route_query
 from memweave.llm import json_text
 from memweave.profiles import Profile, ProfileCatalog, ProfileId
-from memweave.schemas import Evidence, Identifier, Memory, MemoryWrite, MemoryWriteResult, QueryMode, Scope, Turn
+from memweave.schemas import (
+    EntityDossier,
+    Evidence,
+    EvidenceTrace,
+    Identifier,
+    Memory,
+    MemoryWrite,
+    MemoryWriteResult,
+    QueryMode,
+    Scope,
+    SessionScene,
+    Turn,
+)
 
 logger = logging.getLogger(__name__)
 MODERN_VERSION = "2026-07-28"
@@ -101,6 +117,41 @@ class IngestArguments(ScopedArguments):
         return self
 
 
+class RecallContextArguments(ScopedArguments):
+    query: str = Field(min_length=1, max_length=100000)
+    query_mode: QueryMode | None = None
+    as_of: datetime | None = None
+    token_budget: int = Field(default=1800, ge=200, le=8000, strict=True)
+    limit: int = Field(default=8, ge=1, le=20, strict=True)
+    include_task_state: bool = True
+    include_dossiers: bool = True
+    include_scenes: bool = True
+
+    @field_validator("query")
+    @classmethod
+    def nonblank_query(cls, query: str) -> str:
+        if not query.strip():
+            raise ValueError("Recall query must not be blank")
+        return query.strip()
+
+    @model_validator(mode="after")
+    def require_timestamp(self):
+        if self.query_mode == "as_of" and (self.as_of is None or self.as_of.utcoffset() is None):
+            raise ValueError("as_of requires a timestamp with a timezone")
+        return self
+
+
+class DossierArguments(ScopedArguments):
+    entity_keys: list[Identifier] | None = None
+    query: str = Field(default="", max_length=100000)
+    limit: int = Field(default=5, ge=1, le=20, strict=True)
+
+
+class SceneSearchArguments(ScopedArguments):
+    query: str = Field(default="", max_length=100000)
+    limit: int = Field(default=3, ge=1, le=10, strict=True)
+
+
 class RPCError(Exception):
     def __init__(self, code: int, message: str, data: dict | None = None):
         super().__init__(message)
@@ -128,11 +179,24 @@ class Tool:
     handler: Callable[[ScopedArguments], Awaitable[dict]]
     read_only: bool = True
 
-    def descriptor(self) -> dict:
+    def descriptor(self, default_scope: Mapping[str, str] | None = None) -> dict:
+        schema = self.arguments.model_json_schema()
+        if default_scope:
+            required = list(schema.get("required", ()))
+            props = schema.get("properties", {})
+            for key, value in default_scope.items():
+                if key in props and value:
+                    props[key] = {**props[key], "default": value}
+                    if key in required:
+                        required.remove(key)
+            if required:
+                schema["required"] = required
+            else:
+                schema.pop("required", None)
         return {
             "name": self.name,
             "description": self.description,
-            "inputSchema": self.arguments.model_json_schema(),
+            "inputSchema": schema,
             "annotations": {"readOnlyHint": self.read_only},
         }
 
@@ -141,10 +205,16 @@ class MemoryTools:
     def __init__(
         self, memory: MemoryService, counter: TokenCounter,
         profiles: ProfileCatalog | None = None, allowed_tenants: tuple[str, ...] = (),
+        default_scope: Mapping[str, str] | None = None,
     ):
         self.memory, self.repo, self.count = memory, memory.repo, counter
         self.profiles = profiles if profiles is not None else ProfileCatalog()
         self.allowed_tenants = frozenset(allowed_tenants)
+        self.default_scope = {
+            key: value.strip()
+            for key, value in (default_scope or {}).items()
+            if key in Scope.model_fields and isinstance(value, str) and value.strip()
+        }
         self.tools = {tool.name: tool for tool in (
             Tool("memweave_search_memory", "Search visible memories in current, as_of, or history mode.",
                  SearchArguments, self.search),
@@ -160,6 +230,15 @@ class MemoryTools:
                  SourceArguments, self.source),
             Tool("memweave_ingest_agent_event", "Record another agent's event verbatim and store its task-scoped fact, decision, or state.",
                  IngestArguments, self.ingest, False),
+            Tool("memweave_recall_context",
+                 "Assemble a token-budgeted L0-L3 context packet (task state, grounded memories, entity dossiers, session scenes, verbatim citations) with zero obsolete-value leaks.",
+                 RecallContextArguments, self.recall_context),
+            Tool("memweave_get_entity_dossiers",
+                 "Read active-verified grounded entity dossiers with source_turn_ids provenance, filtering stale/obsolete profiles.",
+                 DossierArguments, self.get_entity_dossiers),
+            Tool("memweave_search_scenes",
+                 "Search grounded cross-session MemScenes (session capsules) with source_turn_ids provenance and obsolete-value filtering.",
+                 SceneSearchArguments, self.search_scenes),
         )}
 
     def _scope(self, args: ScopedArguments) -> Scope:
@@ -298,6 +377,315 @@ class MemoryTools:
         )
         return self._verified_result(result, source_turn=event)
 
+    def _fit_text(self, text: str, max_tokens: int) -> str:
+        if max_tokens <= 0 or not text:
+            return ""
+        if self.count(text) <= max_tokens:
+            return text
+        lo, hi = 0, len(text)
+        best = ""
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            candidate = text[:mid].rstrip() + ("..." if mid < len(text) else "")
+            if self.count(candidate) <= max_tokens:
+                best = candidate
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        return best
+
+    async def _purify_dossiers(
+        self, scope: Scope, dossiers: list[EntityDossier],
+    ) -> tuple[list[EntityDossier], int]:
+        verified: list[EntityDossier] = []
+        filtered = 0
+        for dossier in dossiers:
+            if not dossier.summary_json.profile_points or not dossier.source_memory_ids or not dossier.source_turn_ids:
+                await asyncio.to_thread(self.repo.mark_entity_dossiers_dirty, scope, [dossier.entity_key])
+                filtered += 1
+                continue
+            stale = await asyncio.to_thread(self.memory._is_dossier_stale, scope, dossier)
+            if stale:
+                await asyncio.to_thread(self.repo.mark_entity_dossiers_dirty, scope, [dossier.entity_key])
+                filtered += 1
+                continue
+            verified.append(dossier)
+        return verified, filtered
+
+    async def _purify_scenes(
+        self, scope: Scope, scenes: list[SessionScene],
+    ) -> tuple[list[SessionScene], int]:
+        verified: list[SessionScene] = []
+        filtered = 0
+        for scene in scenes:
+            if not scene.summary_json.points or not scene.source_turn_ids:
+                await asyncio.to_thread(self.repo.mark_session_scenes_dirty, scope, [scene.session_id])
+                filtered += 1
+                continue
+            inactive = await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, scene.source_turn_ids)
+            if inactive:
+                await asyncio.to_thread(self.repo.mark_session_scenes_dirty, scope, [scene.session_id])
+                filtered += 1
+                continue
+            verified.append(scene)
+        return verified, filtered
+
+    async def get_entity_dossiers(self, args: DossierArguments) -> dict:
+        scope = self._scope(args)
+        keys: list[str] | None = None
+        if args.entity_keys:
+            normalized = [normalize_entity_key(item) or item.strip().casefold() for item in args.entity_keys]
+            keys = list(dict.fromkeys(key for key in normalized if key))
+        elif args.query.strip():
+            mentions = extract_local_entities(args.query)
+            keys = list(dict.fromkeys(
+                [m.norm_key for m in mentions if m.entity_type in {"person", "name"}]
+                + [m.norm_key for m in mentions if m.entity_type not in {"person", "name"}]
+            ))
+            if not keys:
+                return {"dossiers": [], "stale_filtered_count": 0}
+        rows = await asyncio.to_thread(self.repo.get_entity_dossiers, scope, keys, include_dirty=False)
+        verified, stale_filtered = await self._purify_dossiers(scope, rows)
+        return {"dossiers": verified[:args.limit], "stale_filtered_count": stale_filtered}
+
+    async def search_scenes(self, args: SceneSearchArguments) -> dict:
+        scope = self._scope(args)
+        stale_filtered = 0
+        if args.query.strip():
+            trace: list[EvidenceTrace] = []
+            scenes = await self.memory.retrieve_session_scenes(
+                scope, args.query, mode="current", max_scenes=args.limit, trace=trace,
+            )
+            stale_filtered += sum(1 for item in trace if item.drop_reason == "stale_scene_purged")
+            if not scenes:
+                raw_fts = await asyncio.to_thread(
+                    self.repo.search_session_scenes_fts, scope, args.query, limit=max(args.limit * 2, 4),
+                )
+                scenes, extra_filtered = await self._purify_scenes(scope, raw_fts)
+                stale_filtered += extra_filtered
+            else:
+                scenes, extra_filtered = await self._purify_scenes(scope, scenes)
+                stale_filtered += extra_filtered
+        else:
+            raw_all = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
+            scenes, extra_filtered = await self._purify_scenes(scope, raw_all)
+            stale_filtered += extra_filtered
+        return {"scenes": scenes[:args.limit], "stale_filtered_count": stale_filtered}
+
+    async def recall_context(self, args: RecallContextArguments) -> dict:
+        scope = self._scope(args)
+        route = route_query(args.query, enable_temporal=self.memory.enable_temporal_index)
+        if args.query_mode is not None:
+            mode: QueryMode = args.query_mode
+            as_of = args.as_of if args.query_mode == "as_of" else None
+        else:
+            mode, as_of = route.mode, route.as_of
+
+        blocks, visible, has_history = await asyncio.gather(
+            asyncio.to_thread(self.repo.get_core_blocks, scope),
+            asyncio.to_thread(self.repo.list_memories, scope, mode, as_of),
+            asyncio.to_thread(self.repo.has_prior_turns, scope, as_of=as_of),
+        )
+        task_state = next((block for block in blocks if block.block_type == "task_state"), None)
+
+        trace: list[EvidenceTrace] = []
+        batched_scenes: list[SessionScene] = []
+        want_scenes = args.include_scenes and mode == "current" and as_of is None and self.memory.enable_session_scenes
+        candidates, selected, source_turns, pairs = await self.memory.search_joint(
+            scope, args.query, mode=mode, as_of=as_of, before_seq=None, exclude_turn_ids=set(),
+            limit=args.limit, has_memories=bool(visible), has_history=has_history,
+            temporal_query=route.temporal_query, trace=trace,
+            scenes_out=batched_scenes if want_scenes else None,
+        )
+        top1_score = max(
+            (item.rerank_score for item in candidates
+             if item.rerank_score is not None and isfinite(item.rerank_score)),
+            default=0.0,
+        )
+
+        dossiers: list[EntityDossier] = []
+        obsolete_filtered = sum(
+            1 for item in trace if item.drop_reason in {"stale_dossier_purged", "stale_scene_purged", "inactive_turn"}
+        )
+        if args.include_dossiers and mode == "current" and as_of is None and self.memory.enable_entity_dossiers:
+            dossiers = await self.memory.retrieve_entity_dossiers(
+                scope, args.query, mode=mode, as_of=as_of, trace=trace,
+            )
+            obsolete_filtered = sum(
+                1 for item in trace if item.drop_reason in {"stale_dossier_purged", "stale_scene_purged", "inactive_turn"}
+            )
+            dossiers, extra_d = await self._purify_dossiers(scope, dossiers)
+            obsolete_filtered += extra_d
+
+        scenes: list[SessionScene] = []
+        if want_scenes:
+            raw_scenes = list(batched_scenes)
+            if not raw_scenes:
+                raw_scenes = await self.memory.retrieve_session_scenes(
+                    scope, args.query, mode=mode, as_of=as_of, top1_score=top1_score, max_scenes=1, trace=trace,
+                )
+            purified_scenes, extra_s = await self._purify_scenes(scope, raw_scenes)
+            obsolete_filtered += extra_s
+            if purified_scenes and (not dossiers or top1_score < 0.78):
+                scenes = purified_scenes[:1]
+
+        # Secondary obsolete turn check on raw turns in current mode
+        if mode == "current":
+            turn_ids = [
+                item.turn_id for item in selected if isinstance(item, Turn)
+            ]
+            if turn_ids:
+                inactive_turns = await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, turn_ids)
+                if inactive_turns:
+                    obsolete_filtered += len(inactive_turns)
+                    selected = [
+                        item for item in selected
+                        if not (isinstance(item, Turn) and item.turn_id in inactive_turns)
+                    ]
+
+        # Assemble bounded L0-L3 context_markdown within args.token_budget
+        budget = args.token_budget
+        sections: list[str] = []
+        used_tokens = 0
+
+        def try_append_section(heading: str, lines: list[str], *, section_cap: int | None = None) -> list[int]:
+            nonlocal used_tokens
+            if not lines or used_tokens >= budget:
+                return []
+            remaining = budget - used_tokens
+            if section_cap is not None:
+                remaining = min(remaining, section_cap)
+            header = f"## {heading}\n"
+            header_tok = self.count(header)
+            if header_tok + 4 > remaining:
+                return []
+            kept_lines: list[str] = []
+            kept_indices: list[int] = []
+            block_text = header
+            for idx, line in enumerate(lines):
+                candidate = block_text + line + "\n"
+                if self.count(candidate) <= remaining:
+                    block_text = candidate
+                    kept_lines.append(line)
+                    kept_indices.append(idx)
+                elif not kept_lines:
+                    fitted = self._fit_text(line, remaining - header_tok - 2)
+                    if fitted:
+                        block_text = header + fitted + "\n"
+                        kept_lines.append(fitted)
+                        kept_indices.append(idx)
+                    break
+                else:
+                    break
+            if not kept_lines:
+                return []
+            sections.append(block_text.rstrip())
+            used_tokens = self.count("\n\n".join(sections))
+            return kept_indices
+
+        # L0: Task State
+        included_task_state = None
+        if args.include_task_state and task_state is not None and task_state.content_json:
+            state_lines = [
+                f"- {slot}: {json_text(val)}" for slot, val in sorted(task_state.content_json.items())
+            ]
+            if try_append_section("Task State (L0)", state_lines, section_cap=max(120, budget // 4)):
+                included_task_state = task_state
+
+        # Reserve modest room for dossiers & scenes so primary evidence doesn't starve them
+        reserve_extra = (min(260, budget // 4) if dossiers else 0) + (min(180, budget // 5) if scenes else 0)
+        evidence_cap = max(120, budget - used_tokens - reserve_extra)
+
+        evidence_lines: list[str] = []
+        evidence_items: list[tuple[Memory | Turn | EpisodeMatch, list[Turn]]] = []
+        for item in selected:
+            if isinstance(item, Memory):
+                citable = can_cite_source(item, scope)
+                src = source_turns.get(item.source_turn_id) if citable else None
+                cite = f" [turn:{item.source_turn_id} #{item.source_turn_seq}]" if citable else ""
+                slot_prefix = f"[{item.memory_type}:{item.slot_key}] " if item.slot_key else f"[{item.memory_type}] "
+                evidence_lines.append(f"- {slot_prefix}{item.content}{cite}")
+                evidence_items.append((item, [src] if src is not None and can_cite_source(src, scope) else []))
+            elif isinstance(item, EpisodeMatch):
+                citable_turns = [t for t in item.turns if can_cite_source(t, scope)]
+                cite = f" [turns:{','.join(t.turn_id for t in citable_turns[:3])}]" if citable_turns else ""
+                evidence_lines.append(f"- [episode] {item.episode.content}{cite}")
+                evidence_items.append((item, citable_turns))
+            elif isinstance(item, Turn):
+                citable = can_cite_source(item, scope)
+                cite = f" [turn:{item.turn_id} #{item.turn_seq}]" if citable else ""
+                evidence_lines.append(f"- [{item.role}] {item.content}{cite}")
+                paired = pairs.get(item.turn_id)
+                attached = [t for t in (item, paired) if t is not None and can_cite_source(t, scope)]
+                evidence_items.append((item, attached))
+
+        kept_ev_indices = try_append_section("Grounded Evidence (L3)", evidence_lines, section_cap=evidence_cap)
+        packed_memories = []
+        packed_turns: dict[str, Turn] = {}
+        for idx in kept_ev_indices:
+            item, attached_turns = evidence_items[idx]
+            if isinstance(item, Memory):
+                citable = can_cite_source(item, scope)
+                packed_memories.append(
+                    item if citable else item.model_dump(exclude={"source_turn_id", "source_turn_seq"})
+                )
+            for turn in attached_turns:
+                packed_turns[turn.turn_id] = turn
+
+        # Entity Dossiers (L3 grounded profile)
+        packed_dossiers: list[EntityDossier] = []
+        if dossiers:
+            dossier_lines = []
+            for d in dossiers:
+                pts = "; ".join(pt.text for pt in d.summary_json.profile_points)
+                cite = f" [turns:{','.join(d.source_turn_ids[:4])}]" if d.source_turn_ids else ""
+                dossier_lines.append(f"- **{d.entity_name}**: {pts}{cite}")
+            kept_d = try_append_section("Entity Dossiers", dossier_lines, section_cap=min(300, max(160, budget // 4)))
+            packed_dossiers = [dossiers[idx] for idx in kept_d]
+
+        # Session Scenes (L3 MemScene capsule)
+        packed_scenes: list[SessionScene] = []
+        if scenes:
+            scene_lines = []
+            for s in scenes:
+                pts = "; ".join(pt.text for pt in s.summary_json.points)
+                date_tag = f" ({s.session_date})" if s.session_date else ""
+                cite = f" [turns:{','.join(s.source_turn_ids[:4])}]" if s.source_turn_ids else ""
+                scene_lines.append(f"- **{s.title}**{date_tag}: {pts}{cite}")
+            kept_s = try_append_section("Session Scene", scene_lines, section_cap=min(220, max(140, budget // 5)))
+            packed_scenes = [scenes[idx] for idx in kept_s]
+
+        context_markdown = "\n\n".join(sections)
+        if self.count(context_markdown) > budget:
+            context_markdown = self._fit_text(context_markdown, budget)
+        token_count = self.count(context_markdown)
+
+        citations = [
+            {
+                "turn_id": turn.turn_id,
+                "turn_seq": turn.turn_seq,
+                "session_id": turn.session_id,
+                "role": turn.role,
+                "snippet": turn.content[:200],
+            }
+            for turn in sorted(packed_turns.values(), key=lambda t: t.turn_seq)
+        ]
+
+        return {
+            "query_mode": mode,
+            "as_of": as_of,
+            "token_budget": budget,
+            "token_count": token_count,
+            "context_markdown": context_markdown,
+            "task_state": included_task_state,
+            "memories": packed_memories,
+            "turns": list(packed_turns.values()),
+            "dossiers": packed_dossiers,
+            "scenes": packed_scenes,
+            "citations": citations,
+            "obsolete_filtered_count": obsolete_filtered,
+        }
+
     @staticmethod
     def _verified_result(result: MemoryWriteResult, **fields) -> dict:
         body = {**result.model_dump(mode="json"), **fields}
@@ -354,6 +742,7 @@ def unsupported_protocol(version: str) -> RPCError:
 class MCPHandler:
     def __init__(self, tools: MemoryTools, version: str):
         self.tools = tools.tools
+        self.default_scope = dict(tools.default_scope)
         self.server_info = {"name": "memweave", "version": version}
 
     async def _tool_call(self, params: dict, version: str) -> dict:
@@ -364,8 +753,9 @@ class MCPHandler:
         if tool is None:
             raise RPCError(-32602, "Unknown tool.")
         structured = version >= "2025-06-18"
+        merged_args = {**self.default_scope, **arguments} if self.default_scope else arguments
         try:
-            checked = tool.arguments.model_validate(arguments)
+            checked = tool.arguments.model_validate(merged_args)
         except ValidationError as exc:
             errors = [
                 {"field": ".".join(map(str, item["loc"])), "message": item["msg"]}
@@ -419,7 +809,7 @@ class MCPHandler:
         elif method == "tools/list":
             if params.get("cursor") is not None:
                 raise RPCError(-32602, "This static tool list has no additional pages.")
-            result = {"tools": [tool.descriptor() for tool in self.tools.values()]}
+            result = {"tools": [tool.descriptor(self.default_scope) for tool in self.tools.values()]}
         elif method == "tools/call":
             version = MODERN_VERSION if modern else legacy_version
             try:
@@ -531,16 +921,98 @@ class MCPStdio:
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
+class MCPHttpProxy:
+    """Lightweight lock-free stdio-to-HTTP bridge for a persistent MemWeave server."""
+
+    def __init__(
+        self, server_url: str, *, api_key: str = "", timeout: float = 30.0,
+        client: httpx.AsyncClient | None = None,
+    ):
+        base = server_url.rstrip("/")
+        self.endpoint = base if base.endswith("/mcp") else f"{base}/mcp"
+        self.api_key = api_key.strip()
+        self.timeout = timeout
+        self._injected_client = client
+        self.protocol_version: str | None = None
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        if self.protocol_version:
+            headers["MCP-Protocol-Version"] = self.protocol_version
+        return headers
+
+    async def forward(self, raw: bytes, client: httpx.AsyncClient) -> dict | None:
+        request_id, method, _ = decode_frame(raw)
+        try:
+            response = await client.post(self.endpoint, content=raw, headers=self._headers())
+        except httpx.HTTPError as exc:
+            if request_id is None:
+                return None
+            return error_frame(
+                request_id, -32000,
+                f"MemWeave server unreachable at {self.endpoint}. Start it with 'memweave' or 'docker compose up -d'.",
+                {"detail": str(exc)},
+            )
+        if request_id is None or response.status_code == 202 or not response.content.strip():
+            return None
+        try:
+            payload = response.json()
+        except ValueError:
+            return error_frame(
+                request_id, -32000,
+                f"Unexpected non-JSON response ({response.status_code}) from {self.endpoint}.",
+            )
+        if method == "initialize" and isinstance(payload, dict):
+            result = payload.get("result")
+            if isinstance(result, dict) and isinstance(version := result.get("protocolVersion"), str):
+                self.protocol_version = version
+        return payload
+
+    async def serve(self, source: BinaryIO, output: BinaryIO) -> None:
+        owns_client = self._injected_client is None
+        client = self._injected_client or httpx.AsyncClient(timeout=self.timeout)
+        try:
+            while line := await asyncio.to_thread(source.readline, MAX_FRAME + 1):
+                if len(line) > MAX_FRAME:
+                    write_frame(output, error_frame(None, -32700, "Request exceeds the stdio frame limit."))
+                    break
+                if not line.strip():
+                    continue
+                try:
+                    frame = await self.forward(line, client)
+                except RPCError as exc:
+                    write_frame(output, error_frame(None, exc.code, exc.message, exc.data))
+                    continue
+                if frame is not None:
+                    write_frame(output, frame)
+        finally:
+            if owns_client:
+                await client.aclose()
+
+
 async def run_stdio() -> None:
+    server_url = os.environ.get("MEMWEAVE_SERVER_URL", "").strip()
+    if server_url:
+        proxy = MCPHttpProxy(server_url, api_key=os.environ.get("MEMWEAVE_API_KEY", ""))
+        await proxy.serve(sys.stdin.buffer, sys.stdout.buffer)
+        return
+
     from .app import create_app
 
     app = create_app(start_worker=False)
     async with app.router.lifespan_context(app):
         server = MCPStdio(MemoryTools(
             app.state.memory, app.state.chat.count, app.state.profiles, app.state.config.allowed_tenants,
+            default_scope=app.state.config.default_scope_values,
         ), app.version)
         await server.serve(sys.stdin.buffer, sys.stdout.buffer)
 
 
-if __name__ == "__main__":
+def main() -> None:
     asyncio.run(run_stdio())
+
+
+if __name__ == "__main__":
+    main()
