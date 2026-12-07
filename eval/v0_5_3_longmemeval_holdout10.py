@@ -275,7 +275,9 @@ async def run_holdout(args: argparse.Namespace) -> int:
             stamp.write_text(signature, encoding="utf-8")
 
         meter = Phase2aMeter(state, signature, settings, limit=int(args.budget_limit))
-        cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        run_tag = (args.run_tag or "").strip()
+        base_cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        cases_cp = CaseCheckpoint(state / f"cases_{run_tag}.jsonl", signature) if run_tag else base_cases_cp
         counter = TokenCounter(settings.token_encoding, calibrated=True)
         metrics = RoutedMetrics()
         findings: list[dict] = []
@@ -302,9 +304,11 @@ async def run_holdout(args: argparse.Namespace) -> int:
                 rec = await _evaluate_one_question(
                     all_questions[qid], idx, len(target_items), state, settings, meter, counter, metrics,
                     budget_limit=int(args.budget_limit),
-                    run_naive_rag=True,
+                    run_naive_rag=not (args.retest_online_only and qid in base_cases_cp.cases),
                     enable_scenes=True,
                 )
+                if args.retest_online_only and rec.get("naive_rag") is None and qid in base_cases_cp.cases:
+                    rec["naive_rag"] = base_cases_cp.cases[qid]["record"].get("naive_rag")
                 cases_cp.save({"question_id": qid, "record": rec})
             except (BenchmarkStopped, Exception) as exc:
                 findings.append({"question_id": qid, "error": f"{type(exc).__name__}: {exc}"})
@@ -319,12 +323,17 @@ async def run_holdout(args: argparse.Namespace) -> int:
         ]
         protection_after = capture_holdout_protection(state)
         bill = meter.snapshot()
+        tag_ver = run_tag.replace("_", ".") if run_tag else "v0.5.3"
+        out_json = Path(f"eval/{run_tag}_longmemeval_holdout10_results.json") if run_tag else OUT_JSON
+        out_md = Path(f"eval/{run_tag}_longmemeval_holdout10_report.md") if run_tag else OUT_MD
+        base30_json = Path(f"eval/{run_tag}_longmemeval30_results.json") if run_tag else BASE30_V053_JSON
+        combined40_md = Path(f"eval/{run_tag}_longmemeval40_report.md") if run_tag else COMBINED40_MD
         summary, report_md = build_summary_and_report(
             manifest, ordered_cases, bill, protection_after, 3, int(args.budget_limit), findings,
-            version_label="v0.5.3 (10-Q Unseen Holdout)",
+            version_label=f"{tag_ver} (10-Q Unseen Holdout)",
         )
         payload = {
-            "release": "v0.5.3-longmemeval-holdout10",
+            "release": f"{tag_ver}-longmemeval-holdout10",
             "stage": 3,
             "status": "complete" if len(ordered_cases) == len(target_items) and not findings else "partial",
             "completed": len(ordered_cases),
@@ -338,21 +347,21 @@ async def run_holdout(args: argparse.Namespace) -> int:
             "findings": findings,
             "cases": ordered_cases,
         }
-        atomic_json(OUT_JSON, payload)
-        OUT_MD.write_text(report_md, encoding="utf-8")
+        atomic_json(out_json, payload)
+        out_md.write_text(report_md, encoding="utf-8")
 
-        if len(ordered_cases) == len(target_items) and BASE30_V053_JSON.is_file():
-            base30_payload = json.loads(BASE30_V053_JSON.read_text(encoding="utf-8"))
-            write_combined_40_report(base30_payload, payload, COMBINED40_MD)
+        if len(ordered_cases) == len(target_items) and base30_json.is_file():
+            base30_payload = json.loads(base30_json.read_text(encoding="utf-8"))
+            write_combined_40_report(base30_payload, payload, combined40_md)
 
         mw = summary["memweave"]
         nr = summary["naive_rag"]
         nr_str = f" | Naive-RAG: {nr['correct']}/{len(ordered_cases)} ({100*nr['accuracy']:.1f}%)" if nr else ""
         print(
             f"\n=== LongMemEval-S 10-Q UNSEEN HOLDOUT SUMMARY ({len(ordered_cases)}/{len(target_items)}) ===\n"
-            f"MemWeave v0.5.3: {mw['correct']}/{len(ordered_cases)} ({100*mw['accuracy']:.1f}%){nr_str}\n"
+            f"MemWeave {tag_ver}: {mw['correct']}/{len(ordered_cases)} ({100*mw['accuracy']:.1f}%){nr_str}\n"
             f"Mean Chat: {mw['mean_chat_tokens']:.1f} tok | TTFT P95: {mw['ttft_p95_ms']:.1f} ms | Obsolete leaks: {mw['obsolete_leaks']}\n"
-            f"DeepSeek: {bill['deepseek_committed_tokens']:,}/{args.budget_limit:,} | Report: {OUT_MD}",
+            f"DeepSeek: {bill['deepseek_committed_tokens']:,}/{args.budget_limit:,} | Report: {out_md}",
             flush=True,
         )
         return 0 if len(ordered_cases) == len(target_items) and not findings else 1
@@ -364,6 +373,8 @@ def main() -> int:
     parser.add_argument("--budget-limit", type=int, default=2_200_000)
     parser.add_argument("--sig-budget-limit", type=int, default=None)
     parser.add_argument("--min-headroom", type=int, default=40_000)
+    parser.add_argument("--run-tag", default="")
+    parser.add_argument("--retest-online-only", action="store_true")
     return asyncio.run(run_holdout(parser.parse_args()))
 
 

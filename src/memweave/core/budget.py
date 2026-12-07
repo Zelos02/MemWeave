@@ -782,7 +782,16 @@ class Assembler:
             if item.turn_id in adjacent_turns:
                 groups.setdefault(item.turn_id, index)
         insertions = {}
-        neighbor_batches = [(anchor_id, sorted(neighbors, key=lambda turn: turn.turn_seq))
+
+        def _order_neighbors(anchor_id: str, neighbors: list[Turn]) -> list[Turn]:
+            anchor = anchors.get(anchor_id)
+            if anchor is not None and anchor.content.rstrip().endswith(("?", "？")):
+                after = sorted((t for t in neighbors if t.turn_seq > anchor.turn_seq), key=lambda t: t.turn_seq)
+                before = sorted((t for t in neighbors if t.turn_seq < anchor.turn_seq), key=lambda t: t.turn_seq)
+                return [*after, *before]
+            return sorted(neighbors, key=lambda turn: turn.turn_seq)
+
+        neighbor_batches = [(anchor_id, _order_neighbors(anchor_id, neighbors))
                             for anchor_id, neighbors in adjacent_turns.items()]
 
         def drop_reason(anchor: Turn | None, neighbor: Turn, anchor_id: str) -> str | None:

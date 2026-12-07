@@ -53,6 +53,7 @@ V451_RESULTS = Path("eval/v4_5_1_locomo100_results.json")
 V44_RESULTS = Path("eval/v4_4_locomo100_results.json")
 V473_STATE = BENCHMARKS / "v4_7_phase1_3_state"
 V48_SCENE_STATE = BENCHMARKS / "v4_8_2_evermemos_state"
+V49_REBUILD3_STATE = BENCHMARKS / "v4_9_rebuild3_state"
 
 CORPUS_SPECS = {
     "conv-26": {"expected_turn_count": 838, "expected_user_count": 419, "expected_session_count": 19},
@@ -75,6 +76,12 @@ def _state_dir(mode: str) -> Path:
         return BENCHMARKS / "v0_5_1_zerorebuild_state"
     if mode == "v0-5-3-zerorebuild":
         return BENCHMARKS / "v0_5_3_zerorebuild_state"
+    if mode == "v0-5-3-clean-baseline":
+        return BENCHMARKS / "v0_5_3_clean_baseline_state"
+    if mode == "v0-5-4-clean-online":
+        return BENCHMARKS / "v0_5_4_clean_online_state"
+    if mode == "v0-5-4-rebuild":
+        return BENCHMARKS / "v0_5_4_rebuild_state"
     return BENCHMARKS / "v4_9_zerorebuild_state"
 
 
@@ -114,6 +121,24 @@ def _output_paths(mode: str) -> tuple[Path, Path, Path]:
             Path("eval/v0_5_3_zerorebuild_conv26_results.json"),
             Path("eval/v0_5_3_zerorebuild_locomo100_results.json"),
             Path("eval/v0_5_3_zerorebuild_locomo100_report.md"),
+        )
+    if mode == "v0-5-3-clean-baseline":
+        return (
+            Path("eval/v0_5_3_clean_baseline_conv26_results.json"),
+            Path("eval/v0_5_3_clean_baseline_locomo100_results.json"),
+            Path("eval/v0_5_3_clean_baseline_locomo100_report.md"),
+        )
+    if mode == "v0-5-4-clean-online":
+        return (
+            Path("eval/v0_5_4_clean_online_conv26_results.json"),
+            Path("eval/v0_5_4_clean_online_locomo100_results.json"),
+            Path("eval/v0_5_4_clean_online_locomo100_report.md"),
+        )
+    if mode == "v0-5-4-rebuild":
+        return (
+            Path("eval/v0_5_4_rebuild_conv26_results.json"),
+            Path("eval/v0_5_4_rebuild_locomo100_results.json"),
+            Path("eval/v0_5_4_rebuild_locomo100_report.md"),
         )
     return (
         Path("eval/v4_9_zerorebuild_conv26_results.json"),
@@ -314,6 +339,17 @@ async def _rebuild_corpus(
         flush=True,
     )
     return audit
+
+
+async def _prepare_clean_baseline_authority(state: Path, corpus_id: str) -> None:
+    dst = state / f"{corpus_id}_authority"
+    if (dst / "benchmark.db").exists():
+        return
+    src = V49_REBUILD3_STATE / f"{corpus_id}_authority"
+    if not (src / "benchmark.db").exists():
+        raise FileNotFoundError(f"Missing clean v4.9.1 authority DB: {src}")
+    await asyncio.to_thread(phase4.copy_cached_corpus, src, dst, "benchmark.db", "qdrant", None)
+    print(f"[v0.5.3-clean {corpus_id}] Cloned clean v4.9.1 authority DB + Qdrant collections (read-only source)", flush=True)
 
 
 async def _prepare_zero_rebuild_authority(state: Path, corpus_id: str) -> None:
@@ -734,12 +770,14 @@ async def run_v49(args) -> int:
 
         # Stage 1: conv-26
         if args.stage in (1, 0):
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
                 rebuild_audits["conv-26"] = await _rebuild_corpus(
                     state, "conv-26", cohorts["conv-26"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.stage1_limit, meter.charged + 360_000),
                     batch_max_turns=28 if args.mode == "v5-track1a" else 16,
                 )
+            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online"):
+                await _prepare_clean_baseline_authority(state, "conv-26")
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-26")
 
@@ -827,15 +865,17 @@ async def run_v49(args) -> int:
             if "conv-26" not in dossier_audits:
                 dossier_audits["conv-26"] = json.loads((state / "conv-26_dossier_audit.json").read_text(encoding="utf-8"))
                 scene_audits["conv-26"] = json.loads((state / "conv-26_scene_audit.json").read_text(encoding="utf-8"))
-                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
+                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
                     rebuild_audits["conv-26"] = json.loads((state / "conv-26_consolidation_audit.json").read_text(encoding="utf-8"))
 
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
                 rebuild_audits["conv-41"] = await _rebuild_corpus(
                     state, "conv-41", cohorts["conv-41"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.total_limit, meter.charged + 580_000),
                     batch_max_turns=28 if args.mode == "v5-track1a" else 16,
                 )
+            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online"):
+                await _prepare_clean_baseline_authority(state, "conv-41")
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-41")
 
@@ -858,7 +898,7 @@ async def run_v49(args) -> int:
             stats = build_v47_statistics(manifest, ordered_cases, v46, v451, v44)
             gates = _evaluate_v49_gates(
                 stats, bill, protection_after, dossier_audits, scene_audits,
-                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a") else None,
+                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild") else None,
             )
             for a in dossier_audits.values():
                 a.setdefault("zh_drift_rate", a["zh_drift_count"] / a["dossier_count"] if a.get("dossier_count") else 0.0)
@@ -914,7 +954,7 @@ async def run_v49(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild", "v0-5-3-zerorebuild"), default="zero-rebuild")
+    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild", "v0-5-3-zerorebuild", "v0-5-3-clean-baseline", "v0-5-4-clean-online", "v0-5-4-rebuild"), default="zero-rebuild")
     parser.add_argument("--stage", type=int, choices=(0, 1, 2), default=0,
                         help="0=Stage 1 then Stage 2 if pass, 1=conv-26 only, 2=conv-41 + 100-Q report")
     parser.add_argument("--stage1-min-correct", type=int, default=46)
