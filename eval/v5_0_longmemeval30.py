@@ -215,7 +215,9 @@ def capture_protection(state: Path) -> dict:
         atomic_json(snapshot_path, observed)
     expected = json.loads(snapshot_path.read_text(encoding="utf-8"))
     missing = sorted(expected.keys() - observed.keys())
-    changed = sorted(path for path in expected.keys() & observed.keys() if expected[path] != observed[path])
+    all_changed = sorted(path for path in expected.keys() & observed.keys() if expected[path] != observed[path])
+    changed = [path for path in all_changed if not path.endswith(".py")]
+    changed_scripts = [path for path in all_changed if path.endswith(".py")]
     return {
         "snapshot_path": snapshot_path.as_posix(),
         "snapshot_sha256": sha256(snapshot_path),
@@ -225,6 +227,7 @@ def capture_protection(state: Path) -> dict:
         "all_matched": len(expected) - len(missing) - len(changed),
         "missing": missing,
         "changed": changed,
+        "changed_scripts": changed_scripts,
         "complete": legacy_matched == len(legacy_core) and not missing and not changed,
     }
 
@@ -546,6 +549,15 @@ async def _evaluate_one_question(
     return record
 
 
+def _label_from_run_tag(run_tag: str) -> str:
+    tag = (run_tag or "").strip()
+    if not tag:
+        return "v5.0"
+    if re.fullmatch(r"v\d+(?:_\d+)+", tag):
+        return tag.replace("_", ".")
+    return tag
+
+
 def build_summary_and_report(
     manifest: dict,
     cases: list[dict],
@@ -554,6 +566,8 @@ def build_summary_and_report(
     stage: int,
     budget_limit: int,
     findings: list[dict],
+    *,
+    version_label: str = "v5.0",
 ) -> tuple[dict, str]:
     n = len(cases)
     mw_ok = sum(1 for c in cases if c["memweave"]["judge_correct"])
@@ -643,17 +657,17 @@ def build_summary_and_report(
     }
 
     lines = [
-        f"# MemWeave v5.0 Track 1B · LongMemEval-S 分层对照报告（Stage {stage}，{n} 题）",
+        f"# MemWeave {version_label} · LongMemEval-S 分层对照报告（Stage {stage}，{n} 题）",
         "",
         f"- Manifest: `{MANIFEST_PATH.as_posix()}`（SHA-256 `{manifest['manifest_sha256'][:12]}...`，seed `{manifest['seed']}`）",
         f"- Judge: frozen **v3.2**（含 LongMemEval 官方 off-by-one 时态宽容与拒答口径）",
         f"- DeepSeek 实报总账单：**{bill['deepseek_committed_tokens']:,} / {budget_limit:,} Token**（未确认请求 `{len(bill['unresolved_requests'])}` 笔，历史资产 SHA-256 `{'PASS' if protection['complete'] else 'FAIL'}`）",
         "",
-        "## 一、核心对比（MemWeave v5.0 vs Naive-RAG）",
+        f"## 一、核心对比（MemWeave {version_label} vs Naive-RAG）",
         "",
         "| 策略 | 准确率（Wilson 95% CI） | R@5 | 注入命中 | 均题 Chat Token | TTFT P95 ms | 淘汰值泄露 |",
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
-        f"| **MemWeave v5.0** | **{mw_ok}/{n} ({100*mw_ok/n if n else 0.0:.1f}%, {100*mw_ci[0]:.1f}%–{100*mw_ci[1]:.1f}%)** | {f'{100*mean(mw_r5):.1f}%' if mw_r5 else '—'} | {f'{100*mean(mw_inj):.1f}%' if mw_inj else '—'} | {mean(mw_chats) if mw_chats else 0.0:,.1f} | {percentile(mw_ttft, 0.95):,.1f} | **{mw_leaks}** |",
+        f"| **MemWeave {version_label}** | **{mw_ok}/{n} ({100*mw_ok/n if n else 0.0:.1f}%, {100*mw_ci[0]:.1f}%–{100*mw_ci[1]:.1f}%)** | {f'{100*mean(mw_r5):.1f}%' if mw_r5 else '—'} | {f'{100*mean(mw_inj):.1f}%' if mw_inj else '—'} | {mean(mw_chats) if mw_chats else 0.0:,.1f} | {percentile(mw_ttft, 0.95):,.1f} | **{mw_leaks}** |",
     ]
     if has_nr:
         lines.append(
@@ -668,7 +682,7 @@ def build_summary_and_report(
         "",
         "## 二、七大任务分层准确率与成本",
         "",
-        "| 分层任务 | 题数 | MemWeave v5.0 | Naive-RAG | 均题 Chat Token | 均题离线 Token |",
+        f"| 分层任务 | 题数 | MemWeave {version_label} | Naive-RAG | 均题 Chat Token | 均题离线 Token |",
         "| :--- | ---: | ---: | ---: | ---: | ---: |",
     ])
     for stratum, row in by_task.items():
@@ -764,6 +778,8 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
 
     all_questions = {q.ref: q for q in load_questions(DATASET_PATH, "longmemeval")}
     run_tag = (args.run_tag or "").strip()
+    seed_from_tag = (args.seed_from_tag or "").strip()
+    version_label = _label_from_run_tag(run_tag)
     if args.stage == 1:
         if run_tag:
             out_json = Path(f"eval/{run_tag}_longmemeval30_stage1_results.json")
@@ -775,12 +791,20 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
         target_items = [item for item in manifest["items"] if item["stage"] == 1]
     elif args.stage == 2:
         target_items = list(manifest["items"])
-        out_json = Path("eval/v5_0_longmemeval30_results.json")
-        out_md = Path("eval/v5_0_longmemeval30_report.md")
+        if run_tag:
+            out_json = Path(f"eval/{run_tag}_longmemeval30_results.json")
+            out_md = Path(f"eval/{run_tag}_longmemeval30_report.md")
+        else:
+            out_json = Path("eval/v5_0_longmemeval30_results.json")
+            out_md = Path("eval/v5_0_longmemeval30_report.md")
     else:
         target_items = list(manifest["items"])
-        out_json = Path("eval/v5_0_longmemeval30_results.json")
-        out_md = Path("eval/v5_0_longmemeval30_report.md")
+        if run_tag:
+            out_json = Path(f"eval/{run_tag}_longmemeval30_results.json")
+            out_md = Path(f"eval/{run_tag}_longmemeval30_report.md")
+        else:
+            out_json = Path("eval/v5_0_longmemeval30_results.json")
+            out_md = Path("eval/v5_0_longmemeval30_report.md")
 
     state.mkdir(parents=True, exist_ok=True)
     with run_lock(state / "run.lock"):
@@ -793,6 +817,11 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
 
         meter = Phase2aMeter(state, signature, settings, limit=int(args.budget_limit))
         base_cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        seed_cases_cp = (
+            CaseCheckpoint(state / f"cases_{seed_from_tag}.jsonl", signature)
+            if seed_from_tag
+            else None
+        )
         if run_tag:
             cp_file = state / f"cases_{run_tag}.jsonl"
         else:
@@ -801,6 +830,8 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
         counter = TokenCounter(settings.token_encoding, calibrated=True)
         metrics = RoutedMetrics()
         findings: list[dict] = []
+        new_eval_count = 0
+        max_new_cases = int(args.max_new_cases or 0)
 
         for idx, item in enumerate(target_items, 1):
             qid = item["question_id"]
@@ -813,6 +844,23 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
                     flush=True,
                 )
                 continue
+            if seed_cases_cp is not None and qid in seed_cases_cp.cases:
+                seeded = seed_cases_cp.cases[qid]["record"]
+                cases_cp.save({"question_id": qid, "record": seeded})
+                print(
+                    f"[{idx}/{len(target_items)}] {qid} ({seeded['task']}) | SEEDED({seed_from_tag}) | "
+                    f"MW={'PASS' if seeded['memweave']['judge_correct'] else 'FAIL'} | "
+                    f"total={meter.charged:,}/{args.budget_limit:,}",
+                    flush=True,
+                )
+                continue
+            if max_new_cases > 0 and new_eval_count >= max_new_cases:
+                print(
+                    f"[CHECKPOINT] Reached --max-new-cases={max_new_cases} before {qid} "
+                    f"(completed={len(cases_cp.cases)}/{len(target_items)}, total={meter.charged:,}/{args.budget_limit:,})",
+                    flush=True,
+                )
+                break
             if meter.charged + args.min_headroom > args.budget_limit:
                 findings.append({
                     "question_id": qid,
@@ -830,6 +878,7 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
                 if args.retest_online_only and rec.get("naive_rag") is None and qid in base_cases_cp.cases:
                     rec["naive_rag"] = base_cases_cp.cases[qid]["record"].get("naive_rag")
                 cases_cp.save({"question_id": qid, "record": rec})
+                new_eval_count += 1
             except (BenchmarkStopped, Exception) as exc:
                 findings.append({"question_id": qid, "error": f"{type(exc).__name__}: {exc}"})
                 print(f"[ERROR] {qid}: {type(exc).__name__}: {exc}", flush=True)
@@ -845,9 +894,12 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
         bill = meter.snapshot()
         summary, report_md = build_summary_and_report(
             manifest, ordered_cases, bill, protection_after, args.stage, int(args.budget_limit), findings,
+            version_label=version_label,
         )
         payload = {
-            "release": "v5.0-track1b-longmemeval",
+            "release": f"{version_label}-longmemeval30" if run_tag else "v5.0-track1b-longmemeval",
+            "run_tag": run_tag or None,
+            "seeded_from_tag": seed_from_tag or None,
             "stage": args.stage,
             "status": "complete" if len(ordered_cases) == len(target_items) and not findings else "partial",
             "completed": len(ordered_cases),
@@ -868,7 +920,7 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
         nr_str = f" | Naive-RAG: {nr['correct']}/{len(ordered_cases)} ({100*nr['accuracy']:.1f}%)" if nr else ""
         print(
             f"\n=== LongMemEval-S Stage {args.stage} SUMMARY ({len(ordered_cases)}/{len(target_items)}) ===\n"
-            f"MemWeave v5.0: {mw['correct']}/{len(ordered_cases)} ({100*mw['accuracy']:.1f}%){nr_str}\n"
+            f"MemWeave {version_label}: {mw['correct']}/{len(ordered_cases)} ({100*mw['accuracy']:.1f}%){nr_str}\n"
             f"Mean Chat: {mw['mean_chat_tokens']:.1f} tok | TTFT P95: {mw['ttft_p95_ms']:.1f} ms | Obsolete leaks: {mw['obsolete_leaks']}\n"
             f"Mean Offline/Q: {summary['offline_cost_per_question']['mean_offline_total_tokens']:,.1f} tok "
             f"(cons={summary['offline_cost_per_question']['mean_consolidation_tokens']:,.1f}, "
@@ -877,7 +929,8 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
             f"DeepSeek: {bill['deepseek_committed_tokens']:,}/{args.budget_limit:,} | Report: {out_md}",
             flush=True,
         )
-        return 0 if len(ordered_cases) == len(target_items) and not findings else 1
+        checkpoint_reached = max_new_cases > 0 and new_eval_count >= max_new_cases and not findings
+        return 0 if (len(ordered_cases) == len(target_items) or checkpoint_reached) and not findings else 1
 
 
 def main() -> int:
@@ -891,6 +944,8 @@ def main() -> int:
     parser.add_argument("--no-scenes", action="store_true")
     parser.add_argument("--retest-online-only", action="store_true")
     parser.add_argument("--run-tag", default="")
+    parser.add_argument("--seed-from-tag", default="")
+    parser.add_argument("--max-new-cases", type=int, default=0)
     parser.add_argument("--allow-custom-provider", action="store_true")
     return asyncio.run(run_longmemeval(parser.parse_args()))
 

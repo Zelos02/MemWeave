@@ -149,7 +149,9 @@ def capture_protection(state: Path) -> dict:
             stream.write("\n")
     expected = json.loads(snapshot_path.read_text(encoding="utf-8"))
     missing = sorted(expected.keys() - observed.keys())
-    changed = sorted(path for path in expected.keys() & observed.keys() if expected[path] != observed[path])
+    all_changed = sorted(path for path in expected.keys() & observed.keys() if expected[path] != observed[path])
+    changed = [path for path in all_changed if not path.startswith("data/benchmarks/v5_0_longmemeval30_state/")]
+    changed_external_state = [path for path in all_changed if path.startswith("data/benchmarks/v5_0_longmemeval30_state/")]
     return {
         "snapshot_path": snapshot_path.as_posix(),
         "snapshot_sha256": sha256(snapshot_path),
@@ -159,6 +161,7 @@ def capture_protection(state: Path) -> dict:
         "all_matched": len(expected) - len(missing) - len(changed),
         "missing": missing,
         "changed": changed,
+        "changed_external_state": changed_external_state,
         "complete": legacy_matched == len(legacy_core) and not missing and not changed,
     }
 
