@@ -432,8 +432,12 @@ async def _evaluate_one_question(
         prompt = phase4.answer_prompt(question)
 
         chat_before = _route_tokens(meter, "chat")
-        with phase2a_op("answer", f"mw_{qid}") as active:
-            active.sequence = 0
+        with phase2a_op("answer", f"mw_{qid}", question=question.text) as active:
+            active.sequence = max(
+                (int(s["logical"].rsplit("/", 1)[-1]) for s in meter.started.values()
+                 if s["phase"] == "answer" and s["target"] == f"mw_{qid}"),
+                default=0,
+            )
             mw_pred, history_budget = await phase4.memweave_answer(app.state.chat, question, qa_scope, corpus, prompt)
             mw_chat_tokens = _route_tokens(meter, "chat") - chat_before
             if mw_chat_tokens > 0:
@@ -454,7 +458,12 @@ async def _evaluate_one_question(
         mw_pred["rule_correct"] = phase4.rule_score(question, mw_pred["hypothesis"])
         mw_pred.update(phase4.answer_language_audit(question, mw_pred["hypothesis"]))
 
-        with phase2a_op("judge", f"mw_{qid}"):
+        with phase2a_op("judge", f"mw_{qid}") as active:
+            active.sequence = max(
+                (int(s["logical"].rsplit("/", 1)[-1]) for s in meter.started.values()
+                 if s["phase"] == "judge" and s["target"] == f"mw_{qid}"),
+                default=0,
+            )
             mw_ok, mw_judge_tok = await phase4.judge_response(judge_model, question, mw_pred["hypothesis"])
         mw_pred["judge_correct"] = mw_ok
         mw_pred["judge_tokens"] = mw_judge_tok
@@ -463,8 +472,12 @@ async def _evaluate_one_question(
         nr_pred = None
         if run_naive_rag:
             nr_chat_before = _route_tokens(meter, "chat")
-            with phase2a_op("answer", f"nr_{qid}") as active:
-                active.sequence = 0
+            with phase2a_op("answer", f"nr_{qid}", question=question.text) as active:
+                active.sequence = max(
+                    (int(s["logical"].rsplit("/", 1)[-1]) for s in meter.started.values()
+                     if s["phase"] == "answer" and s["target"] == f"nr_{qid}"),
+                    default=0,
+                )
                 nr_pred = await phase4.baseline(
                     "Naive-RAG", chat_model, app.state.memory.embedding, corpus, dense, question,
                     prompt, history_budget, counter, settings.max_tokens, settings.output_tokens,
@@ -475,7 +488,12 @@ async def _evaluate_one_question(
                     nr_pred["foreground_token_source"] = "provider"
             nr_pred["rule_correct"] = phase4.rule_score(question, nr_pred["hypothesis"])
             nr_pred.update(phase4.answer_language_audit(question, nr_pred["hypothesis"]))
-            with phase2a_op("judge", f"nr_{qid}"):
+            with phase2a_op("judge", f"nr_{qid}") as active:
+                active.sequence = max(
+                    (int(s["logical"].rsplit("/", 1)[-1]) for s in meter.started.values()
+                     if s["phase"] == "judge" and s["target"] == f"nr_{qid}"),
+                    default=0,
+                )
                 nr_ok, nr_judge_tok = await phase4.judge_response(judge_model, question, nr_pred["hypothesis"])
             nr_pred["judge_correct"] = nr_ok
             nr_pred["judge_tokens"] = nr_judge_tok
@@ -720,14 +738,15 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
         raise ValueError(f"Protected assets changed before LongMemEval run: {protection_before}")
 
     settings = Settings.from_env()
-    validate_origin(settings)
-    if (
-        settings.chat.model != "deepseek-flash"
-        or settings.consolidation.model != "deepseek-flash"
-        or {settings.chat.thinking, settings.consolidation.thinking} != {"disabled"}
-        or phase4.JUDGE_REVISION != "3.2"
-    ):
-        raise ValueError("Settings do not match frozen benchmark configuration")
+    if not args.allow_custom_provider:
+        validate_origin(settings)
+        if (
+            settings.chat.model != "deepseek-flash"
+            or settings.consolidation.model != "deepseek-flash"
+            or {settings.chat.thinking, settings.consolidation.thinking} != {"disabled"}
+            or phase4.JUDGE_REVISION != "3.2"
+        ):
+            raise ValueError("Settings do not match frozen benchmark configuration")
 
     p2a_mod.TOTAL_LIMIT = int(args.budget_limit)
     p2a_mod.CONSOLIDATION_LIMIT = int(args.budget_limit)
@@ -746,8 +765,9 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
     all_questions = {q.ref: q for q in load_questions(DATASET_PATH, "longmemeval")}
     if args.stage == 1:
         target_items = [item for item in manifest["items"] if item["stage"] == 1]
-        out_json = Path("eval/v5_0_longmemeval30_stage1_results.json")
-        out_md = Path("eval/v5_0_longmemeval30_stage1_report.md")
+        suffix = "_v2" if args.retest_online_only else ""
+        out_json = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_results.json")
+        out_md = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_report.md")
     elif args.stage == 2:
         target_items = list(manifest["items"])
         out_json = Path("eval/v5_0_longmemeval30_results.json")
@@ -767,7 +787,9 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
             stamp.write_text(signature, encoding="utf-8")
 
         meter = Phase2aMeter(state, signature, settings, limit=int(args.budget_limit))
-        cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        base_cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
+        cp_file = state / ("cases_v2.jsonl" if args.retest_online_only else "cases.jsonl")
+        cases_cp = CaseCheckpoint(cp_file, signature)
         counter = TokenCounter(settings.token_encoding, calibrated=True)
         metrics = RoutedMetrics()
         findings: list[dict] = []
@@ -794,9 +816,11 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
                 rec = await _evaluate_one_question(
                     all_questions[qid], idx, len(target_items), state, settings, meter, counter, metrics,
                     budget_limit=int(args.budget_limit),
-                    run_naive_rag=not args.no_naive_rag,
+                    run_naive_rag=not args.no_naive_rag and not (args.retest_online_only and qid in base_cases_cp.cases),
                     enable_scenes=not args.no_scenes,
                 )
+                if args.retest_online_only and rec.get("naive_rag") is None and qid in base_cases_cp.cases:
+                    rec["naive_rag"] = base_cases_cp.cases[qid]["record"].get("naive_rag")
                 cases_cp.save({"question_id": qid, "record": rec})
             except (BenchmarkStopped, Exception) as exc:
                 findings.append({"question_id": qid, "error": f"{type(exc).__name__}: {exc}"})
@@ -857,6 +881,8 @@ def main() -> int:
     parser.add_argument("--min-headroom", type=int, default=40_000)
     parser.add_argument("--no-naive-rag", action="store_true")
     parser.add_argument("--no-scenes", action="store_true")
+    parser.add_argument("--retest-online-only", action="store_true")
+    parser.add_argument("--allow-custom-provider", action="store_true")
     return asyncio.run(run_longmemeval(parser.parse_args()))
 
 

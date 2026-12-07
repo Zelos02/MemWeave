@@ -410,7 +410,7 @@ class SessionSceneSynthesizer:
             parsed = None
             async with gate:
                 try:
-                    reply = await self.model.complete(messages, operation="synthesize_scene")
+                    reply = await self.model.complete(messages, operation="synthesize_scene_batch")
                     report.usage += reply.usage
                     parsed = _clean_json(reply.text)
                 except Exception:

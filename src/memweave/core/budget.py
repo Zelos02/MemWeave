@@ -30,6 +30,8 @@ L3_TOP_EVIDENCE_SOFT_PERCENT = 65
 L3_CORE_EXTENSION_RESERVE = 128
 L3_RAW_TURN_CAP = 360
 L3_PAIRED_ASSISTANT_CAP = 240
+L3_COMPACT_PAIRED_ASSISTANT_CAP = 120
+L3_COMPACT_PAIRED_USER_CAP = 180
 L3_COMPACT_CAP = 900
 L3_COMPACT_TAIL_CAP = 740
 L3_NEIGHBOR_RESERVE = 155
@@ -548,30 +550,57 @@ class Assembler:
                 preceding = pairs.get(entry.turn_id)
                 prefix = None
                 primary = None
-                primary_cap = min(single_cap, L3_PAIRED_ASSISTANT_CAP) if preceding else single_cap
-                if compact:
-                    full_cap = min(free_room, primary_cap, room + L3_PRIMARY_UNTRUNCATE_SLACK)
-                    primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
-                    if primary is None:
-                        primary = self._pick_archival_turn(entry, user, room, primary_cap, False, trace, prompt.language)
-                    else:
-                        borrowed_slack += max(0, primary[2] - room)
-                        _record_archive_trace(trace, entry, user, stage=stage)
-                if preceding:
+                dense_paired_compact = compact and preceding is not None and len(entries) >= 3
+                if dense_paired_compact:
+                    primary_cap = min(single_cap, L3_COMPACT_PAIRED_ASSISTANT_CAP)
+                    prefix_cap = min(single_cap, L3_COMPACT_PAIRED_USER_CAP)
+                else:
+                    primary_cap = min(single_cap, L3_PAIRED_ASSISTANT_CAP) if preceding else single_cap
+                    prefix_cap = single_cap
+                if dense_paired_compact:
+                    # Pack the paired user turn first (with fair share under tight room) so a verbose
+                    # assistant reply cannot starve the user's own facts out of L3.
                     if not can_cite_source(preceding, user):
                         _record_archive_trace(trace, preceding, user, drop_reason="scope_guard")
                     elif preceding.turn_id in visible_turns:
                         _record_archive_trace(trace, preceding, user, drop_reason="deduped_source")
                     else:
-                        prefix_room = room - (primary[2] if primary else 0)
+                        user_room = room if room >= prefix_cap + primary_cap else max(60, min(room, (room * 55) // 100))
                         prefix = self._pick_archival_turn(
-                            preceding, user, prefix_room, single_cap, allow_full_budget, trace, prompt.language,
+                            preceding, user, user_room, prefix_cap, False, trace, prompt.language,
                         )
-                if not compact:
-                    remaining = room - (prefix[2] if prefix else 0)
-                    primary = self._pick_archival_turn(
-                        entry, user, remaining, primary_cap, allow_full_budget, trace, prompt.language,
-                    )
+                    rem_room = room - (prefix[2] if prefix else 0)
+                    full_cap = min(free_room - (prefix[2] if prefix else 0), primary_cap, rem_room + L3_PRIMARY_UNTRUNCATE_SLACK)
+                    primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
+                    if primary is None:
+                        primary = self._pick_archival_turn(entry, user, rem_room, primary_cap, False, trace, prompt.language)
+                    else:
+                        borrowed_slack += max(0, primary[2] - rem_room)
+                        _record_archive_trace(trace, entry, user, stage=stage)
+                else:
+                    if compact:
+                        full_cap = min(free_room, primary_cap, room + L3_PRIMARY_UNTRUNCATE_SLACK)
+                        primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
+                        if primary is None:
+                            primary = self._pick_archival_turn(entry, user, room, primary_cap, False, trace, prompt.language)
+                        else:
+                            borrowed_slack += max(0, primary[2] - room)
+                            _record_archive_trace(trace, entry, user, stage=stage)
+                    if preceding:
+                        if not can_cite_source(preceding, user):
+                            _record_archive_trace(trace, preceding, user, drop_reason="scope_guard")
+                        elif preceding.turn_id in visible_turns:
+                            _record_archive_trace(trace, preceding, user, drop_reason="deduped_source")
+                        else:
+                            prefix_room = room - (primary[2] if primary else 0)
+                            prefix = self._pick_archival_turn(
+                                preceding, user, prefix_room, prefix_cap, allow_full_budget, trace, prompt.language,
+                            )
+                    if not compact:
+                        remaining = room - (prefix[2] if prefix else 0)
+                        primary = self._pick_archival_turn(
+                            entry, user, remaining, primary_cap, allow_full_budget, trace, prompt.language,
+                        )
                 items = (item for item in (prefix, primary) if item is not None)
             else:
                 if compact and entry.status == "active" and entry.valid_to is None:

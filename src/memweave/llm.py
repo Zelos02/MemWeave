@@ -272,6 +272,13 @@ class OpenAIConsolidation:
             if self.route.thinking:
                 payload["thinking"] = {"type": "disabled"}
             return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
+        if operation == "synthesize_scene_batch":
+            payload.update(
+                max_tokens=max(2400, self.batch_output_tokens), temperature=0.0, response_format={"type": "json_object"},
+            )
+            if self.route.thinking:
+                payload["thinking"] = {"type": "disabled"}
+            return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
         if temperature is not None:
             payload["temperature"] = temperature
         elif operation in {"extract", "extract_batch", "decide", "decide_batch"} and self.route.thinking == "disabled":
@@ -331,12 +338,18 @@ class OpenAIEmbedding:
             self._cache.popitem(last=False)
         return [list(vectors[text]) for text in texts]
 
+    _max_embed_chars = 18_000
+
     async def _embed_uncached(self, texts: list[str]) -> list[tuple[float, ...]]:
+        safe_texts = [
+            text[:self._max_embed_chars] if len(text) > self._max_embed_chars else text
+            for text in texts
+        ]
         with _provider_observation(self.metrics, "embedding") as observation:
             response = await self.client.post(
                 self.route.base_url.rstrip("/") + "/embeddings",
                 headers={"Authorization": f"Bearer {self.route.api_key}"},
-                json={"model": self.route.model, "input": texts, "encoding_format": "float"},
+                json={"model": self.route.model, "input": safe_texts, "encoding_format": "float"},
             )
             response.raise_for_status()
             body = response.json()
@@ -527,6 +540,13 @@ class FakeConsolidator:
             output = self._synthesize_dossier(payload)
         elif operation == "synthesize_scene":
             output = self._synthesize_scene(payload)
+        elif operation == "synthesize_scene_batch":
+            output = {
+                "scenes": [
+                    {"session_id": item["session_id"], **self._synthesize_scene(item)}
+                    for item in payload.get("sessions", [])
+                ]
+            }
         else:
             raise ValueError(f"Unknown consolidation operation: {operation}")
         text = json_text(output)

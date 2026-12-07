@@ -1,6 +1,7 @@
 """Claim resumed jobs and atomically apply their memory decisions."""
 
 import asyncio
+import json
 import logging
 from itertools import groupby
 
@@ -207,15 +208,36 @@ class ConsolidationWorker:
                        include_temporal=self.enable_temporal_index)
         candidates = {}
         extracted = []
-        for chunk in self._extract_chunks(informative, options):
+        bisected_recorded: set[str] = set()
+        pending_chunks = list(self._extract_chunks(informative, options))
+        while pending_chunks:
+            chunk = pending_chunks.pop(0)
             ledger = UsageLedger(self.model, trace=trace)
             try:
                 rows = await extract_batch(chunk, ledger, **options)
+            except json.JSONDecodeError as exc:
+                if len(chunk) > 1:
+                    mid = len(chunk) // 2
+                    logger.warning(
+                        "Extract batch JSON decode failed for %d jobs; bisecting into %d + %d",
+                        len(chunk), mid, len(chunk) - mid,
+                    )
+                    if ledger.usage.total_tokens and chunk[0].job_id not in bisected_recorded:
+                        if await asyncio.to_thread(
+                            self.repo.record_job_usage, chunk[0].job_id, chunk[0].attempts, ledger.usage,
+                        ):
+                            bisected_recorded.add(chunk[0].job_id)
+                    pending_chunks[0:0] = [chunk[:mid], chunk[mid:]]
+                    continue
+                await self._fail_extraction(chunk, exc, ledger)
+                continue
             except Exception as exc:
                 await self._fail_extraction(chunk, exc, ledger)
                 continue
             first = chunk[0]
-            if await asyncio.to_thread(self.repo.record_job_usage, first.job_id, first.attempts, ledger.usage):
+            if first.job_id in bisected_recorded or await asyncio.to_thread(
+                self.repo.record_job_usage, first.job_id, first.attempts, ledger.usage,
+            ):
                 candidates.update(rows)
                 extracted.extend(chunk)
             else:
