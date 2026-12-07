@@ -234,6 +234,7 @@ def _core_aliases(
     common = {word for word, count in frequencies.items() if count >= max(4, len(active) // 4)}
     words = _slot_words(candidate.slot_key) - _GENERIC_SLOT_WORDS - common
     terms = _content_terms(candidate.content)
+    dense_threshold = FACT_ALIAS_SIMILARITY if len(active) > 2 * SIMILAR_LIMIT else LARGE_SCOPE_SIMILARITY
     related = {}
     for item in [*ranked, *active]:
         if item.memory_id in related:
@@ -241,8 +242,12 @@ def _core_aliases(
         hit = scored.get(item.memory_id)
         lexical = hit is not None and hit.fts_rank is not None
         dense = (hit.dense_score or 0) if hit is not None else 0
-        if (dense >= LARGE_SCOPE_SIMILARITY or words & _slot_words(item.slot_key)
-                or (lexical and len(active) <= 2 * SIMILAR_LIMIT)):
+        if (
+            item.content == candidate.content
+            or dense >= dense_threshold
+            or bool(words & _slot_words(item.slot_key))
+            or (lexical and len(active) <= 2 * SIMILAR_LIMIT)
+        ):
             related[item.memory_id] = item
         elif lexical:
             overlap = terms & _content_terms(item.content)

@@ -153,3 +153,91 @@ def test_non_replacement_facts_skip_decide_while_duplicates_and_replacements_sti
     finally:
         vectors.close()
         repo.close()
+
+
+def test_cross_session_drain_and_batched_scene_synthesis_with_fallback(tmp_path: Path):
+    from memweave.core.budget import TokenCounter
+    from memweave.core.scenes import SessionSceneSynthesizer
+
+    repo = SQLiteRepository(tmp_path / "cross-sess.db")
+    repo.initialize()
+    vectors = QdrantVectorStore(tmp_path / "qdrant")
+    try:
+        # 3 distinct sessions in the SAME task + 1 turn in a DIFFERENT task
+        s1 = SCOPE.model_copy(update={"session_id": "s1"})
+        s2 = SCOPE.model_copy(update={"session_id": "s2"})
+        s3 = SCOPE.model_copy(update={"session_id": "s3"})
+        other_task = SCOPE.model_copy(update={"task_id": "t-other", "session_id": "s1"})
+
+        t1 = repo.append_user_turn(s1, "Alice adopted a golden retriever named Max.", 10)
+        repo.finish_turn(s1, t1, "Max sounds adorable.", 5)
+        t2 = repo.append_user_turn(s2, "Alice booked flights to Kyoto for November.", 10)
+        repo.finish_turn(s2, t2, "November is great for autumn leaves.", 7)
+        t3 = repo.append_user_turn(s3, "Alice started learning Rust for systems programming.", 10)
+        repo.finish_turn(s3, t3, "Rust ownership takes practice.", 6)
+        t_other = repo.append_user_turn(other_task, "Bob bought a red bicycle.", 8)
+        repo.finish_turn(other_task, t_other, "Nice bike.", 3)
+
+        # Default claim_batch stays strictly single-session
+        assert len(repo.claim_batch(10, min_size=2)) == 0
+
+        extract_map = {
+            "Alice adopted a golden retriever named Max.": {"slot_key": "alice_pet", "value": "Max"},
+            "Alice booked flights to Kyoto for November.": {"slot_key": "alice_trip", "value": "Kyoto"},
+            "Alice started learning Rust for systems programming.": {"slot_key": "alice_lang", "value": "Rust"},
+            "Bob bought a red bicycle.": {"slot_key": "bob_bike", "value": "red bicycle"},
+        }
+        model = _ScriptedBatchModel(extract_map)
+        service = MemoryService(repo, vectors, FakeEmbedding())
+        worker = ConsolidationWorker(service, model, None, automatic=False, batch_size=16, idle_seconds=0)
+        status = asyncio.run(worker.drain(compact=False, cross_session=True))
+        assert status["done"] == 4 and status["failed"] == 0
+        # 3 sessions in SCOPE packed into 1 extract_batch, other_task stays isolated in its own extract!
+        extract_calls = [payload for op, payload in model.calls if op.startswith("extract")]
+        assert len(extract_calls) == 2
+        assert len(extract_calls[0]["turns"]) == 3
+        # Memories keep their original per-session session_id
+        mems = {m.slot_key: m for m in repo.list_memories(s1, "current")}
+        assert mems["alice_pet"].session_id == "s1"
+        assert mems["alice_trip"].session_id == "s2"
+        assert mems["alice_lang"].session_id == "s3"
+
+        # Batched MemScene synthesis: intentionally omit s3 from batch reply to verify automatic _one() fallback
+        class _BatchSceneModel:
+            def __init__(self):
+                self.calls = 0
+
+            async def complete(self, messages, *, operation="synthesize_scene", temperature=0):
+                self.calls += 1
+                payload = json.loads(messages[1]["content"])
+                if "sessions" in payload:
+                    scenes_out = []
+                    for idx, sess in enumerate(payload["sessions"], start=1):
+                        if sess["session_id"] == "s3":
+                            continue  # trigger single-session fallback for s3
+                        first_ref = sess["turns"][0]["ref"]
+                        scenes_out.append({
+                            "session_id": sess["session_id"],
+                            "title": f"Scene {sess['session_id']}",
+                            "points": [{"text": f"Alice discussed {sess['session_id']} topic.", "turn_refs": [first_ref]}],
+                        })
+                    return ModelReply(json.dumps({"scenes": scenes_out}), TokenUsage(prompt_tokens=120, output_tokens=60))
+                # Single-session fallback
+                first_ref = payload["turns"][0]["ref"]
+                return ModelReply(json.dumps({
+                    "title": f"Fallback {payload['session_id']}",
+                    "points": [{"text": "Alice started learning Rust.", "turn_refs": [first_ref]}],
+                }), TokenUsage(prompt_tokens=80, output_tokens=40))
+
+        scene_model = _BatchSceneModel()
+        synth = SessionSceneSynthesizer(repo, scene_model, TokenCounter())
+        report = asyncio.run(synth.refresh_dirty(s1, min_turns=2, concurrency=2, batch_sessions=5))
+        assert len(report.refreshed) == 3
+        assert scene_model.calls == 2  # 1 batch call + 1 fallback call for omitted s3
+        by_sid = {s.session_id: s for s in report.refreshed}
+        assert by_sid["s1"].source_turn_ids == [t1.turn_id]
+        assert by_sid["s2"].source_turn_ids == [t2.turn_id]
+        assert by_sid["s3"].title == "Fallback s3" and by_sid["s3"].source_turn_ids == [t3.turn_id]
+    finally:
+        vectors.close()
+        repo.close()

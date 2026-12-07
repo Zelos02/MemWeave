@@ -1966,18 +1966,25 @@ class PostgresRepository:
         return jobs[0] if jobs else None
 
     def claim_batch(
-        self, limit: int, *, min_size: int = 1, scope: Scope | None = None,
+        self, limit: int, *, min_size: int = 1, scope: Scope | None = None, cross_session: bool = False,
     ) -> list[ConsolidationJob]:
         if not 1 <= min_size <= limit:
             raise ValueError("Batch minimum must be positive and within the limit")
         scope_sql = ""
         params = (limit,)
         if scope:
-            scope_sql = (
-                "AND t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s "
-                "AND t.task_id = %s AND t.session_id = %s AND j.agent_id = %s"
-            )
-            params = (*_scope_values(scope), scope.agent_id, limit)
+            if cross_session:
+                scope_sql = (
+                    "AND t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s "
+                    "AND t.task_id = %s AND j.agent_id = %s"
+                )
+                params = (scope.tenant_id, scope.user_id, scope.project_id, scope.task_id, scope.agent_id, limit)
+            else:
+                scope_sql = (
+                    "AND t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s "
+                    "AND t.task_id = %s AND t.session_id = %s AND j.agent_id = %s"
+                )
+                params = (*_scope_values(scope), scope.agent_id, limit)
         with self._connection(write=True) as connection:
             self._lock(connection, "outbox", "claim")
             rows = connection.execute(
@@ -1988,7 +1995,10 @@ class PostgresRepository:
             ).fetchall()
             if not rows:
                 return []
-            columns = (*_SCOPE_COLUMNS, "agent_id")
+            columns = (
+                ("tenant_id", "user_id", "project_id", "task_id", "agent_id")
+                if cross_session else (*_SCOPE_COLUMNS, "agent_id")
+            )
             scope_key = tuple(rows[0][column] for column in columns)
             matching = list(takewhile(lambda row: tuple(row[column] for column in columns) == scope_key, rows))
             if len(matching) < min_size:

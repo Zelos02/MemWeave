@@ -92,7 +92,7 @@ class ConsolidationWorker:
 
     async def drain(
         self, *, min_size: int = 1, scope: Scope | None = None, profile: Profile | None = None, compact: bool = True,
-        trace: list[dict] | None = None,
+        trace: list[dict] | None = None, cross_session: bool = False,
     ) -> dict:
         """Drain the queue. An explicit trace list receives the protected diagnostic transcript."""
         async with self.drain_lock:
@@ -100,10 +100,14 @@ class ConsolidationWorker:
             batches = 0
             scopes = {}
             dossier_scopes = {}
-            while jobs := await asyncio.to_thread(self.repo.claim_batch, self.batch_size, min_size=min_size, scope=scope):
+            while jobs := await asyncio.to_thread(
+                self.repo.claim_batch, self.batch_size, min_size=min_size, scope=scope, cross_session=cross_session,
+            ):
                 batch_scope = self._scope(jobs[0])
                 if compact:
-                    scopes[tuple(batch_scope.model_dump().values())] = batch_scope
+                    for job in jobs:
+                        job_scope = self._scope(job)
+                        scopes[tuple(job_scope.model_dump().values())] = job_scope
                 if self.enable_entity_dossiers or self.enable_session_scenes:
                     task_key = (batch_scope.tenant_id, batch_scope.user_id, batch_scope.project_id, batch_scope.task_id)
                     dossier_scopes[task_key] = batch_scope
@@ -138,9 +142,12 @@ class ConsolidationWorker:
             return {**(await self.status()), "processed": len(processed), "batches": batches}
 
     async def refresh_session_scenes(
-        self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4, embed: bool = True,
+        self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4,
+        embed: bool = True, batch_sessions: int = 1,
     ) -> SceneRefreshReport:
-        report = await self.scenes.refresh_dirty(scope, min_turns=min_turns, concurrency=concurrency)
+        report = await self.scenes.refresh_dirty(
+            scope, min_turns=min_turns, concurrency=concurrency, batch_sessions=batch_sessions,
+        )
         if embed:
             try:
                 if report.refreshed:
