@@ -23,6 +23,16 @@ _MULTI_EVIDENCE_QUERY = re.compile(
     r"最近|最新|近期|哪些|所有|全部|列举|列出",
     re.IGNORECASE,
 )
+_MULTI_SESSION_AGGREGATION = re.compile(
+    r"\b(?:how\s+many|total\s+(?:number|amount|cost|time|hours?|days?|weeks?|months?|distance|spent|expenses?)|"
+    r"in\s+total|altogether|combined|sum\s+of|compared\s+(?:to|with)|compare\b|difference\s+between|"
+    r"how\s+much\s+(?:more|less|longer|shorter|higher|lower|faster|slower|cheaper|dearer)|"
+    r"(?:more|less)\s+[a-z-]+\s+than\b|"
+    r"(?:in|over|during)\s+the\s+(?:past|last)\s+(?:week|month|year|few|\d+))\b|"
+    r"一共|总共|合计|多少次|多少个|多少场|几个|几次|几场|相比|对比|差多少|贵多少|便宜多少|多多少|少多少|"
+    r"(?:过去|最近)一?(?:周|个月|年)",
+    re.IGNORECASE,
+)
 _PLURAL_QUESTION = re.compile(
     r"\b(?:what|which)\s+(?!(?:is|was|does|has|did|do|have|are|were)\b)"
     r"(?:[a-z-]+\s+){0,2}([a-z-]+(?:/[a-z-]+)*s|people|children)"
@@ -66,8 +76,17 @@ _PROMPT = (
 )
 
 
+def needs_multi_session_aggregation(query: str) -> bool:
+    """Detect cross-session counting, comparison, or bounded time-window enumeration queries."""
+    if not query or not query.strip() or len(query) > _QUERY_LENGTH:
+        return False
+    if _DATE_QUESTION.search(query):
+        return False
+    return bool(_MULTI_SESSION_AGGREGATION.search(query))
+
+
 def needs_multi_evidence_tools(query: str) -> bool:
-    if _MULTI_EVIDENCE_QUERY.search(query):
+    if _MULTI_EVIDENCE_QUERY.search(query) or needs_multi_session_aggregation(query):
         return True
     return any(not match.group(1).lower().endswith(("ss", "us", "is"))
                for match in _PLURAL_QUESTION.finditer(query))

@@ -1,4 +1,4 @@
-"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.0 README."""
+"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.1 README."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ ROSE = "#E11D48"
 def render_benchmarks() -> Path:
     fig = plt.figure(figsize=(16.5, 11.2), dpi=240, facecolor=BG)
     fig.suptitle(
-        "MemWeave v0.5.0 · LoCoMo-100 公开长对话基准实测全景",
+        "MemWeave v0.5.1 · LoCoMo-100 公开长对话基准实测全景",
         fontsize=18,
         fontweight="bold",
         color=TEXT_DARK,
@@ -63,10 +63,10 @@ def render_benchmarks() -> Path:
         "Recent-\nTruncate",
         "Naive-\nRAG",
         "Full-\nContext",
-        "MemWeave\nv4.6",
-        "MemWeave\nv4.7.3",
-        "v4.9.1\n(从零复现)",
-        "v4.9\n(零重建)",
+        "MemWeave\nv0.4.6",
+        "MemWeave\nv0.4.7.3",
+        "v0.4.9.1\n(从零复现)",
+        "v0.4.9\n(零重建)",
     ]
     all_100 = [35.4, 70.0, 81.0, 83.0, 87.0, 88.0, 89.0]
     conv_41 = [30.0, 66.0, 74.0, 78.0, 82.0, 90.0, 84.0]
@@ -150,12 +150,12 @@ def render_benchmarks() -> Path:
         ("Recent-Truncate", 2711.6, 35.4, SLATE, 70, (-28, 10)),
         ("Naive-RAG", 471.6, 70.0, SLATE, 85, (10, -14)),
         ("Full-Context\n(TTFT 10.7s)", 3347.9, 81.0, ROSE, 130, (-16, -28)),
-        ("v4.4", 3188.0, 80.6, "#94A3B8", 70, (-24, 9)),
-        ("v4.5.1", 1869.8, 82.0, "#60A5FA", 75, (10, -12)),
-        ("v4.6", 1607.5, 83.0, "#3B82F6", 90, (-12, -18)),
-        ("v4.7.3", 1706.0, 87.0, BLUE, 105, (-46, -2)),
-        ("v4.9.1 从零\n(88.0%, 3.15s)", 1787.1, 88.0, EMERALD, 155, (14, -15)),
-        ("v4.9 零重建\n(89.0%, 2.45s)", 1765.0, 89.0, VIOLET, 165, (-110, 8)),
+        ("v0.4.4", 3188.0, 80.6, "#94A3B8", 70, (-28, 9)),
+        ("v0.4.5.1", 1869.8, 82.0, "#60A5FA", 75, (10, -12)),
+        ("v0.4.6", 1607.5, 83.0, "#3B82F6", 90, (-16, -18)),
+        ("v0.4.7.3", 1706.0, 87.0, BLUE, 105, (-54, -2)),
+        ("v0.4.9.1 从零\n(88.0%, 3.15s)", 1787.1, 88.0, EMERALD, 155, (14, -15)),
+        ("v0.4.9 零重建\n(89.0%, 2.45s)", 1765.0, 89.0, VIOLET, 165, (-118, 8)),
     ]
     for name, tok, acc, color, size, (dx, dy) in points:
         ax2.scatter(tok, acc, s=size, color=color, edgecolors="#FFFFFF", linewidths=1.5, zorder=4)
@@ -197,8 +197,8 @@ def render_benchmarks() -> Path:
     bars_cfg = [
         (xc - 1.5 * wc, c_naive, "Naive-RAG", "#94A3B8", 0.0),
         (xc - 0.5 * wc, c_full, "Full-Context", "#F43F5E", 0.0),
-        (xc + 0.5 * wc, c_v491, "v4.9.1 从零复现", EMERALD, -0.025),
-        (xc + 1.5 * wc, c_v490, "v4.9 零重建", BLUE, 0.035),
+        (xc + 0.5 * wc, c_v491, "v0.4.9.1 从零复现", EMERALD, -0.025),
+        (xc + 1.5 * wc, c_v490, "v0.4.9 零重建", BLUE, 0.035),
     ]
     for pos, vals, lbl, col, x_nudge in bars_cfg:
         bars = ax3.bar(pos, vals, wc, label=lbl, color=col, zorder=3)
@@ -242,12 +242,12 @@ def render_benchmarks() -> Path:
     ax4.set_facecolor(BG)
     lat_labels = [
         "Full-Context",
-        "MemWeave v4.4",
-        "MemWeave v4.5.1",
-        "v4.9.1 (从零复现)",
-        "MemWeave v4.6",
-        "MemWeave v4.7.3",
-        "v4.9 (零重建)",
+        "MemWeave v0.4.4",
+        "MemWeave v0.4.5.1",
+        "v0.4.9.1 (从零复现)",
+        "MemWeave v0.4.6",
+        "MemWeave v0.4.7.3",
+        "v0.4.9 (零重建)",
     ]
     lat_vals = [10.73, 4.94, 3.65, 3.15, 2.83, 2.58, 2.45]
     lat_cols = [ROSE, "#94A3B8", "#60A5FA", EMERALD, "#3B82F6", BLUE, VIOLET]
@@ -292,13 +292,13 @@ def render_benchmarks() -> Path:
         zorder=4,
     )
     ax4.add_patch(card)
-    ax4.text(5.85, 3.25, "v0.5.0 核心实测与可复现指标", fontsize=9.1, fontweight="bold", color=TEXT_DARK, zorder=5)
+    ax4.text(5.85, 3.25, "v0.5.1 核心实测与可复现指标", fontsize=9.1, fontweight="bold", color=TEXT_DARK, zorder=5)
     summary_lines = [
         "• LoCoMo 未测 86 题：90.7% (从零) / 91.9% (零重建)",
-        "• LongMemEval-S (10 题)：80.0% vs RAG 60.0% (+20pp)",
+        "• LongMemEval-S (10 题)：100.0% vs RAG 60.0% (+40pp)",
         "• 离线巩固优化：conv-26 Token -60.4% · 调用 -71.5%",
-        "• 淘汰值污染：0.0% · 保护资产校验：100%",
-        "• 全量回归：666+ passed, 0 failed (双后端对等)",
+        "• 淘汰值污染：0.0% · 注入命中率：LongMemEval 100%",
+        "• 全量回归：670+ passed, 0 failed (双后端 CI 全绿)",
     ]
     for i, line in enumerate(summary_lines):
         ax4.text(5.85, 3.85 + i * 0.51, line, fontsize=8.0, color=TEXT_MUTED, zorder=5)
@@ -383,7 +383,7 @@ def render_architecture() -> Path:
     ax.axis("off")
 
     # Header
-    ax.text(0.5, 0.964, "MemWeave v0.5.0 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
+    ax.text(0.5, 0.964, "MemWeave v0.5.1 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
     ax.text(0.5, 0.924, "零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 turn_id 可审计 · 均题 ≤ 1,800 Token", ha="center", va="center", fontsize=10.2, color=TEXT_MUTED)
 
     # ── Left: Access & Control Plane ────────────────────────────────────────
@@ -473,7 +473,7 @@ def render_architecture() -> Path:
     # Footer bar
     ax.text(
         0.5, 0.052,
-        "MemWeave v0.5.0 · LoCoMo-100 从零复现 88/100（留出 conv-41 90.0% · 多跳 90.5%）| LongMemEval-S 80.0% (+20pp vs RAG) | 离线巩固 -60.4%",
+        "MemWeave v0.5.1 · LoCoMo-100 从零 88/100（留出 90.0%）| LongMemEval-S 10/10 (100%, +40pp vs RAG) | 离线巩固 -60.4%",
         ha="center", va="center", fontsize=9.1, fontweight="bold", color=BLUE,
         bbox={"boxstyle": "round,pad=0.45", "facecolor": BLUE_LIGHT, "edgecolor": BLUE, "linewidth": 1.0},
     )

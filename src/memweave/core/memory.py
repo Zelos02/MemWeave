@@ -27,7 +27,9 @@ from .budget import can_cite_source, memory_evidence, turn_evidence
 from .entities import _singular, extract_local_entities
 from .episodes import EpisodeMatch, build_episodes
 from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
-from .query_expansion import _DATE_QUESTION, needs_entity_dossier, needs_multi_evidence_tools
+from .query_expansion import (
+    _DATE_QUESTION, needs_entity_dossier, needs_multi_evidence_tools, needs_multi_session_aggregation,
+)
 from .router import route_query
 from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
 from .temporal import (
@@ -52,6 +54,8 @@ EPISODE_CHANNEL_LIMIT = 18
 EPISODE_ASSEMBLY_LIMIT = 2
 SCENE_CHANNEL_LIMIT = 8
 SCENE_RERANK_LIMIT = 4
+MULTI_SESSION_SCENE_RERANK_LIMIT = 6
+MULTI_SESSION_MAX_SCENES = 3
 SCENE_RERANK_MIN_SCORE = 0.48
 SCENE_RERANK_TOP1_RATIO = 0.58
 EXPANSION_EXTRA_RERANK_SLOTS = 6
@@ -1049,6 +1053,9 @@ class MemoryService:
         ))
         assistant_turns = {item.turn_id: raw[item.turn_id] for item in source_candidates
                            if item.kind == "turn" and is_assistant_turn(raw[item.turn_id])}
+        multi_session_agg = mode == "current" and as_of is None and needs_multi_session_aggregation(query)
+        scene_rerank_limit = MULTI_SESSION_SCENE_RERANK_LIMIT if multi_session_agg else SCENE_RERANK_LIMIT
+        scene_max_select = MULTI_SESSION_MAX_SCENES if multi_session_agg else 2
         scene_candidates: list[SessionScene] = []
         if use_scenes:
             sources, pairs, scene_candidates = await asyncio.gather(
@@ -1056,7 +1063,7 @@ class MemoryService:
                 self._preceding_users(scope, mode, as_of, exclude_turn_ids, assistant_turns, trace=trace),
                 self._prepare_scene_candidates(
                     scope, query, before_seq=before_seq, lexical_scenes=scene_lexical,
-                    dense_hits=scene_dense_hits, trace=trace, limit=SCENE_RERANK_LIMIT,
+                    dense_hits=scene_dense_hits, trace=trace, limit=scene_rerank_limit,
                 ),
             )
         else:
@@ -1111,7 +1118,7 @@ class MemoryService:
                         zip(scene_candidates, scene_scores, strict=True), key=lambda pair: pair[1], reverse=True,
                     )
                     scenes_out.extend(self._select_reranked_scenes(
-                        scored_scenes, top1_score=top1_score, max_scenes=2, trace=trace,
+                        scored_scenes, top1_score=top1_score, max_scenes=scene_max_select, trace=trace,
                     ))
                 else:
                     scenes_out.extend(scene_candidates[:1])
@@ -1123,7 +1130,7 @@ class MemoryService:
                         zip(scene_candidates, scene_scores, strict=True), key=lambda pair: pair[1], reverse=True,
                     )
                     scenes_out.extend(self._select_reranked_scenes(
-                        scored_scenes, top1_score=top1_score, max_scenes=2, trace=trace,
+                        scored_scenes, top1_score=top1_score, max_scenes=scene_max_select, trace=trace,
                     ))
                 except Exception:
                     logger.warning("Session scene rerank failed; using fused order", exc_info=True)

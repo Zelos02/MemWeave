@@ -26,13 +26,16 @@ L0_LARGE_BASE_SLOTS = 6
 L0_LARGE_MAX_SLOTS = 8
 L3_SOFT_PERCENT = 45
 L3_TOP_EVIDENCE_LIMIT = 6
+L3_MULTI_SESSION_TOP_EVIDENCE_LIMIT = 8
 L3_TOP_EVIDENCE_SOFT_PERCENT = 65
+L3_MULTI_SESSION_TOP_EVIDENCE_SOFT_PERCENT = 82
 L3_CORE_EXTENSION_RESERVE = 128
 L3_RAW_TURN_CAP = 360
 L3_PAIRED_ASSISTANT_CAP = 240
 L3_COMPACT_PAIRED_ASSISTANT_CAP = 120
 L3_COMPACT_PAIRED_USER_CAP = 180
 L3_COMPACT_CAP = 900
+L3_MULTI_SESSION_COMPACT_CAP = 1150
 L3_COMPACT_TAIL_CAP = 740
 L3_NEIGHBOR_RESERVE = 155
 L3_NEIGHBOR_TURN_CAP = 140
@@ -45,6 +48,7 @@ L3_DOSSIER_CAP = 240
 L3_DUAL_DOSSIER_CAP = 340
 L3_SCENE_CAP = 165
 L3_DUAL_SCENE_CAP = 240
+L3_MULTI_SCENE_CAP = 320
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -487,27 +491,32 @@ class Assembler:
         self, prompt: Prompt, user: Turn, entries: list[Memory | Turn | EpisodeMatch], sources: dict[str, Turn],
         *, pairs: dict[str, Turn] | None = None, allow_full_budget: bool = False,
         adjacent_turns: dict[str, list[Turn]] | None = None, compact: bool = False, stage: str = "assembly",
-        backreference_turn_ids: set[str] | None = None,
+        backreference_turn_ids: set[str] | None = None, multi_session: bool = False,
     ) -> None:
         info = prompt.telemetry
         trace = info.evidence_trace
         backreference_turn_ids = backreference_turn_ids or set()
         free_room = info.history_budget - sum(info.layers.values())
         borrowed_slack = 0
+        top_evidence_limit = L3_MULTI_SESSION_TOP_EVIDENCE_LIMIT if (compact and multi_session) else L3_TOP_EVIDENCE_LIMIT
+        compact_cap = L3_MULTI_SESSION_COMPACT_CAP if (compact and multi_session) else L3_COMPACT_CAP
         if not allow_full_budget:
             base_soft = self._soft_archive_budget(info)
-            top_soft = max(info.quotas["L3"], info.history_budget * L3_TOP_EVIDENCE_SOFT_PERCENT // 100)
+            top_soft_pct = (
+                L3_MULTI_SESSION_TOP_EVIDENCE_SOFT_PERCENT if (compact and multi_session) else L3_TOP_EVIDENCE_SOFT_PERCENT
+            )
+            top_soft = max(info.quotas["L3"], info.history_budget * top_soft_pct // 100)
             if compact:
                 primaries = [entry for entry in entries if not isinstance(entry, EpisodeMatch)]
                 first_sources = {
                     entry.turn_id if isinstance(entry, Turn) else entry.source_turn_id
-                    for entry in primaries[:L3_TOP_EVIDENCE_LIMIT]
+                    for entry in primaries[:top_evidence_limit]
                 } | {item.turn_id for item in info.injected if item.layer == "L1"}
                 needs_neighbors = adjacent_turns and any(
                     neighbor.turn_id not in first_sources and neighbor.turn_id not in backreference_turn_ids
                     for turns in adjacent_turns.values() for neighbor in turns
                 )
-                primary_budget = L3_COMPACT_CAP - (L3_NEIGHBOR_RESERVE if needs_neighbors else 0)
+                primary_budget = compact_cap - (L3_NEIGHBOR_RESERVE if needs_neighbors else 0)
                 base_soft = min(base_soft, L3_COMPACT_TAIL_CAP, primary_budget)
                 top_soft = min(top_soft, primary_budget)
         single_cap = min(info.history_budget * 35 // 100, L3_RAW_TURN_CAP)
@@ -518,7 +527,7 @@ class Assembler:
         for index, entry in enumerate(entries):
             room = free_room
             if not allow_full_budget:
-                soft = top_soft if primary_rank < L3_TOP_EVIDENCE_LIMIT else base_soft
+                soft = top_soft if primary_rank < top_evidence_limit else base_soft
                 room = min(room, soft - info.layers["L3"])
             if isinstance(entry, EpisodeMatch):
                 free_room -= self._add_episode_archive(prompt, user, entry, visible_turns, room, single_cap)
@@ -565,12 +574,26 @@ class Assembler:
                     elif preceding.turn_id in visible_turns:
                         _record_archive_trace(trace, preceding, user, drop_reason="deduped_source")
                     else:
-                        user_room = room if room >= prefix_cap + primary_cap else max(60, min(room, (room * 55) // 100))
+                        if room >= prefix_cap + primary_cap:
+                            user_room = room
+                        elif multi_session:
+                            # Under multi-session aggregation, never let the paired assistant reply borrow
+                            # untruncate slack while starving its own user turn out of L3.
+                            user_room = min(free_room, prefix_cap, max((room * 55) // 100, room + L3_PRIMARY_UNTRUNCATE_SLACK))
+                        else:
+                            user_room = max(60, min(room, (room * 55) // 100))
                         prefix = self._pick_archival_turn(
                             preceding, user, user_room, prefix_cap, False, trace, prompt.language,
                         )
-                    rem_room = room - (prefix[2] if prefix else 0)
-                    full_cap = min(free_room - (prefix[2] if prefix else 0), primary_cap, rem_room + L3_PRIMARY_UNTRUNCATE_SLACK)
+                        if multi_session and prefix is not None and prefix[2] > room:
+                            borrowed_slack += prefix[2] - room
+                    rem_room = max(0, room - (prefix[2] if prefix else 0)) if multi_session else (room - (prefix[2] if prefix else 0))
+                    remaining_slack = (
+                        max(0, L3_PRIMARY_UNTRUNCATE_SLACK - max(0, (prefix[2] if prefix else 0) - room))
+                        if multi_session
+                        else L3_PRIMARY_UNTRUNCATE_SLACK
+                    )
+                    full_cap = min(free_room - (prefix[2] if prefix else 0), primary_cap, rem_room + remaining_slack)
                     primary = self._archival_turn(entry, full_cap, allow_truncate=False, language=prompt.language)
                     if primary is None:
                         primary = self._pick_archival_turn(entry, user, rem_room, primary_cap, False, trace, prompt.language)
@@ -619,9 +642,16 @@ class Assembler:
                         data.update(source_metadata(source))
                 message = system(_heading("归档记忆", prompt.language) + "\n" + json_text(data))
                 cost = self.count.message(message)
-                if cost > room:
+                memory_cap = (
+                    min(free_room, room + L3_PRIMARY_UNTRUNCATE_SLACK)
+                    if (compact and multi_session and not allow_full_budget and primary_rank <= top_evidence_limit)
+                    else room
+                )
+                if cost > memory_cap:
                     _record_archive_trace(trace, entry, user, drop_reason="l3_budget_cap", stage=stage)
                     continue
+                if cost > room:
+                    borrowed_slack += cost - room
                 _record_archive_trace(trace, entry, user, stage=stage)
                 evidence = memory_evidence(entry, scope=user)
                 items = ((message, evidence, cost, False),)
@@ -891,15 +921,33 @@ class Assembler:
                 ))
 
     def add_session_scenes(
-        self, prompt: Prompt, user: Turn, scenes: list[SessionScene], *, max_scenes: int = 1, query: str = "",
+        self,
+        prompt: Prompt,
+        user: Turn,
+        scenes: list[SessionScene],
+        *,
+        max_scenes: int = 1,
+        query: str = "",
+        covered_session_ids: set[str] | None = None,
     ) -> None:
         if not scenes or max_scenes <= 0:
             return
         info = prompt.telemetry
         trace = info.evidence_trace
-        selected_scenes = scenes[:max_scenes]
+        if covered_session_ids:
+            uncovered = [scene for scene in scenes if scene.session_id not in covered_session_ids]
+            covered = [scene for scene in scenes if scene.session_id in covered_session_ids]
+            ordered_scenes = [*uncovered, *covered]
+        else:
+            ordered_scenes = list(scenes)
+        selected_scenes = ordered_scenes[:max_scenes]
         free_room = info.history_budget - sum(info.layers.values())
-        total_cap = L3_DUAL_SCENE_CAP if len(selected_scenes) > 1 else L3_SCENE_CAP
+        if len(selected_scenes) >= 3:
+            total_cap = L3_MULTI_SCENE_CAP
+        elif len(selected_scenes) == 2:
+            total_cap = L3_DUAL_SCENE_CAP
+        else:
+            total_cap = L3_SCENE_CAP
         budget = min(free_room, total_cap)
         if budget <= 0:
             if trace is not None:

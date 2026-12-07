@@ -21,7 +21,11 @@ from memweave.core.extractor import confirmed_source, profile_fields
 from memweave.core.language import question_language
 from memweave.core.local_followup import VERBATIM_REQUEST, apply_local_followup
 from memweave.core.memory import EXPANSION_PROTECTED_PRIMARIES, MemoryService
-from memweave.core.query_expansion import QueryExpander, needs_multi_evidence_tools as _needs_multi_evidence_tools
+from memweave.core.query_expansion import (
+    QueryExpander,
+    needs_multi_evidence_tools as _needs_multi_evidence_tools,
+    needs_multi_session_aggregation as _needs_multi_session_aggregation,
+)
 from memweave.core.router import RetrievalRoute, route_query
 from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.core.write_policy import assertion_stance, contains_retraction, contains_rule_override, user_sentences
@@ -386,6 +390,9 @@ class ChatAgent:
                     verbatim = bool(VERBATIM_REQUEST.search(query) or VERBATIM_REQUEST.search(content))
                     compact = (not allow_writes and not verbatim and route.as_of is None
                                and any(item.rerank_score is not None for item in candidates))
+                    multi_session_agg = (
+                        route.mode == "current" and route.as_of is None and _needs_multi_session_aggregation(query)
+                    )
                     self.assembler.add_ranked_core(prompt, user, blocks, core_memories, query, allow_writes=allow_writes)
                     if route.mode == "history" and verbatim:
                         matched_memories = [entry for entry in ranked if isinstance(entry, Memory)]
@@ -393,7 +400,7 @@ class ChatAgent:
                         self.assembler.add_archival(prompt, user, endpoints, {}, allow_full_budget=True)
                     self.assembler.add_archival(
                         prompt, user, ranked, sources, pairs=pairs, adjacent_turns=adjacent_turns, compact=compact,
-                        backreference_turn_ids=backreference_turn_ids,
+                        backreference_turn_ids=backreference_turn_ids, multi_session=multi_session_agg,
                     )
                     self.assembler.remove_redundant_core(prompt, core_memories, allow_writes=allow_writes)
                     self.assembler.extend_ranked_core(prompt, user, blocks, core_memories, query,
@@ -406,9 +413,27 @@ class ChatAgent:
                         )
                     if dossiers:
                         self.assembler.add_entity_dossiers(prompt, user, dossiers, query=query)
-                    if scenes and (not dossiers or top1_score < 0.78):
+                    if scenes and (multi_session_agg or not dossiers or top1_score < 0.78):
+                        covered_sids: set[str] | None = None
+                        if multi_session_agg:
+                            injected_tids = {
+                                item.turn_id for item in prompt.telemetry.injected
+                                if item.layer == "L3" and item.turn_id
+                            }
+                            covered_sids = {
+                                turn.session_id
+                                for turn in (
+                                    *sources.values(),
+                                    *pairs.values(),
+                                    *(entry for entry in ranked if isinstance(entry, Turn)),
+                                )
+                                if turn.turn_id in injected_tids and turn.session_id
+                            }
                         self.assembler.add_session_scenes(
-                            prompt, user, scenes, max_scenes=1, query=query,
+                            prompt, user, scenes,
+                            max_scenes=3 if multi_session_agg else 1,
+                            query=query,
+                            covered_session_ids=covered_sids,
                         )
                     if self.settings.enable_confident_direct_answer and not allow_writes and not verbatim:
                         prompt.telemetry.direct_answer_reason = self._direct_answer_reason(prompt, route, query)
@@ -581,7 +606,8 @@ class ChatAgent:
                             limit = min(limit, COMPACT_SEARCH_RESULT_CAP)
                         elif _is_unkeyed_history(call):
                             limit = min(limit, COMPACT_UNKEYED_HISTORY_CAP)
-                    elif not allow_writes and archive is not None and call.name in {"search_turns", "get_task_history"}:
+                    elif (not allow_writes and getattr(self.memory, "reranker", None) is not None
+                          and archive is not None and call.name in {"search_turns", "get_task_history"}):
                         limit = min(limit, READONLY_HISTORY_TOOL_CAP)
                     result_limits.append(limit)
                 budgeted = [

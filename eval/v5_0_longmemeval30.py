@@ -763,11 +763,16 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
     signature = hashlib.sha256(json.dumps(sig_input, sort_keys=True).encode("utf-8")).hexdigest()
 
     all_questions = {q.ref: q for q in load_questions(DATASET_PATH, "longmemeval")}
+    run_tag = (args.run_tag or "").strip()
     if args.stage == 1:
+        if run_tag:
+            out_json = Path(f"eval/{run_tag}_longmemeval30_stage1_results.json")
+            out_md = Path(f"eval/{run_tag}_longmemeval30_stage1_report.md")
+        else:
+            suffix = "_v2" if args.retest_online_only else ""
+            out_json = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_results.json")
+            out_md = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_report.md")
         target_items = [item for item in manifest["items"] if item["stage"] == 1]
-        suffix = "_v2" if args.retest_online_only else ""
-        out_json = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_results.json")
-        out_md = Path(f"eval/v5_0_longmemeval30_stage1{suffix}_report.md")
     elif args.stage == 2:
         target_items = list(manifest["items"])
         out_json = Path("eval/v5_0_longmemeval30_results.json")
@@ -788,7 +793,10 @@ async def run_longmemeval(args: argparse.Namespace) -> int:
 
         meter = Phase2aMeter(state, signature, settings, limit=int(args.budget_limit))
         base_cases_cp = CaseCheckpoint(state / "cases.jsonl", signature)
-        cp_file = state / ("cases_v2.jsonl" if args.retest_online_only else "cases.jsonl")
+        if run_tag:
+            cp_file = state / f"cases_{run_tag}.jsonl"
+        else:
+            cp_file = state / ("cases_v2.jsonl" if args.retest_online_only else "cases.jsonl")
         cases_cp = CaseCheckpoint(cp_file, signature)
         counter = TokenCounter(settings.token_encoding, calibrated=True)
         metrics = RoutedMetrics()
@@ -882,6 +890,7 @@ def main() -> int:
     parser.add_argument("--no-naive-rag", action="store_true")
     parser.add_argument("--no-scenes", action="store_true")
     parser.add_argument("--retest-online-only", action="store_true")
+    parser.add_argument("--run-tag", default="")
     parser.add_argument("--allow-custom-provider", action="store_true")
     return asyncio.run(run_longmemeval(parser.parse_args()))
 
