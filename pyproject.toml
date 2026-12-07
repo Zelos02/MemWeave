@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memweave"
-version = "4.9.1"
+version = "0.5.0"
 description = "Cross-session task memory and source auditing"
 requires-python = ">=3.11"
 dependencies = [

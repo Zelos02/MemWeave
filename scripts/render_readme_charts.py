@@ -1,4 +1,4 @@
-"""Render high-DPI architecture and benchmark charts for MemWeave v4.9.1 README."""
+"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.0 README."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ ROSE = "#E11D48"
 def render_benchmarks() -> Path:
     fig = plt.figure(figsize=(16.5, 11.2), dpi=240, facecolor=BG)
     fig.suptitle(
-        "MemWeave v4.9.1 · LoCoMo-100 公开长对话基准实测全景",
+        "MemWeave v0.5.0 · LoCoMo-100 公开长对话基准实测全景",
         fontsize=18,
         fontweight="bold",
         color=TEXT_DARK,
@@ -152,7 +152,7 @@ def render_benchmarks() -> Path:
         ("Full-Context\n(TTFT 10.7s)", 3347.9, 81.0, ROSE, 130, (-16, -28)),
         ("v4.4", 3188.0, 80.6, "#94A3B8", 70, (-24, 9)),
         ("v4.5.1", 1869.8, 82.0, "#60A5FA", 75, (10, -12)),
-        ("v4.6", 1607.5, 83.0, "#3B82F6", 90, (-34, -14)),
+        ("v4.6", 1607.5, 83.0, "#3B82F6", 90, (-12, -18)),
         ("v4.7.3", 1706.0, 87.0, BLUE, 105, (-46, -2)),
         ("v4.9.1 从零\n(88.0%, 3.15s)", 1787.1, 88.0, EMERALD, 155, (14, -15)),
         ("v4.9 零重建\n(89.0%, 2.45s)", 1765.0, 89.0, VIOLET, 165, (-110, 8)),
@@ -292,13 +292,13 @@ def render_benchmarks() -> Path:
         zorder=4,
     )
     ax4.add_patch(card)
-    ax4.text(5.85, 3.25, "v4.9.1 端到端可复现核心指标", fontsize=9.1, fontweight="bold", color=TEXT_DARK, zorder=5)
+    ax4.text(5.85, 3.25, "v0.5.0 核心实测与可复现指标", fontsize=9.1, fontweight="bold", color=TEXT_DARK, zorder=5)
     summary_lines = [
-        "• 未测 86 题：90.7% (从零) / 91.9% (零重建)",
-        "• 注入命中率：63.0% → 70.9% (+7.9pp)",
-        "• 误拉黑原话：conv-26 -84% · conv-41 -91%",
+        "• LoCoMo 未测 86 题：90.7% (从零) / 91.9% (零重建)",
+        "• LongMemEval-S (10 题)：80.0% vs RAG 60.0% (+20pp)",
+        "• 离线巩固优化：conv-26 Token -60.4% · 调用 -71.5%",
         "• 淘汰值污染：0.0% · 保护资产校验：100%",
-        "• 全量回归：658 passed, 0 failed (双后端)",
+        "• 全量回归：666+ passed, 0 failed (双后端对等)",
     ]
     for i, line in enumerate(summary_lines):
         ax4.text(5.85, 3.85 + i * 0.51, line, fontsize=8.0, color=TEXT_MUTED, zorder=5)
@@ -383,14 +383,14 @@ def render_architecture() -> Path:
     ax.axis("off")
 
     # Header
-    ax.text(0.5, 0.964, "MemWeave v4.9.1 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
+    ax.text(0.5, 0.964, "MemWeave v0.5.0 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
     ax.text(0.5, 0.924, "零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 turn_id 可审计 · 均题 ≤ 1,800 Token", ha="center", va="center", fontsize=10.2, color=TEXT_MUTED)
 
     # ── Left: Access & Control Plane ────────────────────────────────────────
     _container(ax, 0.018, 0.115, 0.188, 0.770, "接入与控制平面", fc=PANEL_BG, ec=BORDER)
     _box(ax, 0.030, 0.695, 0.164, 0.130, "MemWeave Studio", ["白盒证据与评分面板", "冲突版本链可视化", "L0–L3 预算仪表盘"], fc="#FFFFFF", ec=BLUE, title_color=BLUE)
     _box(ax, 0.030, 0.525, 0.164, 0.138, "REST / SSE + SDK", ["POST /api/v1/chat", "同步 / 异步 Python SDK", "零依赖 httpx 聚合"], fc="#FFFFFF", ec=BLUE, title_color=BLUE)
-    _box(ax, 0.030, 0.355, 0.164, 0.138, "MCP Server (7 工具)", ["Streamable HTTP /mcp", "stdio 本地进程接入", "透传 profile_id"], fc="#FFFFFF", ec=AMBER, title_color=AMBER)
+    _box(ax, 0.030, 0.355, 0.164, 0.138, "MCP v2 (10 工具 + 插件)", ["Streamable HTTP /mcp", "stdio 无锁桥 + 默认 Scope", "Claude/Cursor/Antigravity"], fc="#FFFFFF", ec=AMBER, title_color=AMBER)
     _box(ax, 0.030, 0.145, 0.164, 0.175, "安全与多场景隔离", ["Bearer 鉴权 + 租户白名单", "general / academic / coding", "支持自定义 JSON Profile", "/healthz 探针免鉴权"], fc="#FFFFFF", ec=SLATE, title_color=TEXT_DARK)
 
     # ── Top-Center: Online Retrieval & L0–L3 Context Engine ─────────────────
@@ -431,13 +431,13 @@ def render_architecture() -> Path:
     _box(
         ax, 0.246, 0.138, 0.232, 0.235,
         "Outbox 批整理与原子防误淘汰",
-        ["两阶段 Outbox + CAS 乐观锁 (409 防乱序)", "extract_batch + decide_batch (temp=0.0)", "fact 合并 ≤220 字符上限，超长原子 ADD", "task_state / preference / 显式替换严格 UPDATE", "conv-26/41 误拉黑原话降 84%–91%"],
+        ["两阶段 Outbox + CAS 乐观锁 (409 防乱序)", "extract/decide 批处理 + 异常自动二分容错", "fact 快路径 ADD + 跨短会话批合并", "离线巩固 Token -60.4% · 调用 -71.5%", "conv-26/41 误拉黑原话降 84%–91%"],
         fc="#FFFFFF", ec=AMBER, title_color=AMBER,
     )
     _box(
         ax, 0.502, 0.138, 0.228, 0.235,
         "离线实体档案 + 会话情景综合",
-        ["Grounded Entity Dossiers (≤220 tok/实体)", "Grounded Session Scenes / MemScenes (≤160)", "逐条强制校验 memory_ids / turn_refs 溯源", "记忆变更自动标脏 dirty=1 + 在线二次净化", "MemScene 同步写入双后端稠密向量索引"],
+        ["Grounded Entity Dossiers (≤220 tok/实体)", "MemScenes 批量综合 (batch_sessions=5)", "逐条强制校验 memory_ids / turn_refs 溯源", "记忆变更自动标脏 dirty=1 + 在线二次净化", "MemScene 同步写入双后端稠密向量索引"],
         fc="#FFFFFF", ec=VIOLET, title_color=VIOLET,
     )
 
@@ -473,7 +473,7 @@ def render_architecture() -> Path:
     # Footer bar
     ax.text(
         0.5, 0.052,
-        "MemWeave v4.9.1 · LoCoMo-100 端到端从零复现 88/100（留出集 conv-41 90.0% · 多跳 90.5% · 时态/拒答双 100%）| 零重建 89/100（未测 91.9% · TTFT P95 2.45s）",
+        "MemWeave v0.5.0 · LoCoMo-100 从零复现 88/100（留出 conv-41 90.0% · 多跳 90.5%）| LongMemEval-S 80.0% (+20pp vs RAG) | 离线巩固 -60.4%",
         ha="center", va="center", fontsize=9.1, fontweight="bold", color=BLUE,
         bbox={"boxstyle": "round,pad=0.45", "facecolor": BLUE_LIGHT, "edgecolor": BLUE, "linewidth": 1.0},
     )
