@@ -96,6 +96,15 @@ def contains_retraction(text: str) -> bool:
     return bool(_RETRACT.search(_NEGATED_FORGET.sub("", text)))
 
 
+def is_question_only_turn(text: str) -> bool:
+    """Return True when the entire non-header user turn consists only of questions with no retraction."""
+    body = _RECORDED_PREFIX.sub("", text.strip(), count=1).strip()
+    if not body or contains_retraction(body) or contains_rule_override(body):
+        return False
+    sentences = [span.text.strip() for span in user_sentences(body) if span.text.strip()]
+    return bool(sentences) and all(assertion_stance(sentence) == "question" for sentence in sentences)
+
+
 def is_chitchat_turn(text: str) -> bool:
     body = _RECORDED_PREFIX.sub("", text.strip(), count=1)
     if not 0 < len(body) <= 45 or contains_retraction(body):

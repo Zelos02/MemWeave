@@ -287,6 +287,27 @@ async def _prepare(
     ]
     active_slots = [item for item in reversed(active) if item.slot_key and item.visibility == candidate.visibility]
     scored = {item.memory_id: item for item in evidence}
+    if candidate.memory_type == "fact" and candidate.intent == "assert":
+        evidence_text = f"{candidate.source_quote or ''}\n{candidate.content}"
+        if not _FACT_REPLACEMENT.search(evidence_text):
+            near_dups = []
+            seen_dup: set[str] = set()
+            for item in [*ranked_slots, *active_slots]:
+                if item.memory_id in seen_dup:
+                    continue
+                hit = scored.get(item.memory_id)
+                dense = (hit.dense_score or 0) if hit is not None else 0
+                if item.content == candidate.content or dense >= HIGH_SIMILARITY:
+                    seen_dup.add(item.memory_id)
+                    near_dups.append(item)
+                    if len(near_dups) == FACT_ALIAS_LIMIT:
+                        break
+            if not near_dups:
+                return replace(plan, similar=[], quick=Choice(action="ADD", reason="无替换信号且无高相似重复事实，快速原子新增。"))
+            return replace(plan, similar=near_dups)
+        similar = _precise_aliases(candidate, [*ranked_slots, *active_slots], scored)
+        quick = None if similar else Choice(action="ADD", reason="替换信号未命中同类型相似活跃事实，快速新增。")
+        return replace(plan, similar=similar, quick=quick)
     if large and candidate.memory_type not in CORE_TYPES and candidate.intent == "assert":
         similar = _precise_aliases(candidate, [*ranked_slots, *active_slots], scored)
         quick = None if similar else Choice(action="ADD", reason="大库无高相似同类型活跃记忆，快速新增。")

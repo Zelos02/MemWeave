@@ -69,6 +69,8 @@ def _state_dir(mode: str) -> Path:
         return BENCHMARKS / "v4_9_rebuild2_state"
     if mode == "rebuild-v3":
         return BENCHMARKS / "v4_9_rebuild3_state"
+    if mode == "v5-track1a":
+        return BENCHMARKS / "v5_0_track1a_state"
     return BENCHMARKS / "v4_9_zerorebuild_state"
 
 
@@ -90,6 +92,12 @@ def _output_paths(mode: str) -> tuple[Path, Path, Path]:
             Path("eval/v4_9_rebuild3_conv26_results.json"),
             Path("eval/v4_9_rebuild3_locomo100_results.json"),
             Path("eval/v4_9_rebuild3_locomo100_report.md"),
+        )
+    if mode == "v5-track1a":
+        return (
+            Path("eval/v5_0_track1a_conv26_results.json"),
+            Path("eval/v5_0_track1a_locomo100_results.json"),
+            Path("eval/v5_0_track1a_locomo100_report.md"),
         )
     return (
         Path("eval/v4_9_zerorebuild_conv26_results.json"),
@@ -157,6 +165,7 @@ async def _rebuild_corpus(
     metrics: RoutedMetrics,
     *,
     consolidation_cap: int,
+    batch_max_turns: int = 16,
 ) -> dict:
     audit_file = state / f"{corpus_id}_consolidation_audit.json"
     if audit_file.is_file():
@@ -191,7 +200,7 @@ async def _rebuild_corpus(
         cfg = replace(
             public_settings(settings, authority),
             retrieval_limit=8,
-            batch_max_turns=16,
+            batch_max_turns=batch_max_turns,
             enable_episode_index=False,
             enable_query_expansion=False,
             enable_weak_rerank_qe=False,
@@ -706,10 +715,11 @@ async def run_v49(args) -> int:
 
         # Stage 1: conv-26
         if args.stage in (1, 0):
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
                 rebuild_audits["conv-26"] = await _rebuild_corpus(
                     state, "conv-26", cohorts["conv-26"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.stage1_limit, meter.charged + 360_000),
+                    batch_max_turns=28 if args.mode == "v5-track1a" else 16,
                 )
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-26")
@@ -798,13 +808,14 @@ async def run_v49(args) -> int:
             if "conv-26" not in dossier_audits:
                 dossier_audits["conv-26"] = json.loads((state / "conv-26_dossier_audit.json").read_text(encoding="utf-8"))
                 scene_audits["conv-26"] = json.loads((state / "conv-26_scene_audit.json").read_text(encoding="utf-8"))
-                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
+                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
                     rebuild_audits["conv-26"] = json.loads((state / "conv-26_consolidation_audit.json").read_text(encoding="utf-8"))
 
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"):
                 rebuild_audits["conv-41"] = await _rebuild_corpus(
                     state, "conv-41", cohorts["conv-41"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.total_limit, meter.charged + 580_000),
+                    batch_max_turns=28 if args.mode == "v5-track1a" else 16,
                 )
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-41")
@@ -828,7 +839,7 @@ async def run_v49(args) -> int:
             stats = build_v47_statistics(manifest, ordered_cases, v46, v451, v44)
             gates = _evaluate_v49_gates(
                 stats, bill, protection_after, dossier_audits, scene_audits,
-                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3") else None,
+                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a") else None,
             )
             for a in dossier_audits.values():
                 a.setdefault("zh_drift_rate", a["zh_drift_count"] / a["dossier_count"] if a.get("dossier_count") else 0.0)
@@ -884,7 +895,7 @@ async def run_v49(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3"), default="zero-rebuild")
+    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a"), default="zero-rebuild")
     parser.add_argument("--stage", type=int, choices=(0, 1, 2), default=0,
                         help="0=Stage 1 then Stage 2 if pass, 1=conv-26 only, 2=conv-41 + 100-Q report")
     parser.add_argument("--stage1-min-correct", type=int, default=46)

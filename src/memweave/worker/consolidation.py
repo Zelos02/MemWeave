@@ -12,14 +12,14 @@ from memweave.core.entities import merge_entity_mentions
 from memweave.core.extractor import UsageLedger, estimate_extract_input_tokens, extract_batch
 from memweave.core.memory import MemoryService
 from memweave.core.scenes import DEFAULT_MIN_SESSION_TURNS, SceneRefreshReport, SessionSceneSynthesizer
-from memweave.core.write_policy import is_chitchat_turn
+from memweave.core.write_policy import is_chitchat_turn, is_question_only_turn
 from memweave.llm import ConsolidationModel
 from memweave.profiles import Profile, ProfileCatalog, existing_slot_keys
 from memweave.schemas import Candidate, ConsolidationJob, Memory, MemoryWriteResult, Scope, TargetKind, TokenUsage, Turn
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
-EXTRACT_INPUT_SOFT_LIMIT = 7500
+EXTRACT_INPUT_SOFT_LIMIT = 9500
 
 
 class ConsolidationWorker:
@@ -180,6 +180,10 @@ class ConsolidationWorker:
             if is_chitchat_turn(job.source_turn.content):
                 ledger.record("extract_skipped", source_turn_id=job.source_turn.turn_id, source_turn_seq=job.source_turn_seq,
                               reason="chitchat")
+                await self._process(job, [], trace=trace)
+            elif len(jobs) > 1 and is_question_only_turn(job.source_turn.content):
+                ledger.record("extract_skipped", source_turn_id=job.source_turn.turn_id, source_turn_seq=job.source_turn_seq,
+                              reason="question_only")
                 await self._process(job, [], trace=trace)
             else:
                 informative.append(job)
