@@ -10,9 +10,17 @@ from memweave.core.compactor import Compactor
 from memweave.core.consolidator import PreparedDecisions, decide_batch, prepare_group_decisions, resolve_prepared_job
 from memweave.core.dossiers import DEFAULT_MAX_ENTITIES, DEFAULT_MIN_MEMORIES, DossierRefreshReport, EntityDossierSynthesizer
 from memweave.core.entities import merge_entity_mentions
-from memweave.core.extractor import UsageLedger, estimate_extract_input_tokens, extract_batch
+from memweave.core.extractor import (
+    UsageLedger, build_answering_question, estimate_extract_input_tokens, extract_batch,
+)
 from memweave.core.memory import MemoryService
-from memweave.core.scenes import DEFAULT_MIN_SESSION_TURNS, SceneRefreshReport, SessionSceneSynthesizer
+from memweave.core.scenes import (
+    DEFAULT_MAX_TOPICS,
+    DEFAULT_MIN_SESSION_TURNS,
+    DEFAULT_MIN_TOPIC_SESSIONS,
+    SceneRefreshReport,
+    SessionSceneSynthesizer,
+)
 from memweave.core.write_policy import is_chitchat_turn, is_question_only_turn
 from memweave.llm import ConsolidationModel
 from memweave.profiles import Profile, ProfileCatalog, existing_slot_keys
@@ -144,11 +152,21 @@ class ConsolidationWorker:
 
     async def refresh_session_scenes(
         self, scope: Scope, *, min_turns: int = DEFAULT_MIN_SESSION_TURNS, concurrency: int = 4,
-        embed: bool = True, batch_sessions: int = 1,
+        embed: bool = True, batch_sessions: int = 1, include_topics: bool = True,
     ) -> SceneRefreshReport:
         report = await self.scenes.refresh_dirty(
             scope, min_turns=min_turns, concurrency=concurrency, batch_sessions=batch_sessions,
         )
+        if include_topics:
+            try:
+                topic_report = await self.scenes.refresh_topic_clusters(scope)
+                report.refreshed.extend(topic_report.refreshed)
+                report.skipped.extend(topic_report.skipped)
+                report.failed.extend(topic_report.failed)
+                report.usage += topic_report.usage
+                report.tokens_by_session.update(topic_report.tokens_by_session)
+            except Exception:
+                logger.warning("Cross-session topic scene synthesis failed; single-session scenes were committed", exc_info=True)
         if embed:
             try:
                 if report.refreshed:
@@ -156,6 +174,23 @@ class ConsolidationWorker:
                 await self.memory.index_session_scenes(scope, None, force=False)
             except Exception:
                 logger.warning("Derived session scene vector update failed; authoritative scenes were committed", exc_info=True)
+        return report
+
+    async def refresh_topic_scenes(
+        self, scope: Scope, *, min_sessions: int = DEFAULT_MIN_TOPIC_SESSIONS,
+        max_topics: int = DEFAULT_MAX_TOPICS, force: bool = False, embed: bool = True,
+    ) -> SceneRefreshReport:
+        """Incrementally synthesize or refresh cross-session topic MemScenes from clean single-session scenes."""
+        report = await self.scenes.refresh_topic_clusters(
+            scope, min_sessions=min_sessions, max_topics=max_topics, force=force,
+        )
+        if embed:
+            try:
+                if report.refreshed:
+                    await self.memory.index_session_scenes(scope, report.refreshed, force=True)
+                await self.memory.index_session_scenes(scope, None, force=False)
+            except Exception:
+                logger.warning("Derived topic scene vector update failed; authoritative topic scenes were committed", exc_info=True)
         return report
 
     async def _refresh_scenes(self, scope: Scope) -> None:
@@ -201,11 +236,12 @@ class ConsolidationWorker:
         try:
             profile = self.profiles.resolve(profile_id)
             active_slots, recent_slots = await self._active_slot_hints(scope)
+            answering_questions = await self._answering_questions(scope, informative)
         except Exception as exc:
             await self._fail_extraction(informative, exc, ledger)
             return {}
         options = dict(profile=profile, active_slots=active_slots, recent_slots=recent_slots,
-                       include_temporal=self.enable_temporal_index)
+                       include_temporal=self.enable_temporal_index, answering_questions=answering_questions)
         candidates = {}
         extracted = []
         bisected_recorded: set[str] = set()
@@ -244,6 +280,18 @@ class ConsolidationWorker:
                 ledger.record("extract_skipped", source_turn_id=first.source_turn.turn_id, source_turn_seq=first.source_turn_seq,
                               reason="job_usage_not_recorded")
         return await self._process_group(extracted, candidates, trace=trace)
+
+    async def _answering_questions(self, scope: Scope, jobs: list[ConsolidationJob]) -> dict[str, str]:
+        reader = getattr(self.repo, "get_adjacent_turns", None)
+        if reader is None or not jobs:
+            return {}
+        turn_ids = [job.source_turn.turn_id for job in jobs]
+        adjacent = await asyncio.to_thread(reader, scope, turn_ids, window_before=3, window_after=0)
+        questions = {}
+        for turn_id in turn_ids:
+            if question := build_answering_question(adjacent.get(turn_id, ())):
+                questions[turn_id] = question
+        return questions
 
     async def _active_slot_hints(self, scope: Scope) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
         blocks, active = await asyncio.gather(

@@ -11,7 +11,13 @@ from memweave.core.budget import (
     L3_MULTI_SCENE_CAP,
     TokenCounter,
 )
-from memweave.core.query_expansion import needs_multi_evidence_tools, needs_multi_session_aggregation
+from memweave.core.memory import MULTI_SESSION_MAX_SCENES, MULTI_SESSION_RETRIEVAL_LIMIT
+from memweave.core.query_expansion import (
+    needs_cross_session_profile_aggregation,
+    needs_deep_multi_session,
+    needs_multi_evidence_tools,
+    needs_multi_session_aggregation,
+)
 from memweave.schemas import Memory, ScenePoint, SessionScene, SessionSceneSummary, Turn
 
 
@@ -191,5 +197,38 @@ def test_compact_memory_entry_shares_primary_untruncate_slack_parity_with_turns(
     assembler.add_archival(prompt, user_q, entries, {"t7": rank7_turn}, compact=True, multi_session=True)
     injected_mems = {e.memory_id for e in prompt.telemetry.injected if e.memory_id}
     assert "m7" in injected_mems
+
+
+def test_stage2a_deep_multi_session_dual_trigger_and_depth_constants():
+    # Dual trigger: counting/enumeration + explicit cross-session trait/career synthesis
+    assert needs_deep_multi_session("How many properties did I view before making an offer?") is True
+    assert needs_cross_session_profile_aggregation("What personality traits might Melanie say Caroline has?") is True
+    assert needs_cross_session_profile_aggregation("What attributes describe John?") is True
+    assert needs_cross_session_profile_aggregation("What job might Maria pursue in the future?") is True
+    assert needs_deep_multi_session("What attributes describe John?") is True
+    # Single-hop / date / simple fact questions MUST stay False (zero budget inflation)
+    assert needs_deep_multi_session("When did Caroline go to the LGBTQ support group?") is False
+    assert needs_deep_multi_session("What is Caroline's favorite color?") is False
+    assert needs_deep_multi_session("Where did Maria move from?") is False
+    assert MULTI_SESSION_RETRIEVAL_LIMIT == 14
+    assert MULTI_SESSION_MAX_SCENES == 5
+
+
+def test_stage2a_add_session_scenes_packs_five_uncovered_sessions():
+    counter = TokenCounter("cl100k_base")
+    assembler = Assembler(counter, max_tokens=4096, output_tokens=512)
+    user = _turn("u_q", "s_now", 99, "How many properties did I view before making an offer?")
+    prompt = assembler.assemble(user, [], [], [], [], [], [], strategy="memweave", allow_writes=False, query=user.content)
+    scenes = [
+        _scene(f"sc{i}", f"s{i}", f"Property Viewing {i}", f"Viewed property #{i} on Jan {i} and declined.")
+        for i in range(1, 7)
+    ]
+    before_l3 = prompt.telemetry.layers["L3"]
+    assembler.add_session_scenes(
+        prompt, user, scenes, max_scenes=MULTI_SESSION_MAX_SCENES, query=user.content, covered_session_ids={"s1"},
+    )
+    injected_sids = [e.session_id for e in prompt.telemetry.injected if e.kind == "scene"]
+    assert injected_sids == ["s2", "s3", "s4", "s5", "s6"]
+    assert prompt.telemetry.layers["L3"] - before_l3 <= L3_MULTI_SCENE_CAP
 
 

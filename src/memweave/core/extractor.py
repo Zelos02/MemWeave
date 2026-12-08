@@ -22,13 +22,14 @@ EXTRACT_PROMPT = """仅从用户本人陈述的独立分句提取可跨轮保留
 明确撤销已有偏好或任务状态，返回 intent="retract"、原 slot_key 和撤销原话，不设替代默认值。同一轮同槽合并。
 只返回 {"candidates":[...]}。每项含 memory_type（preference/task_state/fact/decision）、visibility（user/task/session）、slot_key、content、value、confidence（0–1）、intent（assert/retract）、source_turn_id、source_turn_seq、source_quote。
 照录来源 ID 和序号。source_quote 必填且必须是同轮 user_text 的连续原文，须支持值或撤销。字符串 value 必须是 source_quote 中的精确连续子串（不得改写、翻译或用省略号删节），数字可等价规范化。
+若提供只读 answering_question（紧邻前一轮向本轮说话人提出的问题），当本轮 user_text 直接回答该问题却省略了问句中的核心主题或对象（如暑期计划、领养流程、具体活动等）时，必须在 content 中显式补全该问句主题；严禁把 answering_question 改写成独立事实，严禁将其内容或另一说话人写入 source_quote、value 或 entities。若同轮 user_text 含 [Shared image caption: ...] 图片说明且与本轮陈述相关，应在 content 中一并写出图片中的关键文字或画面内容。
 保留改变事实含义的关键限定、动机、对象和关系，不补造推断。可跨轮保留的个人长期经历、活动或演出、习惯与爱好、用于解压或恢复的做法、作品或创作，以及对他人或关系的明确评价，优先用 fact 按原话分别提取并在 content 中完整自包含保留语境与动机，仅明确的长期通用偏好用 preference。只有原话明确支持时才记录这些类别；不要把问句、礼貌回应、假设或推测改写成事实。
 content 必须严格保持与 user_text 相同的主语言（英文原话用英文写 content，中文原话用中文写 content，禁止把英文原话翻译成中文）。有 original speaker 姓名时以姓名作 content 主语，勿用「用户」「你」「我」。有 Recorded session date 和昨天、上周或 last Saturday 等相对时间时，content 保留记录日期语境或换算的绝对日期或年份。引文和值仍按原话取证。
 仅用户长期通用偏好用 user，value 只取偏好本身。任务、项目或单件产物限制用 task_state/task，包括写作和实现约束。任务决定用 task。
 active_slots 提示已生效键，profile 为可选场景。清单外的已确认字段也提取。""" + SLOT_GUIDANCE + """
 无可保留内容返回 {"candidates":[]}。每项可附 entities 数组，最多 5 个核心实体或概念（人、地点、物品类别、项目等）。"""
 BATCH_PROMPT = EXTRACT_PROMPT + """
-turns 依会话顺序排列。逐轮独立判断，同槽跨轮分别返回，保留前一版本和更正，不跨轮迁移来源。"""
+turns 依会话顺序排列。逐轮独立判断，仅就本轮 user_text 的新陈述提取（可参考本轮 answering_question 补全 content 主题）；同槽跨轮分别返回，保留前一版本和更正，严禁跨轮迁移 source_turn_id、source_quote 或 value。"""
 _OCCURRENCE_HINT = "\n若原话明确支持事件发生日期或区间，候选可附 occurred_at 与 occurred_end（ISO 日期或年月）。"
 
 _CN_NUMBER_TRANSLATION = str.maketrans("〇兩壹贰貳叁參肆伍陆陸柒捌玖拾佰仟萬億點負", "零两一二二三三四五六六七八九十百千万亿点负")
@@ -43,6 +44,10 @@ _REPLY_EXCERPT_LIMIT = 600
 _FULL_SLOT_HINTS_LIMIT = 24
 _PROMPT_SLOT_LIMIT = 32
 _RECENT_SLOT_LIMIT = 8
+ANSWERING_QUESTION_CHAR_LIMIT = 200
+_RECORDED_HEADER = re.compile(r"^\[Recorded session date:[^\]]*\]\s*")
+_IMAGE_CAPTION_LINE = re.compile(r"\[Shared image caption:[^\]]*\]\s*")
+_QUESTION_SPLIT = re.compile(r"(?<=[。！？!?；;\n])|(?<=[.])(?=\s)")
 _HINT_SEPARATORS = re.compile(r"[_./-]+")
 
 
@@ -182,12 +187,44 @@ def useful_assistant_text(text: str) -> str:
     return unique_background_text(text)
 
 
-def turn_input(job: ConsolidationJob) -> dict:
+def extract_question_sentences(text: str, limit: int = ANSWERING_QUESTION_CHAR_LIMIT) -> str:
+    """Extract only trailing question sentence(s), stripping headers, captions, and statements."""
+    clean = _IMAGE_CAPTION_LINE.sub("\n", _RECORDED_HEADER.sub("", unique_background_text(text).strip(), count=1))
+    questions = [
+        part.strip()
+        for part in _QUESTION_SPLIT.split(clean)
+        if part.strip().endswith(("?", "？"))
+    ]
+    if not questions:
+        return ""
+    joined = " ".join(questions[-2:])
+    if len(joined) <= limit:
+        return joined
+    last = questions[-1]
+    return last[-limit:].lstrip() if len(last) > limit else last
+
+
+def build_answering_question(turns: Sequence) -> str:
+    """Return question sentence(s) from the immediately preceding same-session user turn, if any."""
+    for turn in reversed(turns):
+        if getattr(turn, "role", None) != "user":
+            continue
+        raw = getattr(turn, "content", "") or ""
+        if not raw.strip() or contains_rule_override(raw):
+            return ""
+        return extract_question_sentences(raw)
+    return ""
+
+
+def turn_input(job: ConsolidationJob, answering_question: str = "") -> dict:
     turn = job.source_turn
-    return {
+    item = {
         "source_turn_id": turn.turn_id, "source_turn_seq": turn.turn_seq,
         "user_text": unique_background_text(turn.content),
     }
+    if answering_question:
+        item["answering_question"] = answering_question
+    return item
 
 
 def _hint_terms(text: str) -> set[str]:
@@ -230,8 +267,10 @@ def prompt_active_slots(
 def _extract_request(
     jobs: list[ConsolidationJob], profile: Profile, active_slots: dict[str, list[str]],
     recent_slots: Sequence[tuple[str, str]], include_temporal: bool,
+    answering_questions: dict[str, str] | None = None,
 ) -> tuple[list[dict], dict, str, dict]:
-    inputs = [turn_input(job) for job in jobs]
+    questions = answering_questions or {}
+    inputs = [turn_input(job, questions.get(job.source_turn.turn_id, "")) for job in jobs]
     hints = {"active_slots": prompt_active_slots(active_slots, inputs, profile, recent_slots)}
     if view := profile.prompt_view():
         hints["profile"] = view
@@ -245,9 +284,12 @@ def estimate_extract_input_tokens(
     jobs: list[ConsolidationJob], count: Callable[[str], int], *,
     profile: Profile = GENERAL, active_slots: dict[str, list[str]] | None = None,
     recent_slots: Sequence[tuple[str, str]] = (), include_temporal: bool = False,
+    answering_questions: dict[str, str] | None = None,
 ) -> int:
     """Estimate the rendered extraction input, including the two message frames."""
-    _, _, prompt, payload = _extract_request(jobs, profile, active_slots or {}, recent_slots, include_temporal)
+    _, _, prompt, payload = _extract_request(
+        jobs, profile, active_slots or {}, recent_slots, include_temporal, answering_questions,
+    )
     return 13 + sum(count(part) for part in ("system", prompt, "user", json_text(payload)))
 
 
@@ -325,9 +367,12 @@ async def extract_batch(
     jobs: list[ConsolidationJob], ledger: UsageLedger, *,
     profile: Profile = GENERAL, active_slots: dict[str, list[str]] | None = None,
     recent_slots: Sequence[tuple[str, str]] = (), include_temporal: bool = False,
+    answering_questions: dict[str, str] | None = None,
 ) -> dict[int, list[Candidate]]:
     full_active_slots = {kind: list(keys) for kind, keys in (active_slots or {}).items()}
-    inputs, hints, prompt, payload = _extract_request(jobs, profile, full_active_slots, recent_slots, include_temporal)
+    inputs, hints, prompt, payload = _extract_request(
+        jobs, profile, full_active_slots, recent_slots, include_temporal, answering_questions,
+    )
     operation = "extract" if len(inputs) == 1 else "extract_batch"
     ledger.record("extract_request", operation=operation, inputs=inputs, hints=hints)
     result = await ledger.request(prompt, payload, operation)

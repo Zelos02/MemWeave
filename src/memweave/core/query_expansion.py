@@ -33,6 +33,13 @@ _MULTI_SESSION_AGGREGATION = re.compile(
     r"(?:过去|最近)一?(?:周|个月|年)",
     re.IGNORECASE,
 )
+_CROSS_SESSION_PROFILE_AGG = re.compile(
+    r"\b(?:personality\s+traits?|traits?\s+(?:might|would|does|do)|"
+    r"attributes?\s+(?:describe|characterize)|what\s+(?:attributes?|characteristics?|qualities|traits?)\b|"
+    r"what\s+(?:job|career|profession|field|fields?)\s+(?:might|would)\b[^?!.]{0,40}\b(?:pursue|choose|enter|fit|suit))\b|"
+    r"性格特点|性格特质|什么特质|哪些特质|适合什么职业|可能从事什么",
+    re.IGNORECASE,
+)
 _PLURAL_QUESTION = re.compile(
     r"\b(?:what|which)\s+(?!(?:is|was|does|has|did|do|have|are|were)\b)"
     r"(?:[a-z-]+\s+){0,2}([a-z-]+(?:/[a-z-]+)*s|people|children)"
@@ -83,6 +90,20 @@ def needs_multi_session_aggregation(query: str) -> bool:
     if _DATE_QUESTION.search(query):
         return False
     return bool(_MULTI_SESSION_AGGREGATION.search(query))
+
+
+def needs_cross_session_profile_aggregation(query: str) -> bool:
+    """Detect cross-session personality trait, attribute, or career-synthesis queries."""
+    if not query or not query.strip() or len(query) > _QUERY_LENGTH:
+        return False
+    if _DATE_QUESTION.search(query):
+        return False
+    return bool(_CROSS_SESSION_PROFILE_AGG.search(query))
+
+
+def needs_deep_multi_session(query: str) -> bool:
+    """Trigger Stage 2A intent-aware depth for counting/enumeration or cross-session trait synthesis."""
+    return needs_multi_session_aggregation(query) or needs_cross_session_profile_aggregation(query)
 
 
 def needs_multi_evidence_tools(query: str) -> bool:

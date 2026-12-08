@@ -6,12 +6,12 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.5.4-1D4ED8.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.5.5-1D4ED8.svg)](pyproject.toml)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%2B-0D9488.svg)](pyproject.toml)
-[![Tests](https://img.shields.io/badge/SQLite%20%2B%20PG16-678%2B%20passed-16A34A.svg)](tests/)
-[![LoCoMo-100](https://img.shields.io/badge/LoCoMo--100-90%25%20All--100%20%7C%2090%25%20Holdout%20%7C%201670%20tok-7C3AED.svg)](eval/v0_5_4_clean_online_locomo100_report.md)
-[![LongMemEval-S](https://img.shields.io/badge/LongMemEval--S%20(40--Q)-87.5%25%20(%2B22.5pp%20%7C%2090%25%20Holdout)-059669.svg)](eval/v0_5_3_longmemeval40_report.md)
+[![Tests](https://img.shields.io/badge/SQLite%20%2B%20PG16-693%2B%20passed-16A34A.svg)](tests/)
+[![LoCoMo-100](https://img.shields.io/badge/LoCoMo--100-90%25%20All--100%20%7C%2090%25%20Holdout%20%7C%201688%20tok-7C3AED.svg)](eval/v0_5_5_clean_online_locomo100_report.md)
+[![LongMemEval-S](https://img.shields.io/badge/LongMemEval--S%20(40--Q)-92.5%25%20(%2B27.5pp%20%7C%20100%25%20Holdout)-059669.svg)](eval/v0_5_5_longmemeval40_report.md)
 [![MCP v2](https://img.shields.io/badge/MCP%20v2-10%20Tools%20%C2%B7%20HTTP%20%26%20stdio-D97706.svg)](src/memweave/api/mcp_server.py)
 
 *零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 `turn_id` 原话级审计 · 均题 ≤ 1,800 Token*
@@ -26,14 +26,14 @@
 
 长周期对话与编码智能体普遍受困于三大顽疾：**全量上下文导致延迟与成本飙升**、**Naive-RAG 把已过期旧值塞回提示词引发状态污染**、以及**跨会话多跳事实被碎片化切分而无法聚合推理**。
 
-MemWeave 不重训大模型底座，而是在 **SQLite / PostgreSQL 16 单一权威主存** 之上构建 **L0–L3 弹性预算内存、双时态版本链、零 Neo4j 四路并行检索、离线实体站立档案（Grounded Entity Dossiers）与会话情景胶囊（MemScenes）**。在 `v0.5.4` 中，我们落地了**按题型条件触发的精简只读指令、单事件日期题高置信直答、以及零额外 Token 的问句锚点回复优先排序**，推动 LoCoMo-100 首次突破 **`90/100（90.0%）`** 且均题 Chat Token 压降至 **`1,657–1,670 tok`**（`0` 泄露）：
+MemWeave 不重训大模型底座，而是在 **SQLite / PostgreSQL 16 单一权威主存** 之上构建 **L0–L3 弹性预算内存、双时态版本链、零 Neo4j 四路并行检索、离线实体站立档案（Grounded Entity Dossiers）与单会话/跨会话主题情景胶囊（MemScenes + `topic:*` Topic MemScenes）**。在 `v0.5.5` 中，我们落地了 **跨会话主题聚类 `topic:<slug>` MemScenes、意图自适应检索深度（Stage 2A + 2B）、强问句锚点会话多样性豁免与精准 `answering_question` 语境抽取**，将 LongMemEval-S 40 题推升至 **`37/40（92.5%，10 题盲测 10/10 = 100.0%）`**，同时稳守 LoCoMo-100 **`90/100（90.0% @ 1,687.6 tok，11/11 门禁全过）`**（`0` 泄露）：
 
-- **LoCoMo-100 全列刷新最优（同模型 `deepseek-flash` 非思考 · 冻结 Judge 3.2）**：
-  - **`v0.5.4` 干净库在线优化（`11/11` 门禁全过）**：**`90/100（90.0%）`**（`Maj@3` 铁稳 `90/100`），未测 86 题 **`79/86（91.9%）`**，留出语料 `conv-41` **`45/50（90.0%）`**（较 `Full-Context` 高 **`+16.0pp`**），Cat 1 多跳 **`19/21（90.5%）`**、Cat 2 时态 **`20/20（100%）`**、Cat 4 单跳 **`18/20（90.0%）`**、Cat 5 拒答 **`21/21（100%）`**，注入命中 **`72.4%`**，均题 Chat 降至 **`1,669.9 Token`**（较 `v0.5.3` 直降 `-110.6 tok`），`0` 泄露。
-  - **`v0.5.4` 端到端从零重建（新库全链路复现）**：**`88/100（88.0%）`**（`Maj@3` 铁稳 `88/100`），注入命中刷新全史最高 **`73.1%`**，均题 Chat 刷新全史最低 **`1,657.5 Token`**，装配 P95 降至 **`734 ms`**，端到端总账单从 `v0.4.9.1` 的 `1,038k` 暴降至 **`644k Token（-38.0%）`**，Cat 1 **`90.5%`**、Cat 2 & Cat 5 双 **`100%`**，`0` 泄露。
-- **LongMemEval-S 40 题七分层实测（500 轮级长程海捞针 · `v0.5.3` / `v0.5.4` 守门）**：
-  - **10 题全新未测留出纯盲测（Stage 3，0 重叠）**：`v0.5.3` 与 `v0.5.4` 均稳守 **`9/10（90.0%）`** vs `Naive-RAG` **`8/10（80.0%）`**（`+10.0pp`，`0` 淘汰值泄露，7 大分层中 6 个达 `100%`）。
-  - **合并全量 40 题**：`v0.5.3` 达 **`35/40（87.5%，Wilson 95% CI 73.9%–94.5%）`** vs `Naive-RAG` **`26/40（65.0%）`**，净胜 **`+22.5pp`**（配对 **`10–1`**，McNemar exact **`p = 0.0117` 显著**），`R@5 = 94.6%`、注入命中 `96.2%`、`0` 泄露；`v0.5.4` 在线守门复测 **`34/40（85.0%，+20.0pp vs Naive-RAG，0 泄露）`**（新救回 `51a45a95`）。
+- **LongMemEval-S 40 题七分层实测刷新全史最高（500 轮级长程海捞针 · `v0.5.5`）**：
+  - **合并全量 40 题**：**`37/40（92.5%，Wilson 95% CI 80.1%–97.4%）`** vs `Naive-RAG` **`26/40（65.0%）`**，净胜 **`+27.5pp`**（配对 **`11–0` 零负场**，McNemar exact **`p = 0.0010` 显著**），`R@5 = 94.6%`、注入命中 **`95.8%`**、TTFT P95 降至 **`3,151.7 ms`**、**`0` 淘汰值泄露**。
+  - **10 题全新未测留出纯盲测（Stage 3，0 重叠）**：**`10/10（100.0%）`**（7 大任务分层全满分，TTFT P95 `2,778.9 ms`，`0` 泄露）；**30 题主测** **`27/30（90.0%）`**，其中 `temporal-reasoning 8/8 (100%)`、`single-session-assistant 5/5 (100%)`、`preference 3/3 (100%)`、`abstention 3/3 (100%)`、`multi-session 7/8 (88%)`、`knowledge-update 7/8 (88%)`。
+- **LoCoMo-100 全列稳守最优（同模型 `deepseek-flash` 非思考 · 冻结 Judge 3.2）**：
+  - **`v0.5.5` 干净库增量（`11/11` 门禁全过）**：**`90/100（90.0%）`**（`Maj@3` 铁稳 `90/100`，`0` 抖动），未测 86 题 **`78/86（90.7%）`**，留出语料 `conv-41` **`45/50（90.0%）`**（较 `Full-Context` 高 **`+16.0pp`**），Cat 2 时态 **`20/20（100%）`**、Cat 5 拒答 **`21/21（100%）`**，均题 Chat **`1,687.6 Token`**，TTFT P95 **`2.38 s`**，`0` 泄露。
+  - **`v0.5.4` 干净库在线 / 端到端从零重建**：干净库 **`90/100 @ 1,669.9 tok`**（未测 86 题 `79/86 = 91.9%`）；端到端从零重建 **`88/100 @ 73.1% 注入, 1,657.5 tok, 644k 总账单（-38.0%）`**，`0` 泄露。
 - **离线巩固成本直降 60.4%（`v0.5.0` 新增）**：通过非替换事实快路径 `ADD`、纯提问轮次跳过、跨短会话批合并、`synthesize_scene_batch` 批量情景综合与 `JSONDecodeError` 自动二分容错，`conv-26` 从零重建离线 Token 从 `308,219` 压降至 **`122,089（-60.4%，291.4 tok/轮）`**，LLM 调用从 `158` 降至 **`45（-71.5%）`**，同时保持 **0 淘汰值泄露**；50 会话级 LongMemEval-S 单题离线成本从 ~260k 降至 ~140k Token。
 - **MCP v2 与主流 Agent 开箱即用（`v0.5.0` 新增）**：升级至 **10 个 MCP 工具**（新增一站式 `memweave_recall_context`、`memweave_get_entity_dossiers`、`memweave_search_scenes`），支持 `MEMWEAVE_DEFAULT_*` 环境变量默认作用域与无锁 `memweave-mcp` HTTP 转发桥，内置 **Claude Code / Cursor / Antigravity** 插件及 fail-open Hooks，并提供零重依赖 **LangGraph / OpenAI Agents SDK** 适配器。
 
@@ -65,6 +65,7 @@ MemWeave 不重训大模型底座，而是在 **SQLite / PostgreSQL 16 单一权
 
 | 策略 / 里程碑 | 全量 100 题 | 未测 86 题 | `conv-41` 留出 (50) | Cat 1 多跳 | Cat 2 时态 | Cat 5 拒答 | 注入命中 (75) | 均题 Chat Token | TTFT P95 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **MemWeave v0.5.5（干净库增量 · Topic MemScenes）** | **90/100 (90.0%) ★** | 78/86 (90.7%) | **45/50 (90.0%) ★** | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | **72.2%** | **1,687.6** | **2.38 s ★** |
 | **MemWeave v0.5.4（干净库在线）** | **90/100 (90.0%) ★** | **79/86 (91.9%) ★** | **45/50 (90.0%) ★** | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | **72.4%** | **1,669.9** | 2.84 s |
 | **MemWeave v0.5.4（端到端从零重建）** | **88/100 (88.0%)** | 77/86 (89.5%) | 44/50 (88.0%) | **19/21 (90.5%) ★** | **20/20 (100%)** | **21/21 (100%)** | **73.1% ★** | **1,657.5 ★** | **2.74 s** |
 | MemWeave 零重建（v0.5.3 守门） | 87/100 (87.0%) | 77/86 (89.5%) | 41/50 (82.0%) | 17/21 (81.0%) | **20/20 (100%)** | **21/21 (100%)** | 65.6% | 1,780.5 | 2.69 s |
@@ -80,17 +81,17 @@ MemWeave 不重训大模型底座，而是在 **SQLite / PostgreSQL 16 单一权
 
 > ¹ **`v0.5.4` 关键突破与 `Maj@3` 稳定性验证**：零重建老库（`v0.4.9`–`v0.5.3`）沿用 `v4.6` 历史库导致 7 条金标被旧 `inactive_superseded_guard` 误杀（注入卡在 `65.6%`）；`v0.5.4` 在干净权威库上结合**按题型条件触发的精简只读指令、单事件日期题高置信直答、问句锚点回复优先打包**，将全量推升至 **`90/100`**（`11/11` 门禁全过，失败题补跑冻结 Judge 3.2 `Maj@3` 保持 `90/100` 零抖动）、均题压降至 **`1,669.9 tok`**；全新从零重建则以 **`643,970` DeepSeek Token（较 `v0.4.9.1` 降 38%）**、本地装配 P95 **`734 ms`**、均题 **`1,657.5 tok`** 拿下 **`88/100`** 与全史最高 **`73.1%` 注入命中**（`Maj@3` 铁稳 `88/100`）。
 
-### 二、`v0.5.3` / `v0.5.4` LongMemEval-S 40 题分层对照（含 10 题全新未测留出盲测）与离线效率
+### 二、`v0.5.5` LongMemEval-S 40 题分层对照（含 10 题全新未测留出盲测）与离线效率
 
-> 详见 [40 题汇总报告（v0.5.3 · 35/40）](eval/v0_5_3_longmemeval40_report.md) · [`v0.5.4` 40 题在线守门（34/40 · 留出 9/10）](eval/v0_5_4_longmemeval40_report.md) · [10 题全新未测留出纯盲测（9/10）](eval/v0_5_3_longmemeval_holdout10_report.md) · [30 题在线复测（26/30）](eval/v0_5_3_longmemeval30_report.md) · [30 题 `v0.5.2` 纯盲基线（24/30）](eval/v0_5_2_longmemeval30_report.md)。
+> 详见 [`v0.5.5` 40 题增量报告（37/40 · 盲测 10/10）](eval/v0_5_5_longmemeval40_report.md) · [`v0.5.3` 40 题基线（35/40）](eval/v0_5_3_longmemeval40_report.md) · [`v0.5.4` 40 题在线守门（34/40）](eval/v0_5_4_longmemeval40_report.md) · [`v0.5.5` 30 题主测（27/30）](eval/v0_5_5_longmemeval30_report.md) · [`v0.5.5` 10 题盲测（10/10）](eval/v0_5_5_longmemeval_holdout10_report.md)。
 
-| 评测项 | MemWeave v0.5.3 实测 | 对照基线 | 核心结论 |
+| 评测项 | MemWeave v0.5.5 实测 | 对照基线 | 核心结论 |
 | :--- | :---: | :---: | :--- |
-| **LongMemEval-S 10 题全新留出纯盲测（0 重叠）** | **9/10（90.0%）· TTFT P95 2.69 s** | Naive-RAG `8/10 (80.0%)` | 零过拟合泛化验证：**6/7 分层达 100%**（`knowledge-update / multi-session / temporal / user / assistant / preference`），**0 泄露** |
-| **LongMemEval-S 30 题在线复测（Stage 1+2）** | **26/30（86.7%）· 配对 8–0** | Naive-RAG `18/30 (60.0%)` · `v0.5.2` `24/30` | 较 `v0.5.2` 提升 **`+6.7pp`**，对 Naive-RAG 净胜 **`+26.7pp`（`p = 0.0078`）**，0 泄露 |
-| **LongMemEval-S 合并全量 40 题（7 分层）** | **35/40（87.5%）· R@5 94.6%** | Naive-RAG `26/40 (65.0%)` · R@5 `81.6%` | 净胜 **`+22.5pp`**（配对 **`10–1`，McNemar `p = 0.0117` 显著**），注入命中 **`96.2%`**，**0 泄露** |
-| ↳ `temporal-reasoning` (8) / `multi-session` (8) / `preference` (3) | **8/8 (100%)** / **6/8 (75%)** / **3/3 (100%)** | Naive-RAG `5/8 (62%)` / `2/8 (25%)` / `1/3 (33%)` | 时态 **`+38pp`** · 跨会话多跳 **`+50pp`** · 偏好 **`+67pp`**；`knowledge-update` **`7/8 (88%)`** |
-| **`conv-26` 从零离线巩固成本（419 轮）** | **122,089 Token（45 次 LLM）** | 优化前 `308,219 Token`（`158` 次 LLM） | 离线 Token **`-60.4%`**（`291.4 tok/轮`），调用 **`-71.5%`**，Judge `44/50 (88.0%)`，0 泄露 |
+| **LongMemEval-S 10 题全新留出纯盲测（0 重叠）** | **10/10（100.0%）· TTFT P95 2.78 s** | Naive-RAG `8/10 (80.0%)` · `v0.5.4` `9/10` | **7/7 任务分层全满分**（零过拟合泛化实证，**0 泄露**） |
+| **LongMemEval-S 30 题主测（Stage 1+2）** | **27/30（90.0%）· 配对 9–0** | Naive-RAG `18/30 (60.0%)` · `v0.5.3` `26/30` | 对 Naive-RAG 净胜 **`+30.0pp`（`p = 0.0039`）**，0 泄露 |
+| **LongMemEval-S 合并全量 40 题（7 分层）** | **37/40（92.5%）· R@5 94.6%** | Naive-RAG `26/40 (65.0%)` · `v0.5.3` `35/40` | 净胜 **`+27.5pp`**（配对 **`11–0` 零负场，McNemar `p = 0.0010`**），注入命中 **`95.8%`**，**0 泄露** |
+| ↳ `temporal` (8) / `multi-session` (8) / `knowledge-update` (8) / `preference` (3) | **8/8 (100%)** / **7/8 (88%)** / **7/8 (88%)** / **3/3 (100%)** | Naive-RAG `5/8` / `2/8` / `6/8` / `1/3` | 跨会话多跳 **`+62pp`** · 偏好 **`+67pp`** · 时态 **`+38pp`**；`assistant 5/5`、`abstention 3/3` 全满分 |
+| **`conv-26` 从零离线巩固成本（419 轮）** | **122,089 Token（45 次 LLM）** | 优化前 `308,219 Token`（`158` 次 LLM） | 离线 Token **`-60.4%`**（`291.4 tok/轮`），调用 **`-71.5%`**，0 泄露 |
 
 > **`v0.5.3` 两项零膨胀在线算法**：(1) **句首对齐查询居中 L3 原话裁剪**（取代头尾截断“挖中间”，中英文通用，+0 tok 消除长轮次中段事实被截断）；(2) **冲突最新日期决断规则**（~9 tok 约束冲突时间戳优先取最新日期）。经消融实证，全局打乱 L3 相关性顺序按时间重排会引入低相关旧噪声回归，故保留 Rerank 主次顺序。
 

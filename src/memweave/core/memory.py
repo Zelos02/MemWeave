@@ -28,9 +28,14 @@ from .entities import _singular, extract_local_entities
 from .episodes import EpisodeMatch, build_episodes
 from .graph import GRAPH_CHANNEL_LIMIT, Target, personalize_entity_graph
 from .query_expansion import (
-    _DATE_QUESTION, needs_entity_dossier, needs_multi_evidence_tools, needs_multi_session_aggregation,
+    _DATE_QUESTION,
+    needs_cross_session_profile_aggregation,
+    needs_entity_dossier,
+    needs_multi_evidence_tools,
+    needs_multi_session_aggregation,
 )
 from .router import route_query
+from .scenes import is_topic_scene
 from .source import _RECORDED_HEADER, is_assistant_turn, memory_rerank_text
 from .temporal import (
     datetime_to_ms, extract_temporal_mentions, recorded_datetime, resolve_temporal_query,
@@ -52,12 +57,20 @@ TEMPORAL_EXTRA_RERANK_SLOTS = 6
 EPISODE_EXTRA_RERANK_SLOTS = 6
 EPISODE_CHANNEL_LIMIT = 18
 EPISODE_ASSEMBLY_LIMIT = 2
+EPISODE_RERANK_MIN_SCORE = 0.62
+EPISODE_RERANK_TOP1_RATIO = 0.68
 SCENE_CHANNEL_LIMIT = 8
 SCENE_RERANK_LIMIT = 4
-MULTI_SESSION_SCENE_RERANK_LIMIT = 6
-MULTI_SESSION_MAX_SCENES = 3
+MULTI_SESSION_RETRIEVAL_LIMIT = 14
+MULTI_SESSION_SCENE_RERANK_LIMIT = 8
+MULTI_SESSION_MAX_SCENES = 5
 SCENE_RERANK_MIN_SCORE = 0.48
 SCENE_RERANK_TOP1_RATIO = 0.58
+TOPIC_SCENE_RERANK_MIN_SCORE = 0.38
+TOPIC_SCENE_RERANK_TOP1_RATIO = 0.45
+PROFILE_TOPIC_RERANK_MIN_SCORE = 0.50
+PROFILE_TOPIC_RERANK_TOP1_RATIO = 0.62
+TOPIC_SCENE_RESERVED_SLOTS = 4
 EXPANSION_EXTRA_RERANK_SLOTS = 6
 EXPANSION_ASSEMBLY_LIMIT = 2
 EXPANSION_PROTECTED_PRIMARIES = 2
@@ -132,6 +145,17 @@ def _merge_turn_pairs(ranked: list[Evidence], pairs: dict[str, Turn]) -> list[Ev
     return merged
 
 
+def _is_strong_question_anchor(item: Evidence, sources: dict[str, Turn]) -> bool:
+    source = sources.get(item.turn_id) if item.kind == "turn" else None
+    score = item.rerank_score
+    return (
+        source is not None and source.content.rstrip().endswith(("?", "？"))
+        and score is not None and isfinite(score) and score >= ADJACENT_QUESTION_MIN_SCORE
+        and item.fts_rank is not None and item.fts_rank <= ADJACENT_QUESTION_CHANNEL_RANK
+        and item.dense_rank is not None and item.dense_rank <= ADJACENT_QUESTION_CHANNEL_RANK
+    )
+
+
 def _diversify_sessions(ranked: list[Evidence], sources: dict[str, Turn]) -> list[Evidence]:
     if len({sources[item.turn_id].session_id for item in ranked if item.turn_id in sources}) < 2:
         return ranked
@@ -141,8 +165,11 @@ def _diversify_sessions(ranked: list[Evidence], sources: dict[str, Turn]) -> lis
         if source is not None:
             count = session_counts.get(source.session_id, 0)
             score = item.rerank_score
-            keep = (rank <= SESSION_RERANK_KEEP and score is not None and isfinite(score)
-                    and score >= SESSION_RERANK_MIN_SCORE)
+            keep = (
+                (rank <= SESSION_RERANK_KEEP and score is not None and isfinite(score)
+                 and score >= SESSION_RERANK_MIN_SCORE)
+                or _is_strong_question_anchor(item, sources)
+            )
             if count >= SESSION_FIRST_PASS_LIMIT and not keep:
                 deferred.append(item)
                 continue
@@ -157,16 +184,11 @@ def _promote_question_anchor(
     """Keep one strongly matched original question close enough to expand its reply."""
     for index in range(ADJACENT_ANCHOR_LIMIT, min(len(ranked), ADJACENT_QUESTION_SCAN_LIMIT)):
         item = ranked[index]
-        source = raw.get(item.turn_id) if item.kind == "turn" else None
-        score = item.rerank_score
-        if (source is not None and source.content.rstrip().endswith(("?", "？"))
-                and score is not None and isfinite(score) and score >= ADJACENT_QUESTION_MIN_SCORE
-                and item.fts_rank is not None and item.fts_rank <= ADJACENT_QUESTION_CHANNEL_RANK
-                and item.dense_rank is not None and item.dense_rank <= ADJACENT_QUESTION_CHANNEL_RANK):
+        if _is_strong_question_anchor(item, raw):
             slot = ADJACENT_ANCHOR_LIMIT - 1
             if trace is not None:
                 trace.append(EvidenceTrace(stage="adjacent_question_anchor", disposition="observed", rank=slot + 1,
-                                           turn_id=item.turn_id, rerank_score=score))
+                                           turn_id=item.turn_id, rerank_score=item.rerank_score))
             return [*ranked[:slot], item, *ranked[slot:index], *ranked[index + 1:]]
     return ranked
 
@@ -498,12 +520,15 @@ class MemoryService:
         dense_hits: Sequence[SceneVectorHit],
         trace: list[EvidenceTrace] | None = None,
         limit: int = SCENE_RERANK_LIMIT,
+        include_topics: bool = False,
     ) -> list[SessionScene]:
         """Fuse lexical + dense scene hits, verify active turn provenance (0% obsolete leaks), return top candidates."""
         try:
             by_id: dict[str, SessionScene] = {}
             fts_ranks: dict[str, int] = {}
             for rank, scene in enumerate(lexical_scenes, start=1):
+                if not include_topics and is_topic_scene(scene):
+                    continue
                 if before_seq is not None and scene.end_turn_seq >= before_seq:
                     continue
                 if scene.scene_id not in fts_ranks:
@@ -517,12 +542,14 @@ class MemoryService:
 
             missing_dense = [sid for sid in dense_ranks if sid not in by_id]
             all_clean: list[SessionScene] | None = None
-            if missing_dense or len(by_id) < limit:
-                all_clean = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
-                clean_by_id = {
-                    s.scene_id: s for s in all_clean
-                    if before_seq is None or s.end_turn_seq < before_seq
-                }
+            if include_topics or missing_dense or len(by_id) < limit:
+                raw_clean = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
+                all_clean = [
+                    s for s in raw_clean
+                    if (include_topics or not is_topic_scene(s))
+                    and (before_seq is None or s.end_turn_seq < before_seq)
+                ]
+                clean_by_id = {s.scene_id: s for s in all_clean}
                 for sid in missing_dense:
                     if sid in clean_by_id:
                         by_id[sid] = clean_by_id[sid]
@@ -538,20 +565,33 @@ class MemoryService:
 
             ordered = sorted(by_id.values(), key=lambda s: (-rrf_scores.get(s.scene_id, 0.0), -s.end_turn_seq))
 
-            if len(ordered) < limit and all_clean is not None:
+            if all_clean is not None:
                 mentions = [m.norm_key for m in extract_local_entities(query) if len(m.norm_key) >= 2]
                 seen_ids = {s.scene_id for s in ordered}
-                for scene in all_clean:
-                    if scene.scene_id in seen_ids:
-                        continue
-                    if before_seq is not None and scene.end_turn_seq >= before_seq:
-                        continue
-                    lowered = scene.content.casefold()
-                    if not mentions or any(key in lowered for key in mentions):
-                        ordered.append(scene)
-                        seen_ids.add(scene.scene_id)
-                    if len(ordered) >= max(limit * 2, 8):
-                        break
+                if include_topics:
+                    topic_extras = [s for s in all_clean if is_topic_scene(s) and s.scene_id not in seen_ids]
+                    if topic_extras:
+                        query_terms = set(index_terms(query))
+                        topic_extras.sort(
+                            key=lambda s: (
+                                -sum(1 for key in mentions if key in s.content.casefold()),
+                                -len(query_terms & set(index_terms(s.content))),
+                                -s.end_turn_seq,
+                            ),
+                        )
+                        for scene in topic_extras:
+                            ordered.append(scene)
+                            seen_ids.add(scene.scene_id)
+                if len(ordered) < limit:
+                    for scene in all_clean:
+                        if scene.scene_id in seen_ids:
+                            continue
+                        lowered = scene.content.casefold()
+                        if not mentions or any(key in lowered for key in mentions):
+                            ordered.append(scene)
+                            seen_ids.add(scene.scene_id)
+                        if len(ordered) >= max(limit * 2, 8):
+                            break
         except Exception:
             logger.warning("Session scene read unavailable; proceeding without scenes", exc_info=True)
             return []
@@ -564,7 +604,8 @@ class MemoryService:
             await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, all_turn_ids)
             if all_turn_ids else set()
         )
-        clean: list[SessionScene] = []
+        valid_regular: list[SessionScene] = []
+        valid_topics: list[SessionScene] = []
         stale_sids: list[str] = []
         for scene in ordered:
             if not scene.summary_json.points or not scene.source_turn_ids:
@@ -579,11 +620,19 @@ class MemoryService:
                         session_id=scene.session_id,
                     ))
                 continue
-            clean.append(scene)
-            if len(clean) >= limit:
-                break
+            if is_topic_scene(scene):
+                valid_topics.append(scene)
+            else:
+                valid_regular.append(scene)
         if stale_sids:
             await asyncio.to_thread(self.repo.mark_session_scenes_dirty, scope, stale_sids)
+        if not include_topics or not valid_topics:
+            return valid_regular[:limit]
+        reserved_topics = valid_topics[:min(TOPIC_SCENE_RESERVED_SLOTS, limit)]
+        remaining = max(0, limit - len(reserved_topics))
+        clean = [*reserved_topics, *valid_regular[:remaining]]
+        if len(clean) < limit:
+            clean.extend(valid_topics[len(reserved_topics):len(reserved_topics) + (limit - len(clean))])
         return clean
 
     @staticmethod
@@ -593,10 +642,17 @@ class MemoryService:
         top1_score: float,
         max_scenes: int,
         trace: list[EvidenceTrace] | None = None,
+        allow_topic_boost: bool = False,
+        strict_topic_cutoff: bool = False,
     ) -> list[SessionScene]:
-        cutoff = max(SCENE_RERANK_MIN_SCORE, top1_score * SCENE_RERANK_TOP1_RATIO)
-        selected: list[SessionScene] = []
+        base_cutoff = max(SCENE_RERANK_MIN_SCORE, top1_score * SCENE_RERANK_TOP1_RATIO)
+        if strict_topic_cutoff:
+            topic_cutoff = max(PROFILE_TOPIC_RERANK_MIN_SCORE, top1_score * PROFILE_TOPIC_RERANK_TOP1_RATIO)
+        else:
+            topic_cutoff = max(TOPIC_SCENE_RERANK_MIN_SCORE, top1_score * TOPIC_SCENE_RERANK_TOP1_RATIO)
+        passing: list[tuple[int, SessionScene, float]] = []
         for rank, (scene, score) in enumerate(scored, start=1):
+            cutoff = topic_cutoff if (allow_topic_boost and is_topic_scene(scene)) else base_cutoff
             if not isfinite(score) or score < cutoff:
                 if trace is not None:
                     trace.append(EvidenceTrace(
@@ -605,7 +661,30 @@ class MemoryService:
                         session_id=scene.session_id, rank=rank, rerank_score=score,
                     ))
                 continue
-            if len(selected) < max_scenes:
+            passing.append((rank, scene, score))
+
+        if not passing or max_scenes <= 0:
+            return []
+
+        if allow_topic_boost:
+            topic_reserve = min(2 if max_scenes >= 3 else 1, max_scenes)
+            passing_topics = [item for item in passing if is_topic_scene(item[1])]
+            chosen_ids = {item[1].scene_id for item in passing_topics[:topic_reserve]}
+            chosen = list(passing_topics[:topic_reserve])
+            for item in passing:
+                if len(chosen) >= max_scenes:
+                    break
+                if item[1].scene_id not in chosen_ids:
+                    chosen.append(item)
+                    chosen_ids.add(item[1].scene_id)
+            chosen.sort(key=lambda item: item[0])
+        else:
+            chosen = passing[:max_scenes]
+            chosen_ids = {item[1].scene_id for item in chosen}
+
+        selected: list[SessionScene] = []
+        for rank, scene, score in passing:
+            if scene.scene_id in chosen_ids:
                 selected.append(scene)
                 if trace is not None:
                     trace.append(EvidenceTrace(
@@ -697,9 +776,13 @@ class MemoryService:
                     seen_lex.add(scene.scene_id)
                     lexical_merged.append(scene)
 
+        want_topic_scenes = (
+            mode == "current" and as_of is None
+            and (needs_multi_session_aggregation(query) or needs_cross_session_profile_aggregation(query))
+        )
         clean = await self._prepare_scene_candidates(
             scope, query, before_seq=before_seq, lexical_scenes=lexical_merged, dense_hits=dense_hits,
-            trace=trace, limit=max(SCENE_RERANK_LIMIT, max_scenes * 2),
+            trace=trace, limit=max(SCENE_RERANK_LIMIT, max_scenes * 2), include_topics=want_topic_scenes,
         )
         if not clean:
             return []
@@ -710,7 +793,10 @@ class MemoryService:
             except Exception:
                 logger.warning("Session scene rerank failed; using fused order", exc_info=True)
                 return clean[:1]
-            return self._select_reranked_scenes(scored, top1_score=top1_score, max_scenes=max_scenes, trace=trace)
+            return self._select_reranked_scenes(
+                scored, top1_score=top1_score, max_scenes=max_scenes, trace=trace,
+                allow_topic_boost=want_topic_scenes,
+            )
         return clean[:1]
 
     async def search_sufficiency_followup(
@@ -1054,7 +1140,13 @@ class MemoryService:
         assistant_turns = {item.turn_id: raw[item.turn_id] for item in source_candidates
                            if item.kind == "turn" and is_assistant_turn(raw[item.turn_id])}
         multi_session_agg = mode == "current" and as_of is None and needs_multi_session_aggregation(query)
-        scene_rerank_limit = MULTI_SESSION_SCENE_RERANK_LIMIT if multi_session_agg else SCENE_RERANK_LIMIT
+        profile_agg = mode == "current" and as_of is None and needs_cross_session_profile_aggregation(query)
+        want_topic_scenes = multi_session_agg or profile_agg
+        strict_topic_cutoff = profile_agg and not multi_session_agg
+        scene_rerank_limit = (
+            MULTI_SESSION_SCENE_RERANK_LIMIT + 2 if multi_session_agg
+            else (SCENE_RERANK_LIMIT + TOPIC_SCENE_RESERVED_SLOTS if profile_agg else SCENE_RERANK_LIMIT)
+        )
         scene_max_select = MULTI_SESSION_MAX_SCENES if multi_session_agg else 2
         scene_candidates: list[SessionScene] = []
         if use_scenes:
@@ -1064,6 +1156,7 @@ class MemoryService:
                 self._prepare_scene_candidates(
                     scope, query, before_seq=before_seq, lexical_scenes=scene_lexical,
                     dense_hits=scene_dense_hits, trace=trace, limit=scene_rerank_limit,
+                    include_topics=want_topic_scenes,
                 ),
             )
         else:
@@ -1119,6 +1212,7 @@ class MemoryService:
                     )
                     scenes_out.extend(self._select_reranked_scenes(
                         scored_scenes, top1_score=top1_score, max_scenes=scene_max_select, trace=trace,
+                        allow_topic_boost=want_topic_scenes, strict_topic_cutoff=strict_topic_cutoff,
                     ))
                 else:
                     scenes_out.extend(scene_candidates[:1])
@@ -1131,6 +1225,7 @@ class MemoryService:
                     )
                     scenes_out.extend(self._select_reranked_scenes(
                         scored_scenes, top1_score=top1_score, max_scenes=scene_max_select, trace=trace,
+                        allow_topic_boost=want_topic_scenes, strict_topic_cutoff=strict_topic_cutoff,
                     ))
                 except Exception:
                     logger.warning("Session scene rerank failed; using fused order", exc_info=True)
@@ -1303,7 +1398,8 @@ class MemoryService:
             for item in episode_pool:
                 match = episode_matches[item.episode_id]
                 if (item.rerank_score is not None and
-                        (not isfinite(item.rerank_score) or item.rerank_score < max(0.35, top1_score * 0.45))):
+                        (not isfinite(item.rerank_score)
+                         or item.rerank_score < max(EPISODE_RERANK_MIN_SCORE, top1_score * EPISODE_RERANK_TOP1_RATIO))):
                     if trace is not None:
                         _record_candidate(trace, item, "episode_shortlist", "rerank_tail_pruned", rank=episode_ranks[item.episode_id])
                     continue
@@ -1315,7 +1411,7 @@ class MemoryService:
                 supplements.append(match)
                 if trace is not None:
                     _record_candidate(trace, item, "selected_for_assembly", None, rank=episode_ranks[item.episode_id])
-            pack_after = min(MIN_ARCHIVAL_KEEP, limit)
+            pack_after = min(5, limit)
             selected[pack_after:pack_after] = supplements
         selected_pairs = {item.turn_id: pairs[item.turn_id] for item in head if item.turn_id in pairs}
         if ranked_expansions:

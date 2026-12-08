@@ -43,7 +43,7 @@ from memweave.api.app import create_app
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter
 from memweave.core.dossiers import MAX_DOSSIER_TOKENS, dossier_message_tokens
-from memweave.core.scenes import MAX_SCENE_TOKENS, scene_message_tokens
+from memweave.core.scenes import MAX_SCENE_TOKENS, MAX_TOPIC_SCENE_TOKENS, is_topic_scene, scene_message_tokens
 from memweave.llm import OpenAIChat, OpenAIConsolidation, OpenAIEmbedding
 from memweave.schemas import Scope
 
@@ -82,6 +82,10 @@ def _state_dir(mode: str) -> Path:
         return BENCHMARKS / "v0_5_4_clean_online_state"
     if mode == "v0-5-4-rebuild":
         return BENCHMARKS / "v0_5_4_rebuild_state"
+    if mode == "v0-5-5-clean-online":
+        return BENCHMARKS / "v0_5_5_clean_online_state"
+    if mode == "v0-5-5-rebuild":
+        return BENCHMARKS / "v0_5_5_rebuild_state"
     return BENCHMARKS / "v4_9_zerorebuild_state"
 
 
@@ -139,6 +143,18 @@ def _output_paths(mode: str) -> tuple[Path, Path, Path]:
             Path("eval/v0_5_4_rebuild_conv26_results.json"),
             Path("eval/v0_5_4_rebuild_locomo100_results.json"),
             Path("eval/v0_5_4_rebuild_locomo100_report.md"),
+        )
+    if mode == "v0-5-5-clean-online":
+        return (
+            Path("eval/v0_5_5_clean_online_conv26_results.json"),
+            Path("eval/v0_5_5_clean_online_locomo100_results.json"),
+            Path("eval/v0_5_5_clean_online_locomo100_report.md"),
+        )
+    if mode == "v0-5-5-rebuild":
+        return (
+            Path("eval/v0_5_5_rebuild_conv26_results.json"),
+            Path("eval/v0_5_5_rebuild_locomo100_results.json"),
+            Path("eval/v0_5_5_rebuild_locomo100_report.md"),
         )
     return (
         Path("eval/v4_9_zerorebuild_conv26_results.json"),
@@ -210,6 +226,7 @@ async def _rebuild_corpus(
     *,
     consolidation_cap: int,
     batch_max_turns: int = 16,
+    enable_episodes: bool = False,
 ) -> dict:
     audit_file = state / f"{corpus_id}_consolidation_audit.json"
     if audit_file.is_file():
@@ -313,7 +330,11 @@ async def _rebuild_corpus(
             )
             graph_bf = await app.state.memory.backfill_entity_graph(corpus_scope)
             temp_bf = await app.state.memory.backfill_temporal_index(corpus_scope)
-            print(f"[v4.9 {corpus_id} Rebuild] backfills: graph={graph_bf}, temporal={temp_bf}", flush=True)
+            ep_bf = 0
+            if enable_episodes:
+                app.state.memory.enable_episode_index = True
+                ep_bf = await app.state.memory.backfill_episode_index(corpus_scope, embed=True)
+            print(f"[v4.9 {corpus_id} Rebuild] backfills: graph={graph_bf}, temporal={temp_bf}, episodes={ep_bf}", flush=True)
 
     vec_check = verify_raw_turn_vectors_unchanged(
         authority / "qdrant" / "turns",
@@ -408,6 +429,7 @@ async def _refresh_dossiers_and_scenes(
     metrics: RoutedMetrics,
     *,
     offline_cap: int,
+    enable_episodes: bool = False,
 ) -> tuple[dict, dict]:
     dossier_file = state / f"{corpus_id}_dossier_audit.json"
     scene_file = state / f"{corpus_id}_scene_audit.json"
@@ -429,7 +451,7 @@ async def _refresh_dossiers_and_scenes(
         ))
         cfg = replace(
             public_settings(settings, dst),
-            retrieval_limit=8, enable_episode_index=False, enable_query_expansion=False,
+            retrieval_limit=8, enable_episode_index=enable_episodes, enable_query_expansion=False,
             enable_weak_rerank_qe=False, enable_entity_graph=True, enable_temporal_index=True,
             enable_entity_dossiers=True, enable_session_scenes=True, enable_sufficiency_verifier=False,
         )
@@ -451,6 +473,13 @@ async def _refresh_dossiers_and_scenes(
             tenant_id=first.tenant_id, user_id=first.user_id, project_id=first.project_id,
             task_id=first.task_id, session_id=first.session_id,
         )
+
+        # 0. Backfill episode index when enabled (idempotent, zero raw-turn re-embed)
+        if enable_episodes:
+            with phase2a_op("consolidation", f"episodes:{corpus_id}") as active:
+                active.sequence = 0
+                ep_count = await app.state.memory.backfill_episode_index(scope, embed=True)
+            print(f"[v4.9 {corpus_id} Offline] episodes_backfilled={ep_count}", flush=True)
 
         # 1. Refresh dirty Entity Dossiers
         d_before = meter.snapshot()["routes"]["consolidation"]["reported_tokens"]
@@ -521,9 +550,16 @@ async def _refresh_dossiers_and_scenes(
     }
 
     s_toks: dict[str, int] = {}
-    s_zh = s_pts = s_ver = 0
+    s_zh = s_pts = s_ver = topic_count = 0
+    within_cap = True
     for s in scenes:
-        s_toks[s.session_id] = scene_message_tokens(s.title, s.session_date, s.summary_json.points, counter, language="en")
+        is_topic = is_topic_scene(s)
+        if is_topic:
+            topic_count += 1
+        tok = scene_message_tokens(s.title, s.session_date, s.summary_json.points, counter, language="en", topic=is_topic)
+        s_toks[s.session_id] = tok
+        if tok > (MAX_TOPIC_SCENE_TOKENS if is_topic else MAX_SCENE_TOKENS):
+            within_cap = False
         if any(_HAN_RE.search(pt.text) for pt in s.summary_json.points):
             s_zh += 1
         for pt in s.summary_json.points:
@@ -533,13 +569,14 @@ async def _refresh_dossiers_and_scenes(
     scene_audit = {
         "corpus_id": corpus_id,
         "scene_count": len(scenes),
+        "topic_scene_count": topic_count,
         "scene_vectors_present": scene_vecs_present,
         "scene_vector_count": scene_vec_count,
         "scene_embed_requests": emb_after - emb_before,
         "failed_sessions": s_refresh.failed,
         "mean_tokens": mean(s_toks.values()) if s_toks else 0.0,
         "max_tokens": max(s_toks.values()) if s_toks else 0,
-        "within_cap": all(v <= MAX_SCENE_TOKENS for v in s_toks.values()),
+        "within_cap": within_cap,
         "zh_drift_count": s_zh,
         "total_points": s_pts,
         "provenance_verified": s_ver,
@@ -551,7 +588,7 @@ async def _refresh_dossiers_and_scenes(
     atomic_json(scene_file, scene_audit)
     print(
         f"[v4.9 {corpus_id} Offline] dossiers={dossier_audit['dossier_count']} (prov={d_ver}/{d_pts}, leaks={len(d_inactive)}, tok={dossier_audit['offline_tokens']:,}) | "
-        f"scenes={scene_audit['scene_count']} vecs={scene_vec_count} (prov={s_ver}/{s_pts}, leaks={len(s_inactive)}, tok={scene_audit['offline_tokens']:,})",
+        f"scenes={scene_audit['scene_count']} (topics={topic_count}) vecs={scene_vec_count} (prov={s_ver}/{s_pts}, leaks={len(s_inactive)}, tok={scene_audit['offline_tokens']:,})",
         flush=True,
     )
     return dossier_audit, scene_audit
@@ -572,6 +609,7 @@ async def _run_corpus_questions(
     *,
     stage_budget_cap: int,
     enable_session_scenes: bool = True,
+    enable_episodes: bool = False,
 ) -> None:
     authority = state / f"{corpus_id}_authority"
     async with AsyncExitStack() as stack:
@@ -585,7 +623,7 @@ async def _run_corpus_questions(
         cfg = replace(
             public_settings(settings, temp_dir),
             retrieval_limit=8,
-            enable_episode_index=False,
+            enable_episode_index=enable_episodes,
             enable_query_expansion=False,
             enable_weak_rerank_qe=False,
             enable_entity_graph=True,
@@ -769,14 +807,16 @@ async def run_v49(args) -> int:
         scene_audits: dict[str, dict] = {}
 
         # Stage 1: conv-26
+        use_episodes = False
         if args.stage in (1, 0):
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild", "v0-5-5-rebuild"):
                 rebuild_audits["conv-26"] = await _rebuild_corpus(
                     state, "conv-26", cohorts["conv-26"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.stage1_limit, meter.charged + 360_000),
                     batch_max_turns=28 if args.mode == "v5-track1a" else 16,
+                    enable_episodes=use_episodes,
                 )
-            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online"):
+            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online", "v0-5-5-clean-online"):
                 await _prepare_clean_baseline_authority(state, "conv-26")
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-26")
@@ -784,6 +824,7 @@ async def run_v49(args) -> int:
             d26, s26 = await _refresh_dossiers_and_scenes(
                 state, "conv-26", settings, meter, counter, metrics,
                 offline_cap=min(args.stage1_limit, meter.charged + 90_000),
+                enable_episodes=use_episodes,
             )
             dossier_audits["conv-26"], scene_audits["conv-26"] = d26, s26
 
@@ -791,6 +832,7 @@ async def run_v49(args) -> int:
                 state, "conv-26", cohorts["conv-26"], metadata_by_id, settings, meter,
                 answers_cp, cases_cp, counter, metrics, findings,
                 stage_budget_cap=args.stage1_limit,
+                enable_episodes=use_episodes,
             )
 
             c26_cases = [cases_cp.cases[q.ref]["record"] for q in cohorts["conv-26"] if q.ref in cases_cp.cases]
@@ -865,16 +907,17 @@ async def run_v49(args) -> int:
             if "conv-26" not in dossier_audits:
                 dossier_audits["conv-26"] = json.loads((state / "conv-26_dossier_audit.json").read_text(encoding="utf-8"))
                 scene_audits["conv-26"] = json.loads((state / "conv-26_scene_audit.json").read_text(encoding="utf-8"))
-                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
+                if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild", "v0-5-5-rebuild"):
                     rebuild_audits["conv-26"] = json.loads((state / "conv-26_consolidation_audit.json").read_text(encoding="utf-8"))
 
-            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild"):
+            if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild", "v0-5-5-rebuild"):
                 rebuild_audits["conv-41"] = await _rebuild_corpus(
                     state, "conv-41", cohorts["conv-41"][0], settings, meter, counter, metrics,
                     consolidation_cap=min(args.total_limit, meter.charged + 580_000),
                     batch_max_turns=28 if args.mode == "v5-track1a" else 16,
+                    enable_episodes=use_episodes,
                 )
-            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online"):
+            elif args.mode in ("v0-5-3-clean-baseline", "v0-5-4-clean-online", "v0-5-5-clean-online"):
                 await _prepare_clean_baseline_authority(state, "conv-41")
             else:
                 await _prepare_zero_rebuild_authority(state, "conv-41")
@@ -882,6 +925,7 @@ async def run_v49(args) -> int:
             d41, s41 = await _refresh_dossiers_and_scenes(
                 state, "conv-41", settings, meter, counter, metrics,
                 offline_cap=min(args.total_limit, meter.charged + 110_000),
+                enable_episodes=use_episodes,
             )
             dossier_audits["conv-41"], scene_audits["conv-41"] = d41, s41
 
@@ -889,6 +933,7 @@ async def run_v49(args) -> int:
                 state, "conv-41", cohorts["conv-41"], metadata_by_id, settings, meter,
                 answers_cp, cases_cp, counter, metrics, findings,
                 stage_budget_cap=args.total_limit,
+                enable_episodes=use_episodes,
             )
 
             all_q = [*cohorts["conv-26"], *cohorts["conv-41"]]
@@ -898,7 +943,7 @@ async def run_v49(args) -> int:
             stats = build_v47_statistics(manifest, ordered_cases, v46, v451, v44)
             gates = _evaluate_v49_gates(
                 stats, bill, protection_after, dossier_audits, scene_audits,
-                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild") else None,
+                rebuild_audits if args.mode in ("rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-4-rebuild", "v0-5-5-rebuild") else None,
             )
             for a in dossier_audits.values():
                 a.setdefault("zh_drift_rate", a["zh_drift_count"] / a["dossier_count"] if a.get("dossier_count") else 0.0)
@@ -954,7 +999,7 @@ async def run_v49(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild", "v0-5-3-zerorebuild", "v0-5-3-clean-baseline", "v0-5-4-clean-online", "v0-5-4-rebuild"), default="zero-rebuild")
+    parser.add_argument("--mode", choices=("zero-rebuild", "rebuild", "rebuild-v2", "rebuild-v3", "v5-track1a", "v0-5-1-zerorebuild", "v0-5-3-zerorebuild", "v0-5-3-clean-baseline", "v0-5-4-clean-online", "v0-5-4-rebuild", "v0-5-5-clean-online", "v0-5-5-rebuild"), default="zero-rebuild")
     parser.add_argument("--stage", type=int, choices=(0, 1, 2), default=0,
                         help="0=Stage 1 then Stage 2 if pass, 1=conv-26 only, 2=conv-41 + 100-Q report")
     parser.add_argument("--stage1-min-correct", type=int, default=46)

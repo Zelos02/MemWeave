@@ -450,6 +450,56 @@ def test_adjacent_question_anchor_promotion_keeps_rerank_pool(tmp_path, text, sc
         assert selected == original and adjacent == {} and not promotions
 
 
+@pytest.mark.parametrize(("text", "score", "protected"), [
+    ("Any fun plans for the summer?", 0.663, True),
+    ("Any fun plans for the summer?", 0.59, False),
+    ("Summer plans are still undecided.", 0.663, False),
+], ids=["strong-question-exempt", "below-score-deferred", "statement-deferred"])
+def test_diversify_sessions_exempts_strong_question_anchor(tmp_path, text, score, protected):
+    repo = SQLiteRepository(tmp_path / "diversify-question-anchor.db")
+    repo.initialize()
+    same_1 = repo.append_user_turn(SCOPE, "Caroline talked about summer work.", 6)
+    same_2 = repo.append_user_turn(SCOPE, "Caroline shared summer updates.", 5)
+    question = repo.append_user_turn(SCOPE, text, 6)
+    reply = repo.append_user_turn(SCOPE, "Researching adoption agencies.", 4)
+    others = [
+        repo.append_user_turn(SCOPE.model_copy(update={"session_id": f"other-{i}"}), f"Other summer note {i}", 5)
+        for i in range(6)
+    ]
+    scores = {
+        same_1.content: 0.90,
+        same_2.content: 0.85,
+        others[0].content: 0.80,
+        others[1].content: 0.78,
+        others[2].content: 0.75,
+        question.content: score,
+        others[3].content: 0.55,
+        others[4].content: 0.50,
+        others[5].content: 0.45,
+        reply.content: 0.10,
+    }
+    vectors = RankedTurns([question, same_1, same_2, *others])
+
+    class Reranker:
+        async def rerank(self, query, documents):
+            return [scores[document] for document in documents]
+
+    service = MemoryService(repo, vectors, SpyEmbedding(), Reranker())
+    adjacent, trace = {}, []
+    _, selected, _, _ = asyncio.run(service.search_joint(
+        SCOPE, "summer plans", mode="current", as_of=None, before_seq=None, exclude_turn_ids=set(),
+        limit=8, has_memories=False, has_history=True, adjacent_turns=adjacent, trace=trace,
+    ))
+    promotions = [(item.turn_id, item.rank) for item in trace if item.stage == "adjacent_question_anchor"]
+    if protected:
+        assert selected[3] == question
+        assert adjacent.get(question.turn_id) == [same_2, reply]
+        assert promotions == [(question.turn_id, 4)]
+    else:
+        assert question not in selected[:8]
+        assert question.turn_id not in adjacent and not promotions
+
+
 @pytest.mark.parametrize(("scores", "expected"), [
     ([0.90, 0.80, 0.25, 0.22, 0.10, 0.09], [0, 1, 4, 2]),
     ([0.40, 0.30, 0.15, 0.14, 0.13, 0.12], [0, 1, 4, 2]),

@@ -26,16 +26,16 @@ L0_LARGE_BASE_SLOTS = 6
 L0_LARGE_MAX_SLOTS = 8
 L3_SOFT_PERCENT = 45
 L3_TOP_EVIDENCE_LIMIT = 6
-L3_MULTI_SESSION_TOP_EVIDENCE_LIMIT = 8
+L3_MULTI_SESSION_TOP_EVIDENCE_LIMIT = 12
 L3_TOP_EVIDENCE_SOFT_PERCENT = 65
-L3_MULTI_SESSION_TOP_EVIDENCE_SOFT_PERCENT = 82
+L3_MULTI_SESSION_TOP_EVIDENCE_SOFT_PERCENT = 85
 L3_CORE_EXTENSION_RESERVE = 128
 L3_RAW_TURN_CAP = 360
 L3_PAIRED_ASSISTANT_CAP = 240
 L3_COMPACT_PAIRED_ASSISTANT_CAP = 120
 L3_COMPACT_PAIRED_USER_CAP = 180
 L3_COMPACT_CAP = 900
-L3_MULTI_SESSION_COMPACT_CAP = 1150
+L3_MULTI_SESSION_COMPACT_CAP = 1450
 L3_COMPACT_TAIL_CAP = 740
 L3_NEIGHBOR_RESERVE = 155
 L3_NEIGHBOR_TURN_CAP = 140
@@ -47,8 +47,9 @@ L3_EPISODE_CAP = 220
 L3_DOSSIER_CAP = 240
 L3_DUAL_DOSSIER_CAP = 340
 L3_SCENE_CAP = 165
+L3_TOPIC_SCENE_CAP = 210
 L3_DUAL_SCENE_CAP = 240
-L3_MULTI_SCENE_CAP = 320
+L3_MULTI_SCENE_CAP = 480
 
 _IGNORED_CORE_TERMS = index_terms(
     "a an the i me my mine you your he she it we they their any is was are were did do does "
@@ -119,6 +120,7 @@ _HEADINGS_EN = {
     "归档原话": "Archived source turn",
     "实体档案": "Entity dossier",
     "会话情景": "Session scene",
+    "跨会话主题摘要": "Cross-session topic summary",
     "会话摘要": "Session summary",
     "历史工具输出": "Historical tool output",
 }
@@ -739,13 +741,39 @@ class Assembler:
                                        compact=compact, backreference_turn_ids=backreference_turn_ids,
                                        borrowed_slack=borrowed_slack)
 
+    @staticmethod
+    def _order_episode_turns(turns: tuple[Turn, ...], query: str) -> list[Turn]:
+        """Prioritize query-matching turns and immediate replies to questions before setup turns."""
+        if len(turns) <= 2 or not query:
+            return list(turns)
+        query_terms = _core_terms(query)
+        if not query_terms:
+            return list(turns)
+        overlaps = [len(query_terms & _core_terms(turn.content)) for turn in turns]
+        if not any(overlaps):
+            return list(turns)
+        scores: list[tuple[int, int, int, int]] = []
+        for idx, turn in enumerate(turns):
+            direct = overlaps[idx]
+            follows_match = 0
+            if idx > 0 and turns[idx - 1].content.rstrip().endswith(("?", "？")) and overlaps[idx - 1] > 0:
+                follows_match = overlaps[idx - 1] + 1
+            elif idx > 0 and overlaps[idx - 1] > 0:
+                follows_match = overlaps[idx - 1]
+            is_match_q = 1 if (turn.content.rstrip().endswith(("?", "？")) and direct > 0) else 0
+            scores.append((direct + follows_match, follows_match, is_match_q, idx))
+        order = sorted(range(len(turns)), key=lambda i: scores[i], reverse=True)
+        return [turns[i] for i in order]
+
     def _add_episode_archive(
         self, prompt: Prompt, user: Turn, episode: EpisodeMatch, visible_turns: set[str], room: int, single_cap: int,
     ) -> int:
         info = prompt.telemetry
         budget = min(room, L3_EPISODE_CAP)
         spent = 0
-        for turn in episode.turns:
+        selected: list[tuple[Turn, dict[str, str], Evidence, int]] = []
+        ordered = self._order_episode_turns(episode.turns, prompt.query)
+        for turn in ordered:
             if not can_cite_source(turn, user) or turn.session_id != episode.session_id:
                 reason = "scope_guard"
             elif turn.turn_id in visible_turns:
@@ -755,9 +783,7 @@ class Assembler:
                 packed = self._archival_turn(turn, limit, allow_truncate=False, language=prompt.language) if limit > 0 else None
                 if packed is not None:
                     message, evidence, cost, _ = packed
-                    prompt.archival.append(message)
-                    info.injected.append(evidence.model_copy(update={"episode_id": episode.episode_id}))
-                    info.layers["L3"] += cost
+                    selected.append((turn, message, evidence, cost))
                     spent += cost
                     visible_turns.add(turn.turn_id)
                     reason = None
@@ -765,6 +791,10 @@ class Assembler:
                     reason = "episode_budget_cap"
             _record_archive_trace(info.evidence_trace, turn, user, drop_reason=reason, stage="episode_assembly",
                                   episode_id=episode.episode_id)
+        for _, message, evidence, cost in sorted(selected, key=lambda item: item[0].turn_seq):
+            prompt.archival.append(message)
+            info.injected.append(evidence.model_copy(update={"episode_id": episode.episode_id}))
+            info.layers["L3"] += cost
         return spent
 
     def _add_adjacent_archive(
@@ -1023,6 +1053,8 @@ class Assembler:
             total_cap = L3_MULTI_SCENE_CAP
         elif len(selected_scenes) == 2:
             total_cap = L3_DUAL_SCENE_CAP
+        elif selected_scenes[0].session_id.startswith("topic:"):
+            total_cap = L3_TOPIC_SCENE_CAP
         else:
             total_cap = L3_SCENE_CAP
         budget = min(free_room, total_cap)
@@ -1035,7 +1067,8 @@ class Assembler:
                     ))
             return
 
-        heading = _heading("会话情景", prompt.language)
+        session_heading = _heading("会话情景", prompt.language)
+        topic_heading = _heading("跨会话主题摘要", prompt.language)
         query_terms = _core_terms(query) if query else set()
 
         def build_message(scene: SessionScene, points: list[str]) -> tuple[Message, int]:
@@ -1043,6 +1076,7 @@ class Assembler:
             if scene.session_date:
                 data["date"] = scene.session_date
             data["points"] = points
+            heading = topic_heading if scene.session_id.startswith("topic:") else session_heading
             msg = system(heading + "\n" + json_text(data))
             return msg, self.count.message(msg)
 
@@ -1050,7 +1084,14 @@ class Assembler:
         for index, scene in enumerate(selected_scenes):
             remaining_count = len(selected_scenes) - index
             remaining_budget = budget - spent
-            item_cap = remaining_budget // remaining_count if len(selected_scenes) > 1 else remaining_budget
+            if len(selected_scenes) > 1:
+                base_share = remaining_budget // remaining_count
+                item_cap = (
+                    max(base_share, min(remaining_budget, L3_TOPIC_SCENE_CAP))
+                    if scene.session_id.startswith("topic:") else base_share
+                )
+            else:
+                item_cap = remaining_budget
             points = [pt.text for pt in scene.summary_json.points]
             msg, cost = build_message(scene, points)
             if cost > item_cap:

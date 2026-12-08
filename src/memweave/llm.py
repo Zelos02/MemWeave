@@ -272,7 +272,7 @@ class OpenAIConsolidation:
             if self.route.thinking:
                 payload["thinking"] = {"type": "disabled"}
             return await _retry_transient_request(self._request, payload, messages, enabled=self.retry_transient)
-        if operation == "synthesize_scene_batch":
+        if operation in {"synthesize_scene_batch", "synthesize_topic_scenes"}:
             payload.update(
                 max_tokens=max(2400, self.batch_output_tokens), temperature=0.0, response_format={"type": "json_object"},
             )
@@ -547,6 +547,8 @@ class FakeConsolidator:
                     for item in payload.get("sessions", [])
                 ]
             }
+        elif operation == "synthesize_topic_scenes":
+            output = self._synthesize_topic_scenes(payload)
         else:
             raise ValueError(f"Unknown consolidation operation: {operation}")
         text = json_text(output)
@@ -662,6 +664,56 @@ class FakeConsolidator:
             if text and ref:
                 points.append({"text": text[:140], "turn_refs": [ref]})
         return {"title": f"Session {session_id}"[:80], "points": points}
+
+    @staticmethod
+    def _synthesize_topic_scenes(payload: dict) -> dict:
+        sessions = payload.get("sessions") or []
+        if len(sessions) < 2:
+            return {"topics": []}
+        stops = {
+            "the", "and", "for", "with", "that", "this", "from", "about", "session",
+            "user", "discussed", "talked", "mentioned", "went", "visited", "have", "were",
+        }
+        term_sessions: dict[str, list[tuple[str, str, str]]] = {}
+        for sess in sessions:
+            sid = str(sess.get("session_id") or sess.get("ref") or "")
+            seen_in_session: set[str] = set()
+            for pt in sess.get("points") or []:
+                text = str(pt.get("text") or "").strip()
+                ref = str(pt.get("ref") or sess.get("ref") or "").strip()
+                if not text or not ref:
+                    continue
+                for tok in re.findall(r"[a-zA-Z]{4,}|[\u4e00-\u9fff]{2,}", text.casefold()):
+                    if tok in stops or tok in seen_in_session:
+                        continue
+                    seen_in_session.add(tok)
+                    term_sessions.setdefault(tok, []).append((sid, ref, text))
+        topics: list[dict] = []
+        ranked_terms = sorted(
+            ((tok, hits) for tok, hits in term_sessions.items() if len(hits) >= 2),
+            key=lambda kv: (-len(kv[1]), kv[0]),
+        )
+        used_refs: set[tuple[str, ...]] = set()
+        for tok, hits in ranked_terms[:4]:
+            ref_sig = tuple(ref for _, ref, _ in hits[:4])
+            if ref_sig in used_refs:
+                continue
+            used_refs.add(ref_sig)
+            points = [{"text": text[:150], "source_refs": [ref]} for _, ref, text in hits[:4]]
+            topics.append({"slug": tok[:32], "title": f"Theme: {tok}", "points": points})
+        if not topics:
+            points = []
+            for sess in sessions[:4]:
+                pts = sess.get("points") or []
+                if pts:
+                    pt = pts[0]
+                    ref = str(pt.get("ref") or sess.get("ref") or "").strip()
+                    text = str(pt.get("text") or "").strip()
+                    if ref and text:
+                        points.append({"text": text[:150], "source_refs": [ref]})
+            if len(points) >= 2:
+                topics.append({"slug": "cross_session_themes", "title": "Cross-session themes", "points": points})
+        return {"topics": topics}
 
 
 class FakeLLM:

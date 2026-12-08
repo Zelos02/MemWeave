@@ -242,3 +242,20 @@ def test_episode_assembly_dedupes_raw_working_and_adjacent_sources_within_budget
     assert any(item.stage == "adjacent_assembly" and item.drop_reason == "deduped_source" for item in trace)
     assert any(item.stage == "episode_assembly" and item.drop_reason == "episode_budget_cap" for item in trace)
     assert not prompt.telemetry.truncated_turn_ids
+
+
+def test_episode_assembly_prioritizes_matched_question_and_reply_under_budget():
+    user = _turn(20, "What is Caroline excited about in the adoption process?")
+    setup_1 = _turn(1, "Melanie shared a long update about morning routines and errands. " * 6)
+    setup_2 = _turn(2, "Caroline replied with general small talk about weekend weather and errands. " * 6)
+    question = _turn(3, "Melanie: Anything you're excited for in the adoption process?")
+    reply = _turn(4, "Caroline: I'm thrilled to make a family for kids who need one.")
+    assembler = Assembler(TokenCounter(calibrated=True), 4096, 2048)
+    prompt = assembler.assemble(user, [], [], [], [], [], [], trace=[])
+    episode = EpisodeMatch("episode-qa", SCOPE.session_id, (setup_1, setup_2, question, reply))
+
+    assembler.add_archival(prompt, user, [episode], {}, compact=True)
+
+    injected = [item.turn_id for item in prompt.telemetry.injected if item.kind == "turn"]
+    assert injected == [question.turn_id, reply.turn_id]
+    assert prompt.telemetry.layers["L3"] <= L3_EPISODE_CAP

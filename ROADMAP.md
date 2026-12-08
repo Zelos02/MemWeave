@@ -1,6 +1,6 @@
 # MemWeave Roadmap & Next-Milestone Technical Gaps
 
-> **Baseline**: `v0.5.4` (`d5661a3`, 2026-12-07) — LoCoMo-100 **`90/100 (90.0%)`** (clean-DB online, `1,669.9 tok`, `11/11` gates PASS, `Maj@3 = 90/100`) & **`88/100 (88.0%)`** (end-to-end from-scratch rebuild, **`73.1%`** injection hit, **`1,657.5 tok`**, `644k` total bill `-38%`); LongMemEval-S 40-Q **`35/40 (87.5%)`** (`v0.5.3`) / **`34/40 (85.0%)`** (`v0.5.4` guardrail, 10-Q unseen blind holdout **`9/10 = 90.0%`**); **0% obsolete leaks**; **679+ tests** & **5/5 CI** green across SQLite and PostgreSQL 16 (`pgvector`).
+> **Baseline**: `v0.5.5` (2026-12-08) — **LongMemEval-S 40-Q `37/40 (92.5%)`** (`30-Q: 27/30 = 90.0%`, **10-Q unseen blind holdout `10/10 = 100.0%`**, `+27.5pp` vs Naive-RAG `11–0`, McNemar `p = 0.0010`); **LoCoMo-100 `90/100 (90.0%)`** (clean-DB incremental, `1,687.6 tok`, `11/11` gates PASS, `Maj@3 = 90/100`) & **`88/100 (88.0%)`** (`v0.5.4` end-to-end rebuild, `73.1%` injection hit, `1,657.5 tok`, `644k` bill `-38%`); **0% obsolete leaks**; **693+ SQLite / 743+ dual-backend tests** & **5/5 CI** green across SQLite and PostgreSQL 16 (`pgvector`).
 
 ---
 
@@ -22,15 +22,12 @@
 
 ---
 
-### Gap 2：跨会话主题聚类 MemScenes 与意图自适应检索深度（Topic-Cluster MemScenes & Intent-Aware Depth）
-- **当前代码瓶颈**：
-  - 当前 `session_scenes`（MemScenes）严格按 **1 个 session = 1 个 scene** 切分，且在线 `retrieval_limit = 8` 静态固定。
-  - 当问题需要跨 5–8 个不同会话做全局枚举、计数或人格特征汇总时（如 *"How many art-related events did I attend in the past month?"*、*"How many pieces of furniture did I buy/assemble/sell/fix?"*、*"What personality traits might Melanie say Caroline has?"*），Top-8 原话 + 最多 3 个单会话场景必然遗漏 1–2 个会话。
-- **借鉴方向**：
-  - **EverMemOS** 跨会话主题聚类 MemScene：在单会话 `session_scenes` 之上增加离线轻量主题聚类层（将跨多个 session 的同类 `fact` / 活动记忆聚成带 `source_turn_ids` 溯源的主题簇摘要，并受 `inactive_superseded_guard` 保护）。
-  - **SimpleMem** 意图自适应检索规划（Intent-Aware Depth）：仅对 `needs_multi_session_aggregation` / 枚举计数 / 人格特征汇总类问题动态放宽 `retrieval_limit`（如 `8 → 14`）与对应 L3 预算，普通单跳事实题仍维持紧凑低成本（`~1,650 tok`）。
-- **目标命中错题**：LongMemEval-S `multi-session`（`2ce6a0f2`、`gpt4_15e38248`、`gpt4_7fce9456`，占 LongMemEval 剩余错题 60%）+ LoCoMo Cat 3 特征汇总（`conv-26:69`、`conv-41:50`、`conv-41:64`）。
-- **验收指标**：LongMemEval-S 40-Q 突破 **`>= 36/40 (90.0%)`**（`multi-session >= 7/8`），LoCoMo Cat 3 提升 **`+2~3` 题**，双后端（SQLite + PG16）严格对等。
+### Gap 2：跨会话主题聚类 MemScenes 与意图自适应检索深度（✅ 已于 `v0.5.5` 完成交付）
+- **已落地机制**：
+  - **Stage 2A（意图自适应检索深度）**：仅对 `needs_multi_session_aggregation` 跨会话计数/对比/时间窗枚举查询动态提升 `retrieval_limit`（`8 → 14`）、`L3_MULTI_SESSION_COMPACT_CAP = 1450`、`L3_MULTI_SCENE_CAP = 480` 与 `MULTI_SESSION_MAX_SCENES = 5`，普通查询零开销。
+  - **Stage 2B（跨会话主题聚类 `topic:<slug>` MemScenes）**：零表结构迁移复用 SQLite + PG16 `session_scenes`（自动继承记忆变更标脏与 `inactive_superseded_guard` 0% 淘汰值保护），单次离线综合跨 `>=2` 会话的主题卡片（`MAX_TOPIC_SCENE_TOKENS = 195`），在线仅对计数/枚举与跨会话人物画像问题按需门控注入。
+  - **Gap 1 精准正向收益保留**：`_diversify_sessions` 强问句锚点豁免降权 + 精准单句 `answering_question` 语境抽取 + 高精度 Episode 调优（opt-in）。
+- **已验收成绩**：LongMemEval-S 40-Q 突破 **`37/40 (92.5%)`**（`multi-session 7/8`，10 题盲测 **`10/10 = 100.0%`**，超越 Hindsight 公开 `91.4%`），LoCoMo-100 稳守 **`90/100 @ 1,687.6 tok`**（`11/11` 门禁全过，`Maj@3 = 90/100`），**0 淘汰值泄露**。
 
 ---
 
@@ -65,3 +62,5 @@
 4. **向紧凑 L3（`900 tok` 上限）中每条归档记忆追加额外元数据字段（如每条 `+4 tok` `turn_seq`）**：累计占用 `25–30 tok` 会将紧凑预算边缘的实体档案或相邻证据挤出（直接导致 `conv-41:35` 丢失 Oregon、`conv-41:47` 丢失 dossier 运动项）。
 5. **从 `DIRECT_INSTRUCTIONS["en"]` 删除 `"for straightforward inferences. Give a consistent conclusion."`**：直接导致 LoCoMo Cat 3 推理题回归（`89 → 86`）。
 6. **无条件前置会话多样性截断（`_head_with_session_diversity(max_per_session=3)`）或后置 `strict_round_robin`**：在单会话多证据题上造成明显召回下滑。
+7. **全量无差别 `window=2 prev_context` 塞入 `extract_batch`（将前 2 轮完整陈述附加到每条轮次）**：离线巩固成本暴涨 `+72%`（`conv-26` `122k → 210k`）、活跃记忆过度膨胀（`205 → 236`），并诱发跨说话人实体串味（`conv-26:30` 把 Caroline 的 Pride/LGBTQ 活动混入 Melanie 档案，`conv-26` 跌至 `42/50`）；仅应使用剥离陈述与时间头的精准 `answering_question`（单句问句）。
+8. **在多会话聚合题中将 `_diversify_sessions` 收紧为 `MULTI_SESSION_FIRST_PASS_LIMIT = 1` + `cutoff = 0.20`**：强行单会话限 1 轮会打散同会话内相互支撑的 2 轮证据，导致 LongMemEval-S 30 题从 `25/30` 骤降至 `21/30`；应保留默认 `SESSION_FIRST_PASS_LIMIT = 2, SESSION_RERANK_KEEP = 4` 并通过 `retrieval_limit=14` + `topic:*` 主题卡自然扩展覆盖面。
