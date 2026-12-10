@@ -465,11 +465,29 @@ FAKE_FACTS = {
 
 _FAKE_TASK_LABELS = {
     "plan": ("计划方案",),
-    "tech_stack": ("后端技术栈", "技术栈", "后端框架"),
+    "tech_stack": ("后端技术栈", "技术栈", "后端框架", "技术方案", "部署方案"),
     "paper_topic": ("论文题目", "论文主题", "研究主题"),
     "baseline": ("实验对照方案", "实验基线", "评测基线", "基线"),
-    "constraint": ("部署约束", "旧约束"),
+    "constraint": ("部署约束", "旧约束", "核心约束", "硬约束", "合规约束"),
     "writing_constraint": ("写作约束",),
+    "service_type": ("办理事项", "业务类型", "办事类型"),
+    "applicant_identity": ("申请人身份", "身份类型", "人员类别"),
+    "campus": ("所在校区", "校区"),
+    "funding_source": ("经费来源", "资金来源", "经费类型"),
+    "submission_channel": ("办理方式", "提交方式", "审批方式"),
+    "deadline": ("截止时间", "截止日期", "提交期限"),
+    "special_constraint": ("材料要求", "办理约束", "特殊限制"),
+    "project_name": ("项目名称",),
+    "project_goal": ("项目目标", "核心目标"),
+    "milestone": ("当前里程碑", "阶段目标"),
+    "meeting_mode": ("会议方式", "答辩方式", "评审方式"),
+    "member_availability": ("成员行程", "出差安排", "参会状态"),
+    "deliverable": ("核心交付物", "交付物"),
+}
+_FAKE_NUMERIC_SLOTS = {
+    "budget_limit": ("经费预算上限", "项目预算上限", "经费预算", "预算上限", "报销上限"),
+    "expense_amount": ("拟报销金额", "报销金额", "申请金额", "支出金额"),
+    "planned_cost": ("预计开销", "预计成本", "采购金额"),
 }
 _FAKE_SLOT_ALIASES = {"backend_stack": "tech_stack", "evaluation_baseline": "baseline"}
 _QUESTION = re.compile(r"多少|哪[句个条里]|什么|怎样|如何|是不是|是否|了吗|吗\s*$|\bwhat\b", re.IGNORECASE)
@@ -549,6 +567,8 @@ class FakeConsolidator:
             }
         elif operation == "synthesize_topic_scenes":
             output = self._synthesize_topic_scenes(payload)
+        elif operation == "detect_semantic_conflicts":
+            output = self._detect_semantic_conflicts(payload)
         else:
             raise ValueError(f"Unknown consolidation operation: {operation}")
         text = json_text(output)
@@ -586,12 +606,25 @@ class FakeConsolidator:
         for clause in clauses:
             if not clause or _QUESTION.search(clause) or _HYPOTHETICAL.search(clause):
                 continue
-            if re.search(r"(取消|删除|撤销|清除|忘掉|移除)(?:这[个项]|之前的|这次的|任务)?预算|预算(?:已)?取消", clause):
-                add("budget", None, "撤销预算", "task_state", "task", clause, "retract")
-            else:
-                budget = _budget_amount(clause)
-                if budget is not None:
-                    add("budget", budget, f"预算：{budget} 元", "task_state", "task", clause)
+            matched_numeric = False
+            for num_slot, num_labels in _FAKE_NUMERIC_SLOTS.items():
+                raw_num = _fixture_label_value(clause, num_labels)
+                if raw_num is not None:
+                    from .core.extractor import cited_numbers
+
+                    nums = cited_numbers(raw_num)
+                    if len(nums) == 1:
+                        num_val = nums.pop()
+                        scalar = int(num_val) if num_val == int(num_val) else float(num_val)
+                        add(num_slot, scalar, f"{num_labels[0]}：{scalar} 元", "task_state", "task", clause)
+                        matched_numeric = True
+            if not matched_numeric:
+                if re.search(r"(取消|删除|撤销|清除|忘掉|移除)(?:这[个项]|之前的|这次的|任务)?预算|预算(?:已)?取消", clause):
+                    add("budget", None, "撤销预算", "task_state", "task", clause, "retract")
+                else:
+                    budget = _budget_amount(clause)
+                    if budget is not None:
+                        add("budget", budget, f"预算：{budget} 元", "task_state", "task", clause)
             if re.search(r"(?:取消|删除|忘掉|撤销).{0,24}(?:偏好|答复风格|回答风格)", clause):
                 add("response_style", None, "撤销答复风格偏好", "preference", "user", clause, "retract")
             else:
@@ -657,13 +690,17 @@ class FakeConsolidator:
     def _synthesize_scene(payload: dict) -> dict:
         turns = payload.get("turns") or []
         session_id = str(payload.get("session_id") or "session")
+        boilerplate = ("已收到这条消息。", "已收到。", "好的，已记录。")
         points = []
-        for item in turns[:4]:
+        for item in turns:
             text = str(item.get("text") or item.get("content") or "").strip()
             ref = str(item.get("ref") or "").strip()
-            if text and ref:
-                points.append({"text": text[:140], "turn_refs": [ref]})
-        return {"title": f"Session {session_id}"[:80], "points": points}
+            if not text or not ref or text in boilerplate or text.startswith("已收到第 "):
+                continue
+            points.append({"text": text[:140], "turn_refs": [ref]})
+            if len(points) >= 4:
+                break
+        return {"title": f"会话 {session_id}"[:80], "points": points}
 
     @staticmethod
     def _synthesize_topic_scenes(payload: dict) -> dict:
@@ -715,6 +752,66 @@ class FakeConsolidator:
                 topics.append({"slug": "cross_session_themes", "title": "Cross-session themes", "points": points})
         return {"topics": topics}
 
+    @staticmethod
+    def _detect_semantic_conflicts(payload: dict) -> dict:
+        """Deterministic offline Tier-2 semantic conflict audit for implicit cross-turn tensions."""
+        current_turn = str(payload.get("current_turn") or "")
+        memories = payload.get("active_memories") or []
+        if not current_turn or not memories:
+            return {"conflicts": []}
+        if re.search(r"(?:改为|改成|更正为|调整为|修改为|变更为|撤销|取消)", current_turn):
+            return {"conflicts": []}
+
+        conflicts: list[dict] = []
+        # 1. Implicit location/attendance tension (e.g., away in Beijing/Shanghai vs on-campus offline in Qingdao)
+        away_pat = re.compile(r"(?:北京|上海|广州|深圳|外地|出差|返乡|不在校)")
+        onsite_pat = re.compile(r"(?:青岛|古镇口|唐岛湾|校内|实验室|会议室|线下|现场|面对面)")
+        if onsite_pat.search(current_turn):
+            for mem in memories:
+                text = f"{mem.get('content', '')} {mem.get('value', '')}"
+                tid = mem.get("source_turn_id")
+                if tid and away_pat.search(text):
+                    conflicts.append({
+                        "title": "隐性地点/行程语义冲突",
+                        "detail": f"当前提出校内/线下安排，但历史记录显示存在外地/出差行程（{mem.get('content', '')}）。",
+                        "question": "当前线下安排与您此前记录的外地/出差行程存在潜在冲突，请问是改为线上参会还是调整时间？",
+                        "slot_keys": [mem["slot_key"]] if mem.get("slot_key") else [],
+                        "source_turn_ids": [tid],
+                    })
+                    break
+        elif away_pat.search(current_turn):
+            for mem in memories:
+                text = f"{mem.get('content', '')} {mem.get('value', '')}"
+                tid = mem.get("source_turn_id")
+                if tid and onsite_pat.search(text):
+                    conflicts.append({
+                        "title": "隐性行程与既定线下安排冲突",
+                        "detail": f"本轮提到外地/出差，但历史已确认校内/线下安排（{mem.get('content', '')}）。",
+                        "question": "您本轮的外地/出差安排与此前约定的线下行程冲突，请问需要将线下活动改为线上或改期吗？",
+                        "slot_keys": [mem["slot_key"]] if mem.get("slot_key") else [],
+                        "source_turn_ids": [tid],
+                    })
+                    break
+
+        # 2. Implicit compliance/privacy tension (sensitive/offline record vs public/cloud upload)
+        public_pat = re.compile(r"(?:公网|上传到云端|直接发给|外部API|OpenAI|公开分享|公开发布|公开博客|未脱敏|外传)")
+        private_pat = re.compile(r"(?:涉密|纯离线|断网|不出内网|禁止上传|严禁外传|严格脱敏|仅限内网|未脱敏隐私)")
+        if public_pat.search(current_turn) and len(conflicts) < 2:
+            for mem in memories:
+                text = f"{mem.get('content', '')} {mem.get('value', '')}"
+                tid = mem.get("source_turn_id")
+                if tid and private_pat.search(text):
+                    conflicts.append({
+                        "title": "合规与数据安全语义冲突",
+                        "detail": f"当前操作涉及公网/云端外发，与历史安全约束（{mem.get('content', '')}）相矛盾。",
+                        "question": "当前方案可能触发历史离线/合规红线，请确认是否已完全脱敏或改为纯本地离线处理？",
+                        "slot_keys": [mem["slot_key"]] if mem.get("slot_key") else [],
+                        "source_turn_ids": [tid],
+                    })
+                    break
+
+        return {"conflicts": conflicts[:2]}
+
 
 class FakeLLM:
     """Deterministic fixture that answers from the same messages and tools as a provider."""
@@ -758,7 +855,12 @@ class FakeLLM:
             (slot, labels) for slot, labels in _FAKE_TASK_LABELS.items()
             if any(label in query for label in labels) or slot in query
         ), None)
-        state_slot = asked_slot[0] if asked_slot and not is_budget else "budget"
+        budget_slot = (
+            "budget_limit"
+            if ("budget_limit" in core.get("task_state", {}) or any(w in query for w in ("预算上限", "经费预算", "项目预算")))
+            else "budget"
+        )
+        state_slot = asked_slot[0] if asked_slot and not is_budget else budget_slot
         is_preference = "偏好" in query or "风格" in query
         asks_history = any(word in query for word in ("最初", "以前", "原来", "历史", "之前", "旧值", "original", "initial", "previous"))
         asks_source = any(word in query for word in ("哪句", "原话", "来源", "溯源", "source", "quote"))
@@ -833,6 +935,8 @@ class FakeLLM:
                 paragraphs.append(f"当前预算是 {describe(latest, ' 元')}。" if latest else "当前没有生效的预算。")
                 if asks_history:
                     paragraphs.append(f"最初预算是 {describe(first, ' 元')}。")
+            elif budget_slot in core.get("task_state", {}):
+                paragraphs.append(f'当前预算是 {core["task_state"][budget_slot]} 元。')
             elif "budget" in core.get("task_state", {}):
                 paragraphs.append(f'当前预算是 {core["task_state"]["budget"]} 元。')
             elif not tools:
@@ -881,6 +985,46 @@ class FakeLLM:
             paragraphs.append(f"答复偏好是 {value}。" if value else "目前没有可核验的偏好记录。")
             if asks_source and profile and any(item.get("source_turn_id") not in quotes for item in profile):
                 paragraphs.append("当前任务无法查阅该偏好的来源原话。")
+        system_text = "\n".join(m.get("content", "") for m in messages if m.get("role") == "system")
+        clarification_block = ""
+        if "[冲突与待澄清提示]" in system_text:
+            clarification_block = system_text.split("[冲突与待澄清提示]", 1)[1].strip()
+        if clarification_block:
+            parsed_items: list[tuple[str, str, str, list[str]]] = []
+            cur_kind = ""
+            cur_title = ""
+            cur_cites: list[str] = []
+            for raw_line in clarification_block.splitlines():
+                line = raw_line.strip()
+                m_head = re.match(r"^\d+\.\s*\[([a-z_]+)/[a-z0-9_]+\]\s*([^：:]+)[：:](.*)$", line)
+                if m_head:
+                    cur_kind = m_head[1]
+                    cur_title = m_head[2].strip()
+                    m_cite = re.search(r"来源 turn_id[：:]\s*([^）)]+)", m_head[3])
+                    cur_cites = (
+                        [tid.strip()[:8] for tid in m_cite[1].split(",") if tid.strip()]
+                        if m_cite else []
+                    )
+                elif line.startswith("建议主动追问：") and cur_title:
+                    question = line.split("建议主动追问：", 1)[1].strip()
+                    parsed_items.append((cur_kind, cur_title, question, cur_cites))
+                    cur_kind, cur_title, cur_cites = "", "", []
+            if parsed_items:
+                only_missing = all(kind == "missing_prerequisite" for kind, *_ in parsed_items)
+                if only_missing:
+                    intro = "为了给您更准确的办理建议，请先补充以下信息："
+                    body = "\n".join(f"{idx}. {question}" for idx, (_, _, question, _) in enumerate(parsed_items, 1))
+                else:
+                    intro = "在帮您推进前，发现以下需要优先确认的冲突（可在右侧点击原话编号溯源）："
+                    rows = []
+                    for idx, (kind, title, question, cites) in enumerate(parsed_items, 1):
+                        cite_txt = f"（原话 {' / '.join(cites)}）" if cites else ""
+                        if kind == "missing_prerequisite":
+                            rows.append(f"{idx}. {question}")
+                        else:
+                            rows.append(f"{idx}. {title}{cite_txt}：{question}")
+                    body = "\n".join(rows)
+                paragraphs.append(f"{intro}\n{body}")
         if asks_question and not paragraphs:
             if related:
                 paragraphs.append(f"已记录的信息：{describe(related)}。")

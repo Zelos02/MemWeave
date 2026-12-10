@@ -360,13 +360,15 @@ class PostgresRepository:
         content: str,
         token_count: int,
         timestamp: datetime,
+        source_turn_ids: Sequence[str] = (),
     ) -> Turn:
         row = connection.execute(
             """INSERT INTO turns (
                 turn_id, tenant_id, user_id, project_id, task_id, session_id,
-                role, content, token_count, created_at
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *""",
-            (str(uuid4()), *_scope_values(scope), role, content, token_count, timestamp),
+                role, content, token_count, created_at, source_turn_ids
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING *""",
+            (str(uuid4()), *_scope_values(scope), role, content, token_count, timestamp,
+             json.dumps(list(source_turn_ids))),
         ).fetchone()
         connection.execute(_INDEX_TURN, (row["turn_seq"], _indexed_terms(content)))
         return _load_turn(row)
@@ -377,7 +379,7 @@ class PostgresRepository:
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
-        profile_id: str | None = None,
+        profile_id: str | None = None, source_turn_ids: Sequence[str] = (),
     ) -> Turn:
         with self._connection(write=True) as connection:
             self._verify_session_user_turn(connection, scope, source_turn)
@@ -389,8 +391,13 @@ class PostgresRepository:
             ).fetchone()
             if existing is not None:
                 return _load_turn(existing)
+            visible_sources = []
+            if source_turn_ids:
+                rows = self._visible_turn_rows(connection, scope, list(dict.fromkeys(source_turn_ids)),
+                                               source_turn.turn_seq + 1, None)
+                visible_sources = [row["turn_id"] for row in rows]
             timestamp = _timestamp()
-            assistant = self._insert_turn(connection, scope, "assistant", content, token_count, timestamp)
+            assistant = self._insert_turn(connection, scope, "assistant", content, token_count, timestamp, visible_sources)
             connection.execute(
                 """INSERT INTO consolidation_jobs (
                     job_id, turn_id, source_turn_seq, status, attempts, created_at, agent_id
@@ -1743,7 +1750,7 @@ class PostgresRepository:
                    ORDER BY turn_seq ASC""",
                 (*task, session_id, TURN_WHITESPACE),
             ).fetchall()
-        return [Turn.model_validate(row) for row in rows]
+        return [_load_turn(row) for row in rows]
 
     def mark_session_scenes_dirty(self, scope: Scope, session_ids: Sequence[str]) -> int:
         ordered = list(dict.fromkeys(sid.strip() for sid in session_ids if sid and sid.strip()))

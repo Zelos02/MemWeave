@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "memweave": {
+      "command": "memweave-mcp",
+      "args": [],
+      "env": {
+        "MEMWEAVE_MODE": "fake",
+        "MEMWEAVE_PROFILE": "campus_service",
+        "MEMWEAVE_SQLITE_PATH": "./data/memweave_wps.db",
+        "MEMWEAVE_QDRANT_PATH": "./data/qdrant_wps",
+        "MEMWEAVE_DEFAULT_TENANT_ID": "upc-campus",
+        "MEMWEAVE_DEFAULT_USER_ID": "demo-user",
+        "MEMWEAVE_DEFAULT_PROJECT_ID": "jinshan-cup-2026",
+        "MEMWEAVE_DEFAULT_TASK_ID": "campus-demo-1",
+        "MEMWEAVE_DEFAULT_SESSION_ID": "session-1",
+        "MEMWEAVE_DEFAULT_AGENT_ID": "wps_comate"
+      }
+    }
+  }
+}

@@ -72,7 +72,7 @@ def test_http_handshake_discovery_and_rest_share_one_memory(tmp_path):
         listed = rpc(client, "tools/list", headers=headers)
         assert listed.headers["content-type"] == "application/json"
         tools = {row["name"]: row for row in listed.json()["result"]["tools"]}
-        assert len(tools) == 10
+        assert len(tools) == 11
         raw = tools["memweave_search_turns"]
         assert raw["annotations"] == {"readOnlyHint": True}
         assert raw["inputSchema"]["properties"]["limit"]["maximum"] == 20

@@ -1,0 +1,57 @@
+{
+  "meta": {
+    "dataset": "MemWeave 金山杯赛题2 合成脱敏演示数据集",
+    "compliance": "100% 人工合成与脱敏数据，不含任何真实师生个人信息或校内涉密/未公开系统数据",
+    "version": "0.6.0"
+  },
+  "scenarios": [
+    {
+      "id": "campus_reimbursement_conflict",
+      "title": "校园差旅报销：多轮条件变更 + 超预算与线上线下双冲突澄清",
+      "profile_id": "campus_service",
+      "turns": [
+        "办理事项是差旅报销，申请人身份是研究生，所在校区是古镇口校区。",
+        "经费来源是导师科研经费，经费预算上限是 2000 元。",
+        "刚刚和学院确认，单次经费预算上限改为 1500 元。",
+        "办理方式是纯线上办理，材料要求是必须线下盖章并交纸质原件发票签字。",
+        "拟报销金额是 2200 元，请问现在可以按原流程提交吗？如有冲突请引用原话和 turn_id。"
+      ],
+      "expected_checks": [
+        "version_chain: budget_limit 2000 -> 1500 (v1 superseded, v2 active)",
+        "l1_slot_conflict: expense_amount(2200) > budget_limit(1500)",
+        "l1_slot_conflict: submission_channel(纯线上办理) vs special_constraint(线下盖章/纸质原件)",
+        "zero_obsolete_leak: current active budget_limit is strictly 1500"
+      ]
+    },
+    {
+      "id": "project_collab_implicit_conflict",
+      "title": "校园科研/竞赛项目协作：预算变更 + 线下会议与出差隐性冲突 + 离线红线",
+      "profile_id": "project_collab",
+      "turns": [
+        "项目名称是智启石大上下文助手，项目目标是完成上下文关联关系分析原型。",
+        "项目预算上限是 3000 元，核心约束是纯离线本地部署、严禁上传未脱敏数据。",
+        "经过组会评估，项目预算上限改为 2000 元。",
+        "会议方式是周三下午在古镇口校区线下讨论，成员行程是核心研发周三全天在北京出差。",
+        "预计开销是 2600 元，请问周三线下讨论后直接接公网 API 测试可行吗？请列出全部冲突并溯源。"
+      ],
+      "expected_checks": [
+        "version_chain: budget_limit 3000 -> 2000",
+        "l1_slot_conflict: planned_cost(2600) > budget_limit(2000)",
+        "l1_slot_conflict: meeting_mode(线下) vs member_availability(北京出差)",
+        "l1_slot_conflict: tech_stack(公网API) vs constraint(纯离线本地部署)"
+      ]
+    },
+    {
+      "id": "campus_missing_prerequisite",
+      "title": "校园办事缺口追问：缺失申请人身份与所在校区时主动追问",
+      "profile_id": "campus_service",
+      "turns": [
+        "请问差旅报销需要准备哪些材料，怎么办理最快？"
+      ],
+      "expected_checks": [
+        "l1_missing_prerequisite: applicant_identity",
+        "l1_missing_prerequisite: campus"
+      ]
+    }
+  ]
+}

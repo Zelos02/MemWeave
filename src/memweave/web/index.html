@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light">
   <title>MemWeave Studio</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/studio/styles.css">
-  <script type="module" src="/studio/studio.js"></script>
+  <link rel="stylesheet" href="/studio/styles.css?v=0.6.0">
+  <script type="module" src="/studio/studio.js?v=0.6.0&amp;rev=1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -15,7 +15,7 @@
       <div class="brand" aria-label="MemWeave Studio">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <h1>MemWeave <span>Studio</span></h1>
-        <span class="release">v1.0</span>
+        <span class="release">v0.6.0</span>
       </div>
       <div class="connection">
         <span id="connection-status" class="connection-status" role="status">正在连接</span>
@@ -61,7 +61,7 @@
               <select id="profile-select" disabled><option value="">正在读取…</option></select>
             </label>
           </div>
-          <button id="long-demo" class="button button-secondary" type="button" title="在新建的演示任务中运行离线长对话">一键长对话演示</button>
+          <button id="long-demo" class="button button-secondary" type="button" title="按当前所选 Profile 在独立演示任务中一键回放长对话或校园冲突场景">一键场景演示</button>
         </div>
 
         <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -104,6 +104,20 @@
             <div class="audit-heading"><span class="section-mark state-mark" aria-hidden="true"></span><h3 id="state-heading">当前任务状态</h3></div>
             <div id="current-state"><p class="empty-note">暂无生效的任务状态。</p></div>
           </section>
+          <section class="audit-section" aria-labelledby="clarification-heading">
+            <div class="benchmark-header">
+              <div class="audit-heading"><span class="section-mark conflict-mark" aria-hidden="true"></span><h3 id="clarification-heading">上下文冲突与主动澄清</h3><span id="clarification-count" class="count" hidden></span></div>
+              <label class="l2-toggle" title="开启后在 L1 白盒规则未命中时追加 Tier-2 语义冲突审核">
+                <input id="semantic-check-toggle" type="checkbox">
+                <span>L2 语义审核</span>
+              </label>
+            </div>
+            <div id="clarification-panel"><p class="empty-note">切换到校园办事/项目协作 Profile 后，冲突与缺失前置条件将在此白盒展示。</p></div>
+          </section>
+          <section class="audit-section" aria-labelledby="relations-heading">
+            <div class="audit-heading"><span class="section-mark relation-mark" aria-hidden="true"></span><h3 id="relations-heading">版本演化链与主题档案</h3><span id="relations-count" class="count" hidden></span></div>
+            <div id="context-relations-panel"><p class="empty-note">暂无跨轮版本演化链、实体档案或跨会话主题摘要。</p></div>
+          </section>
           <section class="audit-section" aria-labelledby="outbox-heading">
             <div class="outbox-row">
               <div>
@@ -136,17 +150,26 @@
             <div class="audit-heading"><span class="section-mark state-mark" aria-hidden="true"></span><h3 id="summary-heading">L2 结构化滚动摘要</h3></div>
             <div id="compression-summary"><p class="empty-note">长对话产生摘要后，可在此查看覆盖轮次和来源。</p></div>
           </section>
+          <section class="audit-section" aria-labelledby="compare-heading">
+            <div class="benchmark-header">
+              <div class="audit-heading"><span class="section-mark relation-mark" aria-hidden="true"></span><h3 id="compare-heading">当前问题双策略现场对比</h3></div>
+              <button id="run-live-compare" class="button button-secondary" type="button">现场对比</button>
+            </div>
+            <div id="live-compare-panel"><p class="empty-note">点击「现场对比」，将对当前输入或最近一条问题只读双跑 MemWeave 与 Recent-Truncate（不写入对话历史）。</p></div>
+          </section>
           <section class="audit-section" aria-labelledby="benchmark-heading">
             <div class="benchmark-header">
-              <div class="audit-heading"><span class="section-mark score-mark" aria-hidden="true"></span><h3 id="benchmark-heading">四组策略实测</h3></div>
+              <div class="audit-heading"><span class="section-mark score-mark" aria-hidden="true"></span><h3 id="benchmark-heading">策略对比实测</h3></div>
               <button id="refresh-benchmark" class="button button-secondary" type="button">刷新报告</button>
             </div>
             <label class="scope-control benchmark-filter" for="benchmark-report">
               <span>评测报告</span>
               <select id="benchmark-report">
-                <option value="latest">最新报告</option>
+                <option value="track1_zh" selected>赛题 2 中文四维实测（v0.6.0）</option>
+                <option value="longmemeval40">LongMemEval-S 40-Q（v0.5.5）</option>
+                <option value="locomo100">LoCoMo-100 双语料（v0.5.5）</option>
+                <option value="phase4">Phase 4 离线夹具</option>
                 <option value="phase3">Phase 3 长对话</option>
-                <option value="phase4">Phase 4 公开基准格式</option>
               </select>
             </label>
             <p id="benchmark-status" class="empty-note" role="status"></p>

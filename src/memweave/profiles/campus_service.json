@@ -1,0 +1,75 @@
+{
+  "id": "campus_service",
+  "label": "校园办事咨询",
+  "description": "面向高校财务报销、教务学籍、资助奖助与人事医保等长周期办事咨询，支持多轮指代、条件变更追踪、冲突澄清与主动追问。",
+  "instructions": "面向校园办事长周期咨询场景：严格区分当前生效条件与历史旧条件，不沿用已失效口径；遇到报销超预算、线上线下流程矛盾等冲突时，优先引用对应原话并向用户澄清确认；若办理路径依赖申请人身份、所在校区或办理事项等未提供的前置条件，先简明追问 1-2 个关键缺口再给出精准指引。",
+  "proactive_clarification": true,
+  "recommended_slots": {
+    "service_type": "当前咨询或办理的校园业务事项（如差旅报销、学籍异动、助学金申请、医保报销）",
+    "applicant_identity": "申请人身份口径（如本科生、研究生、在职教职工、博士后）",
+    "campus": "所在校区（如唐岛湾校区、古镇口校区）",
+    "funding_source": "经费来源或项目类别（如大创经费、导师科研经费、学院专项）",
+    "budget_limit": "已批准的经费或报销预算上限（元）",
+    "expense_amount": "拟报销或计划支出的金额（元）",
+    "submission_channel": "办理渠道（如纯线上审批、线下窗口提交）",
+    "deadline": "材料提交或审批截止时间",
+    "special_constraint": "特殊办理限制或硬性要求（如必须提交纸质发票原件签字、涉密材料限内网）"
+  },
+  "slot_aliases": {
+    "service_type": ["办理事项", "业务类型", "办事类型", "matter_type"],
+    "applicant_identity": ["申请人身份", "身份类型", "人员类别", "identity"],
+    "campus": ["所在校区", "校区"],
+    "funding_source": ["经费来源", "资金来源", "经费类型"],
+    "budget_limit": ["经费预算", "预算上限", "报销上限", "budget"],
+    "expense_amount": ["报销金额", "申请金额", "拟报销金额", "支出金额"],
+    "submission_channel": ["办理方式", "提交方式", "审批方式"],
+    "deadline": ["截止时间", "截止日期", "提交期限"],
+    "special_constraint": ["办理约束", "特殊限制", "材料要求"]
+  },
+  "numeric_slots": ["budget_limit", "expense_amount"],
+  "slot_types": {
+    "service_type": "task_state",
+    "applicant_identity": "task_state",
+    "campus": "task_state",
+    "funding_source": "task_state",
+    "budget_limit": "task_state",
+    "expense_amount": "task_state",
+    "submission_channel": "task_state",
+    "deadline": "task_state",
+    "special_constraint": "task_state"
+  },
+  "required_slots": {
+    "service_type": "您具体要办理哪一项校园业务（如差旅/实验耗材报销、学籍证明、医保备案等）？",
+    "applicant_identity": "您的申请人身份口径是本科生、研究生还是在职教职工？不同身份适用流程与审批口径不同。",
+    "campus": "您目前在唐岛湾校区还是古镇口校区办理？以便为您匹配对应线下窗口或审批节点。"
+  },
+  "slot_conflicts": [
+    {
+      "kind": "numeric_exceeds",
+      "slot_a": "expense_amount",
+      "slot_b": "budget_limit",
+      "title": "拟报销金额超出预算上限",
+      "detail": "当前拟报销/申请金额高于已确认的经费预算上限。",
+      "question": "拟报销金额已超过当前经费预算上限，请问是要先调整预算上限、拆分报销项目，还是改为按上限金额申请？"
+    },
+    {
+      "kind": "incompatible_values",
+      "slot_a": "submission_channel",
+      "values_a": ["纯线上", "全线上", "线上办理", "不跑线下"],
+      "slot_b": "special_constraint",
+      "values_b": ["纸质原件", "原件签字", "线下盖章", "现场核验", "窗口递交"],
+      "title": "办理方式与材料原件约束冲突",
+      "detail": "期望采用纯线上办理，但已确认的材料要求包含线下原件签字/盖章约束。",
+      "question": "您此前同时要求纯线上办理与纸质原件签字/线下盖章，请问改为线下窗口提交，还是确认该项材料是否允许电子签章替代？"
+    }
+  ],
+  "studio": {
+    "examples": [
+      "办理事项是差旅报销，申请人身份是研究生，所在校区是古镇口校区，经费预算上限是 2000 元。",
+      "经费预算上限改为 1500 元，办理方式要求纯线上办理，材料要求是必须线下盖章并交纸质原件。",
+      "拟报销金额是 2200 元，请告诉我现在能不能按原流程提交？如果条件有冲突请说明原话来源。"
+    ],
+    "followup": "目前生效的预算上限、办理方式和材料要求分别是什么？最初预算上限是多少？请引用原话。",
+    "state_placeholder": "例如 budget_limit 或 applicant_identity"
+  }
+}

@@ -2,16 +2,21 @@ const STRATEGIES = {
   memweave: "MemWeave",
   recent_truncate: "Recent-Truncate",
 };
-const VARIANTS = ["Recent-Truncate", "Naive-RAG", "Full-Context", "MemWeave"];
+const DEFAULT_VARIANTS = ["Recent-Truncate", "Naive-RAG", "Full-Context", "MemWeave"];
 const METRICS = [
-  { key: "end_to_end_tokens", label: "端到端 Tokens", unit: "tokens" },
-  { key: "answer_accuracy", label: "回答正确率", ratio: true },
+  { key: "answer_accuracy", label: "综合准确率 / 通过率", ratio: true },
+  { key: "coreference_accuracy", label: "多轮指代 / 跨会话", ratio: true },
+  { key: "condition_sync_accuracy", label: "条件变更同步", ratio: true },
+  { key: "conflict_l1_recall", label: "L1 冲突/缺口检出", ratio: true },
+  { key: "conflict_l2_recall", label: "L2 隐性语义冲突", ratio: true },
   { key: "current_mode_recall_at_5", label: "当前 Recall@5", ratio: true },
-  { key: "history_tool_assisted_recall", label: "历史工具辅助召回", ratio: true },
   { key: "injection_hit_rate", label: "注入命中率", ratio: true },
+  { key: "obsolete_leak_rate", label: "旧值泄漏率（越低越好）", ratio: true },
+  { key: "foreground_tokens", label: "均题前台 Tokens", unit: "tokens" },
   { key: "ttft_p95_ms", label: "TTFT P95", unit: "ms" },
+  { key: "end_to_end_tokens", label: "端到端 Tokens", unit: "tokens" },
+  { key: "history_tool_assisted_recall", label: "历史工具辅助召回", ratio: true },
   { key: "weighted_cost", label: "加权成本" },
-  { key: "foreground_tokens", label: "前台 Tokens", unit: "tokens" },
   { key: "background_tokens", label: "后台 Tokens", unit: "tokens" },
 ];
 const LAYERS = { L0: "核心", L1: "近期", L2: "摘要", L3: "归档" };
@@ -74,9 +79,14 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
 
     const layers = Object.keys(LAYERS).map((layer) => [layer, telemetry.layers?.[layer] ?? 0]);
     const total = layers.reduce((sum, [, value]) => sum + value, 0);
+    const promptTok = telemetry.usage?.prompt_tokens ?? 0;
+    const totalTok = telemetry.usage?.total_tokens ?? promptTok;
     const historyBudget = Math.max(0, telemetry.history_budget ?? 0);
     const totalLine = node("div", "budget-total");
-    totalLine.append(node("strong", null, `分层估算 ${number.format(total)} tokens`),
+    const headline = total > 0
+      ? `历史分层 ${number.format(total)} tok（本轮合计 ${number.format(totalTok)} tok）`
+      : `本轮总计 ${number.format(totalTok)} tok（历史分层 0）`;
+    totalLine.append(node("strong", null, headline),
       node("span", null, `历史可用 ${number.format(historyBudget)}`));
     const budgetStrip = node("div", "layer-strip");
     budgetStrip.setAttribute("aria-hidden", "true");
@@ -169,15 +179,21 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
     target.append(groups.childElementCount ? groups : node("p", "empty-note", "覆盖区间内暂无可展示的摘要条目。"));
   }
 
+  function reportVariants(data = report) {
+    if (Array.isArray(data?.variants) && data.variants.length) return data.variants;
+    return DEFAULT_VARIANTS.filter((name) => Object.hasOwn(data?.summary ?? {}, name));
+  }
+
   function renderBars() {
     const target = byId("benchmark-chart");
     const metric = METRICS.find(({ key }) => key === metricSelect.value);
     target.replaceChildren();
     if (!metric || !report) return;
-    const values = VARIANTS.map((name) => report.summary[name]?.[metric.key]);
+    const variants = reportVariants(report);
+    const values = variants.map((name) => report.summary[name]?.[metric.key]);
     const max = metric.ratio ? 1 : Math.max(0, ...values.filter(Number.isFinite));
     const list = node("ul", "benchmark-bars");
-    for (const [index, name] of VARIANTS.entries()) {
+    for (const [index, name] of variants.entries()) {
       const value = values[index];
       const row = node("li", "benchmark-bar");
       const heading = node("div", "benchmark-bar-header");
@@ -185,7 +201,7 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
       const track = node("div", "benchmark-track");
       track.setAttribute("aria-hidden", "true");
       const bar = node("span");
-      bar.dataset.variant = name.toLowerCase();
+      bar.dataset.variant = name.toLowerCase().startsWith("memweave") ? "memweave" : name.toLowerCase();
       bar.style.width = Number.isFinite(value) && max > 0 ? `${Math.min(1, Math.max(0, value / max)) * 100}%` : "0%";
       track.append(bar);
       row.append(heading, track);
@@ -196,10 +212,11 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
 
   function renderTable(metrics) {
     const target = byId("benchmark-table");
+    const variants = reportVariants(report);
     const scroll = node("div", "benchmark-table-wrap");
     scroll.tabIndex = 0;
     scroll.setAttribute("role", "region");
-    scroll.setAttribute("aria-label", "四组策略实测数据表");
+    scroll.setAttribute("aria-label", "策略实测数据表");
     const table = node("table", "benchmark-table");
     const head = node("thead");
     const heading = node("tr");
@@ -210,7 +227,7 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
     }
     head.append(heading);
     const body = node("tbody");
-    for (const name of VARIANTS) {
+    for (const name of variants) {
       const row = node("tr");
       const strategy = node("th", null, name);
       strategy.scope = "row";
@@ -229,14 +246,16 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
     try {
       const data = await request(`/api/v1/eval/latest?report=${encodeURIComponent(reportSelect.value)}`);
       if (current !== reportRequest) return;
-      if (!VARIANTS.every((name) => Object.hasOwn(data.summary ?? {}, name))) {
-        throw new Error("报告缺少四组策略结果。");
+      const variants = reportVariants(data);
+      if (!variants.length) {
+        throw new Error("报告缺少策略对比结果。");
       }
-      const metrics = METRICS.filter(({ key }) => VARIANTS.some((name) => Number.isFinite(data.summary[name]?.[key])));
+      const metrics = METRICS.filter(({ key }) => variants.some((name) => Number.isFinite(data.summary[name]?.[key])));
       if (!metrics.length) throw new Error("报告里暂无可展示的实测值。");
       report = data;
       const metadata = [];
-      if (data.phase === "phase4") metadata.push("Phase 4 公开基准格式");
+      if (data.title) metadata.push(data.title);
+      else if (data.phase === "phase4") metadata.push("Phase 4 公开基准格式");
       const date = new Date(data.generated_at);
       if (!Number.isNaN(date.getTime())) metadata.push(reportDate.format(date));
       if (Number.isFinite(data.setup_round_count)) metadata.push(`${data.setup_round_count} 轮历史`);
@@ -247,9 +266,9 @@ export function createDashboard({ byId, node, request, sourceButton, onOpen }) {
         metadata.push(`成本权重 前台 ${weights.foreground} / 后台 ${weights.background}`);
       }
       status.textContent = metadata.join("　/　");
-      const selected = metricSelect.value;
+      const preferred = data.default_metric || metrics[0].key;
       metricSelect.replaceChildren(...metrics.map(({ label, key }) => new Option(label, key)));
-      if (metrics.some(({ key }) => key === selected)) metricSelect.value = selected;
+      metricSelect.value = metrics.some(({ key }) => key === preferred) ? preferred : metrics[0].key;
       renderBars();
       renderTable(metrics);
       benchmark.hidden = false;

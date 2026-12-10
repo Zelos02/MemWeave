@@ -39,6 +39,14 @@ class Turn(BaseModel):
     content: str
     token_count: int
     created_at: datetime
+    source_turn_ids: list[str] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        result = handler(self)
+        if not result.get("source_turn_ids"):
+            result.pop("source_turn_ids", None)
+        return result
 
 
 class Episode(Scope):
@@ -494,6 +502,26 @@ class QueryExpansionTelemetry(BaseModel):
     latency_ms: float | None = None
 
 
+class ClarificationItem(BaseModel):
+    kind: Literal["slot_conflict", "value_conflict", "version_ambiguity", "missing_prerequisite", "semantic_conflict"]
+    severity: Literal["high", "medium", "low"] = "high"
+    detector: Literal["l1_rules", "l2_semantic"] = "l1_rules"
+    title: str = Field(min_length=1, max_length=160)
+    detail: str = Field(default="", max_length=600)
+    question: str = Field(min_length=1, max_length=400)
+    slot_keys: list[str] = Field(default_factory=list)
+    source_turn_ids: list[str] = Field(default_factory=list)
+
+
+class ClarificationReport(BaseModel):
+    triggered: bool = False
+    detector_tiers: list[Literal["l1_rules", "l2_semantic"]] = Field(default_factory=list)
+    items: list[ClarificationItem] = Field(default_factory=list)
+    semantic_checked: bool = False
+    semantic_latency_ms: float | None = None
+    semantic_usage: TokenUsage | None = None
+
+
 class AssemblyTelemetry(BaseModel):
     query_mode: QueryMode = "current"
     max_tokens: int
@@ -506,6 +534,8 @@ class AssemblyTelemetry(BaseModel):
     evidence_trace: list[EvidenceTrace] | None = None
     local_followup: LocalFollowupTelemetry | None = None
     query_expansion: QueryExpansionTelemetry | None = None
+    clarification: ClarificationReport | None = None
+    source_turn_ids: list[str] = Field(default_factory=list)
     direct_answer_reason: Literal["confident", "low_evidence"] | None = None
     compact_read_tools: bool = False
     tool_rounds: int = 0
@@ -529,4 +559,8 @@ class AssemblyTelemetry(BaseModel):
         result = handler(self)
         if result.get("query_expansion") is None:
             result.pop("query_expansion", None)
+        if result.get("clarification") is None:
+            result.pop("clarification", None)
+        if not result.get("source_turn_ids"):
+            result.pop("source_turn_ids", None)
         return result

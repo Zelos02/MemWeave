@@ -21,6 +21,7 @@ TOOLS = {
     "memweave_search_memory", "memweave_search_turns", "memweave_get_task_state", "memweave_update_task_state",
     "memweave_get_task_history", "memweave_get_source_turn", "memweave_ingest_agent_event",
     "memweave_recall_context", "memweave_get_entity_dossiers", "memweave_search_scenes",
+    "memweave_analyze_context_relations",
 }
 
 

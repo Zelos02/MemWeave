@@ -287,7 +287,7 @@ def test_mcp_http_proxy_bridge_and_unreachable_fallback(tmp_path):
     responses = asyncio.run(run_proxy_session())
     # Notification produces no stdout frame -> 4 responses for IDs 1..4
     assert [r["id"] for r in responses] == [1, 2, 3, 4]
-    assert len(responses[1]["result"]["tools"]) == 10
+    assert len(responses[1]["result"]["tools"]) == 11
     assert "Proxy bridge works lock-free." in responses[3]["result"]["structuredContent"]["context_markdown"]
 
     # Unreachable server returns clean JSON-RPC error instead of crashing

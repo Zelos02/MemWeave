@@ -17,11 +17,14 @@ from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_valida
 
 from memweave.agent.chat import state_change
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
+from memweave.core.citations import verify_clarification_sources
+from memweave.core.clarification import ClarificationEngine, build_version_chains
 from memweave.core.entities import extract_local_entities, normalize_entity_key
 from memweave.core.episodes import EpisodeMatch
 from memweave.core.extractor import profile_fields
 from memweave.core.memory import MemoryService
 from memweave.core.router import route_query
+from memweave.core.scenes import is_topic_scene
 from memweave.llm import json_text
 from memweave.profiles import Profile, ProfileCatalog, ProfileId
 from memweave.schemas import (
@@ -152,6 +155,15 @@ class SceneSearchArguments(ScopedArguments):
     limit: int = Field(default=3, ge=1, le=10, strict=True)
 
 
+class ContextRelationsArguments(ScopedArguments):
+    query: str = Field(default="", max_length=100000)
+    profile_id: ProfileId | None = None
+    enable_semantic_check: bool | None = None
+    include_dossiers: bool = True
+    include_scenes: bool = True
+    limit: int = Field(default=6, ge=1, le=20, strict=True)
+
+
 class RPCError(Exception):
     def __init__(self, code: int, message: str, data: dict | None = None):
         super().__init__(message)
@@ -206,10 +218,14 @@ class MemoryTools:
         self, memory: MemoryService, counter: TokenCounter,
         profiles: ProfileCatalog | None = None, allowed_tenants: tuple[str, ...] = (),
         default_scope: Mapping[str, str] | None = None,
+        clarification_engine: ClarificationEngine | None = None,
+        enable_semantic_conflict_check: bool = False,
     ):
         self.memory, self.repo, self.count = memory, memory.repo, counter
         self.profiles = profiles if profiles is not None else ProfileCatalog()
         self.allowed_tenants = frozenset(allowed_tenants)
+        self.clarification_engine = clarification_engine or ClarificationEngine()
+        self.enable_semantic_conflict_check = enable_semantic_conflict_check
         self.default_scope = {
             key: value.strip()
             for key, value in (default_scope or {}).items()
@@ -239,6 +255,9 @@ class MemoryTools:
             Tool("memweave_search_scenes",
                  "Search grounded cross-session MemScenes (session capsules) with source_turn_ids provenance and obsolete-value filtering.",
                  SceneSearchArguments, self.search_scenes),
+            Tool("memweave_analyze_context_relations",
+                 "Analyze cross-turn context relations: active task state, version evolution chains, entity dossiers, topic MemScenes, and two-tier conflict/prerequisite clarifications.",
+                 ContextRelationsArguments, self.analyze_context_relations),
         )}
 
     def _scope(self, args: ScopedArguments) -> Scope:
@@ -686,6 +705,91 @@ class MemoryTools:
             "obsolete_filtered_count": obsolete_filtered,
         }
 
+    async def analyze_context_relations(self, args: ContextRelationsArguments) -> dict:
+        scope = self._scope(args)
+        profile = self._profile(args.profile_id)
+        blocks, active_memories, history_memories = await asyncio.gather(
+            asyncio.to_thread(self.repo.get_core_blocks, scope),
+            asyncio.to_thread(self.repo.list_memories, scope, "current"),
+            asyncio.to_thread(self.repo.list_memories, scope, "history"),
+        )
+        enable_semantic = (
+            self.enable_semantic_conflict_check
+            if args.enable_semantic_check is None
+            else args.enable_semantic_check
+        )
+        clarification = await self.clarification_engine.analyze(
+            args.query,
+            profile,
+            active_memories,
+            blocks,
+            history_memories=history_memories,
+            enable_semantic=enable_semantic,
+            include_missing_prerequisites=bool(args.query.strip()),
+        )
+        clarification = await asyncio.to_thread(verify_clarification_sources, self.repo, scope, clarification)
+        version_chains = build_version_chains(history_memories, profile)
+
+        dossiers: list[EntityDossier] = []
+        if args.include_dossiers:
+            dossiers_res = await self.get_entity_dossiers(
+                DossierArguments(**scope.model_dump(), query=args.query, limit=args.limit),
+            )
+            dossiers = dossiers_res["dossiers"]
+
+        scenes: list[SessionScene] = []
+        if args.include_scenes:
+            raw_scenes = await asyncio.to_thread(self.repo.get_session_scenes, scope, None, include_dirty=False)
+            scenes, _ = await self._purify_scenes(scope, raw_scenes)
+            scenes = scenes[: args.limit]
+
+        task_state = next((b for b in blocks if b.block_type == "task_state"), None)
+        active_by_slot = {}
+        for mem in active_memories:
+            if mem.slot_key:
+                canonical = profile.canonical_slot(mem.slot_key)
+                prev = active_by_slot.get(canonical)
+                if prev is None or mem.source_turn_seq >= prev.source_turn_seq:
+                    active_by_slot[canonical] = mem
+        active_state_items = [
+            {
+                "slot_key": slot,
+                "label": profile.recommended_slots.get(slot, slot),
+                "value": mem.value if mem.value is not None else mem.content,
+                "content": mem.content,
+                "version": mem.version,
+                "source_turn_id": mem.source_turn_id if can_cite_source(mem, scope) else None,
+                "source_turn_seq": mem.source_turn_seq if can_cite_source(mem, scope) else None,
+            }
+            for slot, mem in sorted(active_by_slot.items())
+        ]
+        conflict_count = sum(
+            1 for item in clarification.items
+            if item.kind in {"slot_conflict", "value_conflict", "semantic_conflict", "version_ambiguity"}
+        )
+        missing_count = sum(1 for item in clarification.items if item.kind == "missing_prerequisite")
+        topic_scene_count = sum(1 for sc in scenes if is_topic_scene(sc))
+        return {
+            "profile_id": profile.id,
+            "profile_label": profile.label,
+            "proactive_clarification": profile.proactive_clarification,
+            "task_state": task_state,
+            "active_state": active_state_items,
+            "version_chains": version_chains,
+            "dossiers": dossiers,
+            "scenes": scenes,
+            "clarification": clarification,
+            "summary": {
+                "active_slots": len(active_state_items),
+                "evolving_slots": len(version_chains),
+                "conflict_count": conflict_count,
+                "missing_prerequisite_count": missing_count,
+                "dossier_count": len(dossiers),
+                "scene_count": len(scenes),
+                "topic_scene_count": topic_scene_count,
+            },
+        }
+
     @staticmethod
     def _verified_result(result: MemoryWriteResult, **fields) -> dict:
         body = {**result.model_dump(mode="json"), **fields}
@@ -741,6 +845,7 @@ def unsupported_protocol(version: str) -> RPCError:
 
 class MCPHandler:
     def __init__(self, tools: MemoryTools, version: str):
+        self.memory_tools = tools
         self.tools = tools.tools
         self.default_scope = dict(tools.default_scope)
         self.server_info = {"name": "memweave", "version": version}
@@ -1006,6 +1111,8 @@ async def run_stdio() -> None:
         server = MCPStdio(MemoryTools(
             app.state.memory, app.state.chat.count, app.state.profiles, app.state.config.allowed_tenants,
             default_scope=app.state.config.default_scope_values,
+            clarification_engine=app.state.clarification_engine,
+            enable_semantic_conflict_check=app.state.config.enable_semantic_conflict_check,
         ), app.version)
         await server.serve(sys.stdin.buffer, sys.stdout.buffer)
 

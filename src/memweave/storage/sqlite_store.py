@@ -79,7 +79,7 @@ _VISIBILITY = """
 """
 _CORE_TYPES = {"task_state": "task_state", "preference": "user_profile"}
 _JOB_STATUSES = ("pending", "running", "done", "failed")
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 _INDEX_TURN = "INSERT INTO turns_fts (rowid, turn_id, lexemes, identifiers) VALUES (?, ?, ?, ?)"
 
 
@@ -160,7 +160,10 @@ def _rows_in_request_order(rows: list[sqlite3.Row], ids: Sequence[str], column: 
 
 
 def _load_turn(row: sqlite3.Row) -> Turn:
-    return Turn.model_validate(dict(row))
+    data = dict(row)
+    if "source_turn_ids" in data:
+        data["source_turn_ids"] = json.loads(data["source_turn_ids"])
+    return Turn.model_validate(data)
 
 
 def _load_episode(row: sqlite3.Row) -> Episode:
@@ -274,6 +277,11 @@ class SQLiteRepository:
                 self._upgrade_entity_edge_indexes(connection)
             if version < 7:
                 self._upgrade_merge_audit(connection)
+            if version < 8:
+                columns = {row["name"] for row in connection.execute("PRAGMA table_info(turns)")}
+                if "source_turn_ids" not in columns:
+                    connection.execute("ALTER TABLE turns ADD COLUMN source_turn_ids TEXT NOT NULL DEFAULT '[]'")
+                connection.execute("PRAGMA user_version = 8")
 
     @staticmethod
     def _upgrade_merge_audit(connection: sqlite3.Connection) -> None:
@@ -491,14 +499,15 @@ class SQLiteRepository:
         content: str,
         token_count: int,
         timestamp: str,
+        source_turn_ids: Sequence[str] = (),
     ) -> Turn:
         turn_id = str(uuid4())
         cursor = connection.execute(
             """INSERT INTO turns (
                 turn_id, tenant_id, user_id, project_id, task_id, session_id,
-                role, content, token_count, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (turn_id, *_scope_values(scope), role, content, token_count, timestamp),
+                role, content, token_count, created_at, source_turn_ids
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (turn_id, *_scope_values(scope), role, content, token_count, timestamp, json.dumps(list(source_turn_ids))),
         )
         connection.execute(_INDEX_TURN, (cursor.lastrowid, turn_id, *index_terms(content)))
         return Turn(
@@ -509,6 +518,7 @@ class SQLiteRepository:
             content=content,
             token_count=token_count,
             created_at=timestamp,
+            source_turn_ids=list(source_turn_ids),
         )
 
     def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn:
@@ -517,7 +527,7 @@ class SQLiteRepository:
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
-        profile_id: str | None = None,
+        profile_id: str | None = None, source_turn_ids: Sequence[str] = (),
     ) -> Turn:
         with self._connection(write=True) as connection:
             self._verify_session_user_turn(connection, scope, source_turn)
@@ -528,8 +538,13 @@ class SQLiteRepository:
             ).fetchone()
             if existing is not None:
                 return _load_turn(existing)
+            visible_sources = []
+            if source_turn_ids:
+                rows = self._visible_turn_rows(connection, scope, list(dict.fromkeys(source_turn_ids)),
+                                               source_turn.turn_seq + 1, None)
+                visible_sources = [row["turn_id"] for row in rows]
             timestamp = _timestamp()
-            assistant = self._insert_turn(connection, scope, "assistant", content, token_count, timestamp)
+            assistant = self._insert_turn(connection, scope, "assistant", content, token_count, timestamp, visible_sources)
             connection.execute(
                 """INSERT INTO consolidation_jobs (
                     job_id, turn_id, source_turn_seq, status, attempts, created_at, agent_id
@@ -1921,7 +1936,7 @@ class SQLiteRepository:
                    ORDER BY turn_seq ASC""",
                 (*task, session_id, TURN_WHITESPACE),
             ).fetchall()
-        return [Turn.model_validate(dict(row)) for row in rows]
+        return [_load_turn(row) for row in rows]
 
     def mark_session_scenes_dirty(self, scope: Scope, session_ids: Sequence[str]) -> int:
         ordered = list(dict.fromkeys(sid.strip() for sid in session_ids if sid and sid.strip()))

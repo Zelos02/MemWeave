@@ -17,6 +17,15 @@ from memweave.config import Settings
 from memweave.core.budget import (
     LONG_TOOL_TOKENS, Assembler, Prompt, TokenCounter, can_cite_source, memory_evidence, tool_placeholder, turn_evidence,
 )
+from memweave.core.citations import (
+    QuoteAnswer, citation_language, format_quote_answer, format_source, match_reply_sources, missing_source_notice,
+    requests_citation, resolve_quote, targets_record_value, verify_clarification_sources,
+)
+from memweave.core.clarification import (
+    _AMBIGUOUS_BACKREF,
+    ClarificationEngine,
+    format_clarification_guidance,
+)
 from memweave.core.extractor import confirmed_source, profile_fields
 from memweave.core.language import question_language
 from memweave.core.local_followup import VERBATIM_REQUEST, apply_local_followup
@@ -277,6 +286,7 @@ class ChatAgent:
         *, allow_explicit_writes: bool = False, default_profile: Profile = GENERAL,
         query_expander: QueryExpander | None = None,
         sufficiency_verifier: SufficiencyVerifier | None = None,
+        clarification_engine: ClarificationEngine | None = None,
     ):
         self.memory, self.repo, self.llm = memory, memory.repo, llm
         self.settings, self.count = settings, counter
@@ -284,6 +294,7 @@ class ChatAgent:
         self.notify_consolidation = notify_consolidation
         self.allow_explicit_writes = allow_explicit_writes
         self.default_profile = default_profile
+        self.clarification_engine = clarification_engine or ClarificationEngine()
         self.query_expander = (
             query_expander
             if settings.mode == "openai" and (settings.enable_query_expansion or settings.enable_weak_rerank_qe)
@@ -299,6 +310,7 @@ class ChatAgent:
         self, scope: Scope, content: str, strategy: ChatStrategy = "memweave", *,
         read_only: bool = False, profile: Profile | None = None, persist_turn: bool = True,
         retrieval_query: str | None = None, collect_evidence_trace: bool = False,
+        enable_semantic_conflict_check: bool | None = None,
     ):
         if not persist_turn and not read_only:
             raise ValueError("Transient chat requires read_only=True")
@@ -312,17 +324,48 @@ class ChatAgent:
         profile = profile or self.default_profile
         evidence_trace = [] if collect_evidence_trace else None
         active_slots = {}
+        clarification_guidance = ""
         try:
             user = (await asyncio.to_thread(self.repo.append_user_turn, scope, content, self.count(content))
                     if persist_turn else self._transient_turn(scope, "user", content))
             before_seq = user.turn_seq if persist_turn else None
             yield "user_turn", user
+            quote_requested = strategy == "memweave" and requests_citation(query)
             if strategy == "recent_truncate":
                 recent = await asyncio.to_thread(self.repo.recent_turns, scope, 1000, before_seq)
                 prompt = self.assembler.assemble(user, [], recent, [], [], active_tools, [], strategy=strategy,
                                                  trace=evidence_trace, query=query)
             else:
                 route = route_query(query, enable_temporal=self.settings.enable_temporal_index)
+                if quote_requested and targets_record_value(query):
+                    quoted = await asyncio.to_thread(self._resolve_quote, scope, query, route, profile, before_seq)
+                    if quoted is not None:
+                        quote_language = citation_language(query)
+                        output = format_quote_answer(quoted, quote_language)
+                        if self.count(output) > self.settings.output_tokens:
+                            output = format_quote_answer(quoted, quote_language, include_content=False)
+                        output = self._fit(output, "", self.settings.output_tokens)
+                        ids = [row.source.turn_id for row in quoted.records if row.source]
+                        info = self.assembler.assemble(user, [], [], [], [], [], [], query_mode=route.mode).telemetry
+                        info.source_turn_ids = list(dict.fromkeys(ids))
+                        record = quoted.records[0]
+                        if persist_turn and record.memory is None and record.source is not None:
+                            raw_result = json_text(self._source_payload(record.source))
+                            archive = await asyncio.to_thread(
+                                self.repo.archive_tool_result, scope, user, "get_source_turn",
+                                raw_result, self.count(raw_result),
+                            )
+                            info.archived_tool_results.append(archive.reference())
+                        info.usage.update(prompt_tokens=0, output_tokens=self.count(output), tool_tokens=0,
+                                          total_tokens=self.count(output), provider_calls=0)
+                        info.timings_ms["ttft"] = (perf_counter() - start) * 1000
+                        assistant = await self._finish_reply(scope, user, output, profile, persist_turn, not read_only,
+                                                             info.source_turn_ids)
+                        info.source_turn_ids = assistant.source_turn_ids
+                        yield "delta", {"text": output}
+                        yield "telemetry", info
+                        yield "done", {"user_turn": user, "assistant_turn": assistant, "telemetry": info}
+                        return
                 blocks, recent, core_memories, summary, archived, has_history = await asyncio.gather(
                     asyncio.to_thread(self.repo.get_core_blocks, scope),
                     asyncio.to_thread(self.repo.recent_turns, scope, self.settings.recent_turns, before_seq),
@@ -505,6 +548,40 @@ class ChatAgent:
                         )
                     if self.settings.enable_confident_direct_answer and not allow_writes and not verbatim:
                         prompt.telemetry.direct_answer_reason = self._direct_answer_reason(prompt, route, query)
+                    if profile.proactive_clarification and route.as_of is None:
+                        history_rows = (
+                            await asyncio.to_thread(self.repo.list_memories, scope, "history")
+                            if _AMBIGUOUS_BACKREF.search(content) else None
+                        )
+                        semantic_enabled = (
+                            self.settings.enable_semantic_conflict_check
+                            if enable_semantic_conflict_check is None
+                            else enable_semantic_conflict_check
+                        )
+                        clarification_report = await self.clarification_engine.analyze(
+                            content,
+                            profile,
+                            core_memories,
+                            blocks,
+                            history_memories=history_rows,
+                            enable_semantic=semantic_enabled,
+                            current_turn_id=user.turn_id if persist_turn else None,
+                        )
+                        clarification_report = await asyncio.to_thread(
+                            verify_clarification_sources, self.repo, scope, clarification_report,
+                            before_seq=before_seq + 1 if before_seq is not None else None,
+                        )
+                        prompt.telemetry.clarification = clarification_report
+                        if clarification_report.semantic_usage is not None:
+                            if prompt.telemetry.provider_usage is None:
+                                prompt.telemetry.provider_usage = clarification_report.semantic_usage
+                            else:
+                                prompt.telemetry.provider_usage += clarification_report.semantic_usage
+                            prompt.telemetry.usage["clarification_tokens"] = (
+                                clarification_report.semantic_usage.total_tokens
+                            )
+                        if clarification_report.triggered:
+                            clarification_guidance = format_clarification_guidance(clarification_report, language)
                     if prompt.telemetry.direct_answer_reason:
                         active_tools = []
                         self._use_compact_read_instructions(prompt, profile, active_tools)
@@ -513,6 +590,11 @@ class ChatAgent:
                         active_tools = [tool for tool in read_tools
                                         if tool["function"]["name"] in COMPACT_READ_TOOL_NAMES]
                         self._use_compact_read_instructions(prompt, profile, active_tools)
+                    if clarification_guidance:
+                        prompt.instructions += "\n" + clarification_guidance
+                        system_cost = self.count.messages([{"role": "system", "content": prompt.instructions}])
+                        prompt.telemetry.history_budget += prompt.telemetry.reserved["system"] - system_cost
+                        prompt.telemetry.reserved["system"] = system_cost
             info = prompt.telemetry
             info.timings_ms["assembly"] = (perf_counter() - start) * 1000
             base = prompt.messages()
@@ -543,6 +625,8 @@ class ChatAgent:
                         instructions += " " + hints
                     if profile.instructions:
                         instructions += "\n" + profile.instructions
+                    if clarification_guidance:
+                        instructions += "\n" + clarification_guidance
                     base[0] = {"role": "system", "content": instructions}
                 stale_indices = [
                     index for index, (tool_step, result) in transcript_results.items()
@@ -714,14 +798,43 @@ class ChatAgent:
                 info.layers = dict.fromkeys(info.layers, 0)
                 info.truncated_turn_ids.clear()
                 info.cleared_tool_results.clear()
-            enqueue = strategy == "memweave" and not read_only
-            assistant = (
-                await asyncio.to_thread(
-                    self.repo.finish_turn, scope, user, output, self.count(output), enqueue=enqueue, profile_id=profile.id,
-                ) if persist_turn else self._transient_turn(scope, "assistant", output)
-            )
-            if self.notify_consolidation and enqueue:
-                self.notify_consolidation()
+            clarification_ids = list(dict.fromkeys(
+                source for item in (info.clarification.items if info.clarification else [])
+                for source in item.source_turn_ids
+            ))
+            info.source_turn_ids = clarification_ids
+            if quote_requested:
+                admitted = list(dict.fromkeys(
+                    evidence.turn_id for evidence in info.injected if evidence.turn_id
+                    and evidence.kind in {"turn", "core", "memory"}
+                ))
+                ids = list(dict.fromkeys([*admitted, *clarification_ids]))
+                turns = await asyncio.to_thread(self.repo.get_visible_turns, scope, ids,
+                                               before_seq=before_seq, as_of=route.as_of) if ids else []
+                inactive_ids = await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope, admitted) if (
+                    route.mode == "current" and admitted
+                ) else set()
+                evidence_turns = [turn for turn in turns if turn.turn_id in admitted and turn.turn_id not in inactive_ids]
+                cited = match_reply_sources(output, evidence_turns)
+                cited_ids = {turn.turn_id for turn in cited}
+                cited.extend(turn for turn in turns if turn.turn_id in clarification_ids and turn.turn_id not in cited_ids)
+                info.source_turn_ids = list(dict.fromkeys([*(turn.turn_id for turn in cited), *clarification_ids]))
+                if cited:
+                    footer = ""
+                    for turn in cited:
+                        appendix = "\n\n" + format_source(turn, language)
+                        if self.count(output + footer + appendix) <= allowed_output:
+                            footer += appendix
+                elif not clarification_ids:
+                    footer = "\n\n" + missing_source_notice(language)
+                else:
+                    footer = ""
+                if footer and self.count(output + footer) <= allowed_output:
+                    output += footer
+                    yield "delta", {"text": footer}
+            assistant = await self._finish_reply(scope, user, output, profile, persist_turn,
+                                                 strategy == "memweave" and not read_only, info.source_turn_ids)
+            info.source_turn_ids = assistant.source_turn_ids
             injected_ids = {item.memory_id for item in info.injected if item.memory_id}
             injected_turns = {item.turn_id for item in info.injected if item.kind == "turn"}
             injected_episodes = {item.episode_id for item in info.injected if item.episode_id is not None}
@@ -737,6 +850,23 @@ class ChatAgent:
         except Exception:
             logger.exception("Chat stream did not complete")
             yield "error", {"detail": "聊天处理失败。本轮未发出完成信号，可核对已落盘的用户原话。"}
+
+    def _resolve_quote(self, scope: Scope, query: str, route: RetrievalRoute, profile: Profile,
+                       before_seq: int | None) -> QuoteAnswer | None:
+        with self.repo.read_snapshot():
+            return resolve_quote(self.repo, scope, query, route, profile, before_seq)
+
+    async def _finish_reply(self, scope: Scope, user: Turn, output: str, profile: Profile, persist_turn: bool,
+                            enqueue: bool, source_turn_ids: list[str]) -> Turn:
+        if not persist_turn:
+            return self._transient_turn(scope, "assistant", output).model_copy(update={"source_turn_ids": source_turn_ids})
+        assistant = await asyncio.to_thread(
+            self.repo.finish_turn, scope, user, output, self.count(output), enqueue=enqueue, profile_id=profile.id,
+            source_turn_ids=source_turn_ids,
+        )
+        if self.notify_consolidation and enqueue:
+            self.notify_consolidation()
+        return assistant
 
     def _direct_answer_reason(self, prompt: Prompt, route: RetrievalRoute, query: str) -> Literal["confident", "low_evidence"] | None:
         simple_date = _is_simple_date_history(route, query)

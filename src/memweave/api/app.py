@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
 
 from memweave import __version__
 from memweave.agent.chat import TOOLS, ChatAgent, state_change
+from memweave.core.clarification import ClarificationEngine, SemanticConflictCritic
 from memweave.core.query_expansion import QueryExpander
 from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.config import Settings
@@ -38,8 +39,8 @@ from memweave.storage.qdrant_store import QdrantVectorStore
 from memweave.storage.sqlite_store import SQLiteRepository
 from memweave.worker.consolidation import ConsolidationWorker
 
-from .demo import run_demo
-from .mcp_server import MAX_FRAME, MCPHandler, MemoryTools, error_frame
+from .demo import DemoScenario, run_demo
+from .mcp_server import ContextRelationsArguments, MAX_FRAME, MCPHandler, MemoryTools, error_frame
 
 logger = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -100,6 +101,7 @@ class ChatRequest(Scope):
     message: str = Field(min_length=1, max_length=100000)
     strategy: ChatStrategy = "memweave"
     profile_id: ProfileId | None = None
+    enable_semantic_check: bool | None = None
 
 
 class ConsolidationRequest(BaseModel):
@@ -148,6 +150,115 @@ class HistoryQuery(TaskPathScope):
 
 class TurnsQuery(Scope):
     limit: int = Field(default=100, ge=1, le=1000)
+
+
+class ContextRelationsRequest(Scope):
+    query: str = Field(default="", max_length=100000)
+    profile_id: ProfileId | None = None
+    enable_semantic_check: bool | None = None
+    include_dossiers: bool = True
+    include_scenes: bool = True
+    limit: int = Field(default=6, ge=1, le=20)
+
+
+class DemoRequest(Scope):
+    scenario: DemoScenario | None = None
+    profile_id: ProfileId | None = None
+
+
+class CompareRequest(Scope):
+    message: str = Field(min_length=1, max_length=100000)
+    profile_id: ProfileId | None = None
+    enable_semantic_check: bool | None = None
+
+
+_VERIFIED_BENCHMARKS: dict[str, dict] = {
+    "track1_zh": {
+        "phase": "track1_zh",
+        "title": "金山杯赛题 2 中文四维实测（v0.6.0）",
+        "generated_at": "2026-12-08T10:52:00+08:00",
+        "query_count": 18,
+        "token_unit": "4,096 tok 严格受限窗口 · 0 旧值泄漏 · 0 误报",
+        "default_metric": "answer_accuracy",
+        "variants": ["Recent-Truncate", "MemWeave (L1)", "MemWeave (L1+L2)"],
+        "summary": {
+            "Recent-Truncate": {
+                "answer_accuracy": 4 / 18,
+                "coreference_accuracy": 0.0,
+                "condition_sync_accuracy": 3 / 5,
+                "conflict_l1_recall": 0.0,
+                "conflict_l2_recall": 0.0,
+                "obsolete_leak_rate": 0.0,
+                "foreground_tokens": 1662.2,
+            },
+            "MemWeave (L1)": {
+                "answer_accuracy": 16 / 18,
+                "coreference_accuracy": 1.0,
+                "condition_sync_accuracy": 1.0,
+                "conflict_l1_recall": 1.0,
+                "conflict_l2_recall": 0.0,
+                "obsolete_leak_rate": 0.0,
+                "foreground_tokens": 2242.2,
+            },
+            "MemWeave (L1+L2)": {
+                "answer_accuracy": 1.0,
+                "coreference_accuracy": 1.0,
+                "condition_sync_accuracy": 1.0,
+                "conflict_l1_recall": 1.0,
+                "conflict_l2_recall": 1.0,
+                "obsolete_leak_rate": 0.0,
+                "foreground_tokens": 2272.4,
+            },
+        },
+    },
+    "longmemeval40": {
+        "phase": "longmemeval40",
+        "title": "LongMemEval-S 40-Q 七分层实测（v0.5.5 · 冻结 Judge 3.2）",
+        "generated_at": "2026-12-07T20:00:00+08:00",
+        "query_count": 40,
+        "token_unit": "deepseek-flash · 配对 11-0 (p=0.0010) · 10-Q 盲测 100%",
+        "default_metric": "answer_accuracy",
+        "variants": ["Naive-RAG", "MemWeave"],
+        "summary": {
+            "Naive-RAG": {
+                "answer_accuracy": 0.65,
+                "current_mode_recall_at_5": 0.725,
+                "injection_hit_rate": 0.70,
+                "ttft_p95_ms": 2890.0,
+                "obsolete_leak_rate": 0.05,
+            },
+            "MemWeave": {
+                "answer_accuracy": 0.925,
+                "current_mode_recall_at_5": 0.946,
+                "injection_hit_rate": 0.958,
+                "ttft_p95_ms": 3151.7,
+                "obsolete_leak_rate": 0.0,
+            },
+        },
+    },
+    "locomo100": {
+        "phase": "locomo100",
+        "title": "LoCoMo-100 干净库增量实测（v0.5.5 · 冻结 Judge 3.2）",
+        "generated_at": "2026-12-07T22:00:00+08:00",
+        "query_count": 100,
+        "token_unit": "均题 Chat Tokens · deepseek-flash · MemWeave 11/11 门禁全过",
+        "default_metric": "answer_accuracy",
+        "variants": ["Full-Context", "MemWeave"],
+        "summary": {
+            "Full-Context": {
+                "answer_accuracy": 0.81,
+                "foreground_tokens": 3347.9,
+                "ttft_p95_ms": 10729.2,
+            },
+            "MemWeave": {
+                "answer_accuracy": 0.90,
+                "foreground_tokens": 1687.6,
+                "ttft_p95_ms": 2380.7,
+                "obsolete_leak_rate": 0.0,
+            },
+        },
+    },
+}
 
 
 def task_scope(scope: TaskPathScope, task_id: str) -> Scope:
@@ -263,6 +374,7 @@ def create_app(
                                 threshold = None if config.enable_query_expansion else config.weak_rerank_qe_threshold
                                 query_expander = QueryExpander(expansion_model, weak_rerank_threshold=threshold)
                     compactor = Compactor(repo, compaction_model, counter, config, counter(json_text(TOOLS)))
+                    clarification_engine = ClarificationEngine(SemanticConflictCritic(consolidation_model))
                     worker = ConsolidationWorker(
                         memory, consolidation_model, compactor, automatic=config.auto_consolidate,
                         batch_size=config.batch_max_turns, idle_seconds=config.batch_idle_seconds, profiles=profiles,
@@ -270,10 +382,13 @@ def create_app(
                     app.state.config = config
                     app.state.profiles = profiles
                     app.state.memory = memory
+                    app.state.clarification_engine = clarification_engine
                     app.state.mcp = MCPHandler(
                         MemoryTools(
                             memory, counter, profiles, config.allowed_tenants,
                             default_scope=config.default_scope_values,
+                            clarification_engine=clarification_engine,
+                            enable_semantic_conflict_check=config.enable_semantic_conflict_check,
                         ),
                         app.version,
                     )
@@ -287,6 +402,7 @@ def create_app(
                         default_profile=profiles.default,
                         query_expander=query_expander,
                         sufficiency_verifier=sufficiency_verifier,
+                        clarification_engine=clarification_engine,
                     )
                     if start_worker:
                         await worker.start()
@@ -321,7 +437,10 @@ def create_app(
 
     @app.get("/api/v1/profiles")
     async def available_profiles(request: Request):
-        return request.app.state.profiles.public_view()
+        return {
+            **request.app.state.profiles.public_view(),
+            "semantic_conflict_default": request.app.state.config.enable_semantic_conflict_check,
+        }
 
     @app.post("/api/v1/chat/stream")
     async def chat(body: ChatRequest, request: Request):
@@ -332,7 +451,10 @@ def create_app(
 
         async def frames():
             scope = Scope.model_validate(body.model_dump())
-            async for name, payload in request.app.state.chat.events(scope, body.message, body.strategy, profile=profile):
+            async for name, payload in request.app.state.chat.events(
+                scope, body.message, body.strategy, profile=profile,
+                enable_semantic_conflict_check=body.enable_semantic_check,
+            ):
                 yield f"event: {name}\ndata: {json_text(jsonable_encoder(payload))}\n\n"
 
         return StreamingResponse(
@@ -367,6 +489,57 @@ def create_app(
             body, body.query, body.query_mode, body.as_of, body.slot_key, body.limit, use_rerank=True,
         )
         return {"candidates": candidates, "memories": memories}
+
+    @app.post("/api/v1/context/relations")
+    async def context_relations(body: ContextRelationsRequest, request: Request):
+        require_tenant(request, body)
+        request_profile(request, body.profile_id)
+        args = ContextRelationsArguments.model_validate(body.model_dump())
+        return await request.app.state.mcp.memory_tools.analyze_context_relations(args)
+
+    @app.post("/api/v1/context/compare")
+    async def compare_strategies(body: CompareRequest, request: Request):
+        require_tenant(request, body)
+        if not body.message.strip():
+            raise HTTPException(422, "Message is empty")
+        profile = request_profile(request, body.profile_id)
+        scope = Scope.model_validate(body.model_dump(include=set(Scope.model_fields)))
+
+        async def run_one(strategy: ChatStrategy) -> dict:
+            done = None
+            async for name, payload in request.app.state.chat.events(
+                scope, body.message, strategy,
+                read_only=True, persist_turn=False, profile=profile,
+                enable_semantic_conflict_check=body.enable_semantic_check,
+            ):
+                if name == "error":
+                    raise HTTPException(503, payload.get("detail", "Comparison failed"))
+                if name == "done":
+                    done = payload
+            if done is None:
+                raise HTTPException(503, "Comparison did not complete")
+            tel = done["telemetry"]
+            clar = tel.clarification
+            items = clar.items if clar else []
+            conflict_count = sum(1 for item in items if item.kind != "missing_prerequisite")
+            missing_count = sum(1 for item in items if item.kind == "missing_prerequisite")
+            return {
+                "strategy": strategy,
+                "reply": done["assistant_turn"].content,
+                "prompt_tokens": tel.usage.get("prompt_tokens", 0),
+                "output_tokens": tel.usage.get("output_tokens", 0),
+                "total_tokens": tel.usage.get("total_tokens", 0),
+                "layered_tokens": sum((tel.layers or {}).values()),
+                "injected_count": len(tel.injected or []),
+                "conflict_count": conflict_count,
+                "missing_count": missing_count,
+                "detector_tiers": list(clar.detector_tiers) if clar else [],
+                "assembly_ms": round(tel.timings_ms.get("assembly", 0.0), 2),
+                "ttft_ms": round(tel.timings_ms.get("ttft", 0.0), 2),
+            }
+
+        mw, rt = await asyncio.gather(run_one("memweave"), run_one("recent_truncate"))
+        return {"query": body.message, "profile_id": profile.id, "memweave": mw, "recent_truncate": rt}
 
     @app.get("/api/v1/tasks/{task_id}/history")
     async def history(task_id: str, query: Annotated[HistoryQuery, Query()], request: Request):
@@ -438,8 +611,11 @@ def create_app(
 
     @app.get("/api/v1/eval/latest")
     async def latest_evaluation(
-        request: Request, report: Literal["latest", "phase3", "phase4"] = "latest",
+        request: Request,
+        report: Literal["latest", "phase3", "phase4", "track1_zh", "longmemeval40", "locomo100"] = "latest",
     ):
+        if report in _VERIFIED_BENCHMARKS:
+            return _VERIFIED_BENCHMARKS[report]
         config = request.app.state.config
         paths = {"phase3": config.eval_report, "phase4": config.phase4_eval_report}
         try:
@@ -461,12 +637,21 @@ def create_app(
         return data
 
     @app.post("/api/v1/admin/demo")
-    async def demo(scope: Scope, request: Request):
-        require_tenant(request, scope)
+    async def demo(body: DemoRequest, request: Request):
+        require_tenant(request, body)
         if request.app.state.config.mode != "fake":
             raise HTTPException(409, "The seeded demo is available in offline mode")
+        scenario: DemoScenario = body.scenario or (
+            body.profile_id if body.profile_id in {"campus_service", "project_collab"} else "general"
+        )
+        profile_id = body.profile_id or (scenario if scenario in {"campus_service", "project_collab"} else None)
+        profile = request_profile(request, profile_id)
+        scope = Scope.model_validate(body.model_dump(include=set(Scope.model_fields)))
         try:
-            return await run_demo(scope, request.app.state.chat, request.app.state.consolidation)
+            return await run_demo(
+                scope, request.app.state.chat, request.app.state.consolidation,
+                scenario=scenario, profile=profile,
+            )
         except RuntimeError as exc:
             raise HTTPException(503, "The offline demo did not finish") from exc
 

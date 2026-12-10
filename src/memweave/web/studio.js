@@ -1,4 +1,4 @@
-import { createDashboard, providerUsageLabel } from "./dashboard.js";
+import { createDashboard, providerUsageLabel } from "./dashboard.js?v=0.6.0";
 
 const API = "/api/v1";
 const PREFS_KEY = "memweave-studio-v0.1";
@@ -15,6 +15,7 @@ const controls = {
   outboxCount: byId("outbox-count"), outboxFeedback: byId("outbox-feedback"), consolidate: byId("consolidate-now"),
   strategy: byId("strategy-select"), demo: byId("long-demo"),
   profile: byId("profile-select"), profileFollowup: byId("profile-followup"),
+  semanticToggle: byId("semantic-check-toggle"), compareButton: byId("run-live-compare"),
 };
 
 function readPreferences() {
@@ -26,9 +27,10 @@ function readPreferences() {
       Array.isArray(values) && values.length > 0 && values.every((value) => typeof value === "string" && value.length > 0)));
     const strategy = saved?.strategy === "recent_truncate" ? "recent_truncate" : "memweave";
     const profileId = typeof saved?.profileId === "string" ? saved.profileId : null;
-    return { scope: { ...DEFAULT_SCOPE, ...savedScope }, sessions: savedSessions, strategy, profileId };
+    const semanticCheck = typeof saved?.semanticCheck === "boolean" ? saved.semanticCheck : null;
+    return { scope: { ...DEFAULT_SCOPE, ...savedScope }, sessions: savedSessions, strategy, profileId, semanticCheck };
   } catch {
-    return { scope: { ...DEFAULT_SCOPE }, sessions: {}, strategy: "memweave", profileId: null };
+    return { scope: { ...DEFAULT_SCOPE }, sessions: {}, strategy: "memweave", profileId: null, semanticCheck: null };
   }
 }
 
@@ -45,6 +47,8 @@ let stateAvailable = false;
 let historyRequest = 0;
 let historySnapshot = "";
 let summaryRequest = 0;
+let relationsRequest = 0;
+let contextRelations = null;
 let editBlocks = [];
 let sourceRequest = null;
 let sourceTrigger = null;
@@ -152,6 +156,9 @@ async function loadProfiles() {
     controls.profile.replaceChildren(...[...profiles.values()].map((profile) => new Option(profile.label, profile.id)));
     if (!profiles.has(preferences.profileId)) preferences.profileId = data.default_profile_id;
     controls.profile.value = preferences.profileId;
+    if (controls.semanticToggle) {
+      controls.semanticToggle.checked = preferences.semanticCheck ?? Boolean(data.semantic_conflict_default);
+    }
   } catch {
     profiles.clear();
     controls.profile.replaceChildren(new Option("暂不可用", ""));
@@ -227,6 +234,9 @@ function addMessage(turn, pending = false) {
   article.append(node("div", "message-meta", [role, note].filter(Boolean).join("  /  ")));
   const content = node("div", "message-body", turn.content);
   article.append(content);
+  if (turn.role === "assistant") {
+    appendSourceLinks(article, turn.source_turn_ids);
+  }
   controls.messages.append(article);
   controls.messages.scrollTop = controls.messages.scrollHeight;
   return { article, content };
@@ -259,6 +269,16 @@ function blockFields(block) {
   return content ?? {};
 }
 
+function slotLabel(key) {
+  const desc = selectedProfile()?.recommended_slots?.[key];
+  if (!desc) return key;
+  return desc.split("（", 1)[0].split("(", 1)[0].trim() || key;
+}
+
+function semanticCheckEnabled() {
+  return Boolean(controls.semanticToggle?.checked);
+}
+
 function renderState() {
   const target = byId("current-state");
   target.replaceChildren();
@@ -279,7 +299,9 @@ function renderState() {
       const fields = node("dl", "state-fields");
       for (const [key, value] of Object.entries(blockFields(block))) {
         const field = node("div");
-        field.append(node("dt", null, key), node("dd", null, displayValue(value)));
+        const dt = node("dt", null, slotLabel(key));
+        if (dt.textContent !== key) dt.title = key;
+        field.append(dt, node("dd", null, displayValue(value)));
         fields.append(field);
       }
       section.append(fields);
@@ -297,6 +319,15 @@ function sourceButton(turnId, label = "查看原话", sequence = null) {
   button.title = turnId;
   button.setAttribute("aria-label", `${button.textContent} (${turnId})`);
   return button;
+}
+
+function appendSourceLinks(container, turnIds) {
+  if (!turnIds?.length) return;
+  const links = node("div", "source-links");
+  links.setAttribute("role", "group");
+  links.setAttribute("aria-label", "原话来源");
+  for (const turnId of new Set(turnIds)) links.append(sourceButton(turnId, `溯源 ${turnId.slice(0, 8)}`));
+  container.append(links);
 }
 
 function evidenceList(entries) {
@@ -389,11 +420,194 @@ function renderScores(telemetry) {
   target.append(scroll);
 }
 
+function renderClarification() {
+  const target = byId("clarification-panel");
+  const count = byId("clarification-count");
+  if (!target || !count) return;
+  const telemetry = roundTelemetry.get(sessionKey());
+  const report = telemetry?.clarification ?? contextRelations?.clarification ?? null;
+  const items = report?.items ?? [];
+  target.replaceChildren();
+  count.hidden = !items.length;
+  if (!items.length) {
+    const profile = selectedProfile();
+    const note = profile?.proactive_clarification
+      ? "当前上下文无检测到冲突或前置缺口。"
+      : "切换到「校园办事咨询」或「校园项目协作」Profile 后，将自动启用双层冲突检测与主动澄清。";
+    target.append(node("p", "empty-note", note));
+    return;
+  }
+  count.textContent = `${items.length} 项待澄清`;
+  const kindLabels = {
+    slot_conflict: "槽位互斥",
+    value_conflict: "数值冲突",
+    version_ambiguity: "版本歧义",
+    missing_prerequisite: "前置条件缺口",
+    semantic_conflict: "隐性语义冲突",
+  };
+  const detectorLabels = { l1_rules: "L1 白盒规则", l2_semantic: "L2 语义审核" };
+  for (const item of items) {
+    const card = node("article", "clarification-card");
+    card.dataset.severity = item.severity ?? "high";
+    const head = node("div", "clarification-head");
+    head.append(
+      node("strong", "clarification-title", item.title),
+      node("span", "clarification-badge", kindLabels[item.kind] ?? item.kind),
+      node("span", "clarification-tier", detectorLabels[item.detector] ?? item.detector),
+    );
+    card.append(head);
+    if (item.detail) card.append(node("p", "clarification-detail", item.detail));
+    if (item.question) {
+      const qBox = node("div", "clarification-question");
+      qBox.append(node("span", null, `主动追问：${item.question}`));
+      card.append(qBox);
+    }
+    appendSourceLinks(card, item.source_turn_ids);
+    target.append(card);
+  }
+}
+
+function renderContextRelations() {
+  const target = byId("context-relations-panel");
+  const count = byId("relations-count");
+  if (!target || !count) return;
+  target.replaceChildren();
+  const chains = contextRelations?.version_chains ?? [];
+  const dossiers = contextRelations?.dossiers ?? [];
+  const scenes = contextRelations?.scenes ?? [];
+  const total = chains.length + dossiers.length + scenes.length;
+  count.hidden = !total;
+  if (!total) {
+    target.append(node("p", "empty-note", "暂无跨轮版本演化链、实体档案或跨会话主题摘要。"));
+    return;
+  }
+  count.textContent = `${chains.length} 链 / ${dossiers.length} 实体 / ${scenes.length} 主题`;
+  for (const chain of chains) {
+    const card = node("article", "chain-card");
+    const title = node("div", "chain-title");
+    title.append(
+      node("strong", null, chain.label || chain.slot_key),
+      node("span", "relation-chip", `${chain.version_count} 个版本`),
+    );
+    const steps = node("ol", "chain-steps");
+    for (const ver of chain.versions ?? []) {
+      const li = node("li", "chain-step");
+      li.dataset.status = ver.status;
+      li.append(
+        node("span", "chain-ver", `v${ver.version}`),
+        node("span", "chain-val", displayValue(ver.value ?? ver.content)),
+        historyStatus(ver.status, ver.status === "active" ? "生效" : "已替代"),
+      );
+      if (ver.source_turn_id) li.append(sourceButton(ver.source_turn_id, "原话", ver.source_turn_seq));
+      steps.append(li);
+    }
+    card.append(title, steps);
+    target.append(card);
+  }
+  for (const dossier of dossiers.slice(0, 3)) {
+    const card = node("article", "chain-card");
+    const title = node("div", "chain-title");
+    title.append(node("strong", null, dossier.entity_name), node("span", "relation-chip", "实体档案"));
+    const pts = (dossier.summary_json?.profile_points ?? []).map((p) => p.text).join("；");
+    card.append(title, node("p", "clarification-detail", pts));
+    target.append(card);
+  }
+  for (const scene of scenes.slice(0, 3)) {
+    const card = node("article", "chain-card");
+    const isTopic = typeof scene.session_id === "string" && scene.session_id.startsWith("topic:");
+    const title = node("div", "chain-title");
+    title.append(node("strong", null, scene.title), node("span", "relation-chip", isTopic ? "跨会话主题" : "会话情景"));
+    card.append(title, node("p", "clarification-detail", scene.content));
+    target.append(card);
+  }
+}
+
+async function refreshContextRelations(current = scope, query = "") {
+  const token = ++relationsRequest;
+  try {
+    const profileId = selectedProfile()?.id;
+    const data = await request(`${API}/context/relations`, {
+      method: "POST",
+      body: {
+        ...current,
+        query,
+        enable_semantic_check: semanticCheckEnabled(),
+        ...(profileId ? { profile_id: profileId } : {}),
+      },
+    });
+    if (token !== relationsRequest || current !== scope) return;
+    contextRelations = data;
+    renderClarification();
+    renderContextRelations();
+  } catch {
+    if (token !== relationsRequest || current !== scope) return;
+    contextRelations = null;
+    renderClarification();
+    renderContextRelations();
+  }
+}
+
+async function runLiveCompare() {
+  const panel = byId("live-compare-panel");
+  if (!panel || !controls.compareButton || busy) return;
+  const candidateQuery = controls.chatInput.value.trim()
+    || [...turns].reverse().find((t) => t.role === "user")?.content?.trim()
+    || "";
+  if (!candidateQuery) {
+    panel.replaceChildren(node("p", "empty-note", "请先在左侧输入问题或发送至少一条消息，再执行现场对比。"));
+    return;
+  }
+  controls.compareButton.disabled = true;
+  controls.compareButton.textContent = "对比中…";
+  panel.replaceChildren(node("p", "empty-note", `正在对「${candidateQuery.slice(0, 36)}」只读双跑 MemWeave 与 Recent-Truncate…`));
+  try {
+    const profileId = selectedProfile()?.id;
+    const data = await request(`${API}/context/compare`, {
+      method: "POST",
+      body: {
+        ...scope,
+        message: candidateQuery,
+        enable_semantic_check: semanticCheckEnabled(),
+        ...(profileId ? { profile_id: profileId } : {}),
+      },
+    });
+    panel.replaceChildren();
+    panel.append(node("p", "compare-query", `对比问题：${data.query}`));
+    const grid = node("div", "compare-grid");
+    for (const [key, title] of [["memweave", "MemWeave（分层记忆 + 冲突澄清）"], ["recent_truncate", "Recent-Truncate（滑动窗口基线）"]]) {
+      const item = data[key];
+      const card = node("article", "compare-card");
+      card.dataset.variant = key;
+      const head = node("div", "chain-title");
+      head.append(
+        node("strong", null, title),
+        node("span", "relation-chip", `${item.prompt_tokens} tok`),
+      );
+      const metrics = node("div", "compare-metrics");
+      metrics.append(
+        node("span", null, `冲突/缺口：${item.conflict_count + item.missing_count} 项`),
+        node("span", null, `注入证据：${item.injected_count} 条`),
+        node("span", null, `首字：${item.ttft_ms} ms`),
+      );
+      const reply = node("p", "compare-reply", item.reply || "（空回复）");
+      card.append(head, metrics, reply);
+      grid.append(card);
+    }
+    panel.append(grid);
+  } catch (error) {
+    panel.replaceChildren(node("p", "budget-warning", `现场对比失败：${error.message}`));
+  } finally {
+    controls.compareButton.disabled = false;
+    controls.compareButton.textContent = "现场对比";
+  }
+}
+
 function renderEvidence() {
   const target = byId("evidence");
   const count = byId("injected-count");
   const telemetry = roundTelemetry.get(sessionKey());
   target.replaceChildren();
+  renderClarification();
   renderScores(telemetry);
   dashboard.renderUsage(telemetry);
   count.hidden = !telemetry;
@@ -593,7 +807,7 @@ async function runConsolidation() {
     setOutboxStatus(data);
     if (!busy) {
       outboxAuditChanged = false;
-      await Promise.all([refreshHistory(), refreshSummary()]).catch(() => { outboxAuditChanged = true; });
+      await Promise.all([refreshHistory(), refreshSummary(), refreshContextRelations()]).catch(() => { outboxAuditChanged = true; });
     }
     controls.outboxFeedback.textContent = `本次处理 ${data.processed ?? 0} 个整理任务。`;
     controls.outboxFeedback.dataset.error = "false";
@@ -631,7 +845,11 @@ async function loadScope(next, label = "") {
   byId("current-state").replaceChildren(node("p", "empty-note", "正在读取任务状态…"));
   byId("history").replaceChildren(node("p", "empty-note", "正在读取变更记录…"));
   dashboard.renderSummary(null, "正在读取会话摘要…");
+  contextRelations = null;
+  renderClarification();
+  renderContextRelations();
   void refreshSummary();
+  void refreshContextRelations();
   renderEvidence();
   connection("loading", "正在连接");
   const [conversation, history] = await Promise.allSettled([refreshTurns(), refreshHistory()]);
@@ -653,19 +871,29 @@ async function loadLongDemo() {
   if (busy) return;
   setBusy(true);
   showNotice();
-  controls.demo.textContent = "正在加载离线演示…";
+  controls.demo.textContent = "正在加载场景演示…";
   try {
-    const data = await request(`${API}/admin/demo`, { method: "POST", body: scope });
+    const profileId = selectedProfile()?.id;
+    const scenario = (profileId === "campus_service" || profileId === "project_collab") ? profileId : "general";
+    const data = await request(`${API}/admin/demo`, {
+      method: "POST",
+      body: { ...scope, scenario, ...(profileId ? { profile_id: profileId } : {}) },
+    });
     const demoScope = { ...scope, ...data.scope };
     if (data.telemetry) roundTelemetry.set(sessionKey(demoScope), data.telemetry);
-    await loadScope(demoScope, "已加载一段独立的离线长对话。发送预填问题，查看当前策略的上下文用量。");
+    const labelMap = {
+      campus_service: "已加载「校园办事咨询」多轮变更与冲突演示。直接发送预填问题，查看冲突告警、主动追问与原话溯源。",
+      project_collab: "已加载「校园项目协作」预算/行程/离线约束冲突演示。直接发送预填问题，查看冲突告警与版本演化链。",
+      general: "已加载一段独立的离线长对话。发送预填问题，查看当前策略的上下文用量。",
+    };
+    await loadScope(demoScope, labelMap[data.scenario ?? scenario] ?? labelMap.general);
     controls.chatInput.value = data.suggested_question ?? "";
-    dashboard.show();
+    if (scenario === "general") dashboard.show();
     controls.chatInput.focus({ preventScroll: true });
   } catch (error) {
-    showNotice(`无法加载长对话演示。${error.message}`, true);
+    showNotice(`无法加载场景演示。${error.message}`, true);
   } finally {
-    controls.demo.textContent = "一键长对话演示";
+    controls.demo.textContent = "一键场景演示";
     setBusy(false);
   }
 }
@@ -716,7 +944,11 @@ async function streamChat(message, onEvent) {
     method: "POST",
     headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
     body: JSON.stringify({
-      ...scope, message, strategy: controls.strategy.value, profile_id: selectedProfile()?.id,
+      ...scope,
+      message,
+      strategy: controls.strategy.value,
+      profile_id: selectedProfile()?.id,
+      enable_semantic_check: semanticCheckEnabled(),
     }),
   });
   if (!response.ok) throw await readError(response);
@@ -754,8 +986,9 @@ async function streamChat(message, onEvent) {
   }
 }
 
-function putTurn(turn) {
+function putTurn(turn, sourceTurnIds) {
   if (turn?.turn_id && !turns.some((entry) => entry.turn_id === turn.turn_id)) {
+    if (!turn.source_turn_ids && sourceTurnIds?.length) turn = { ...turn, source_turn_ids: sourceTurnIds };
     turns.push(turn);
     addMessage(turn);
   }
@@ -809,7 +1042,8 @@ async function sendMessage(event) {
       if (type === "done") {
         draft?.article.remove();
         putTurn(data.user_turn);
-        putTurn(data.assistant_turn);
+        const telemetry = data.telemetry ?? roundTelemetry.get(sessionKey());
+        putTurn(data.assistant_turn, telemetry?.source_turn_ids);
         done = true;
       }
     });
@@ -835,6 +1069,7 @@ async function sendMessage(event) {
     setBusy(false);
     controls.chatInput.focus({ preventScroll: true });
     void refreshSummary();
+    void refreshContextRelations(scope, message);
     void watchOutbox();
   }
 }
@@ -928,7 +1163,16 @@ controls.profile.addEventListener("change", () => {
   preferences.profileId = controls.profile.value;
   rememberScope();
   renderProfileCopy();
+  renderState();
+  void refreshContextRelations();
 });
+controls.semanticToggle?.addEventListener("change", () => {
+  preferences.semanticCheck = semanticCheckEnabled();
+  rememberScope();
+  const lastQuery = [...turns].reverse().find((t) => t.role === "user")?.content ?? "";
+  void refreshContextRelations(scope, lastQuery);
+});
+controls.compareButton?.addEventListener("click", () => void runLiveCompare());
 controls.strategy.addEventListener("change", () => {
   preferences.strategy = controls.strategy.value;
   rememberScope();

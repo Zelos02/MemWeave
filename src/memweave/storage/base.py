@@ -211,7 +211,7 @@ class StorageRepository(Protocol):
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
-        profile_id: str | None = None,
+        profile_id: str | None = None, source_turn_ids: Sequence[str] = (),
     ) -> Turn: ...
 
     def recent_turns(

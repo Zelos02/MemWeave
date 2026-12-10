@@ -1,0 +1,90 @@
+{
+  "id": "project_collab",
+  "label": "校园项目协作",
+  "description": "面向科研课题、大创及竞赛团队的多轮跨会话协作，追踪目标、分工、技术选型、预算排期与隐性约束冲突。",
+  "instructions": "面向长周期校园项目协作场景：准确追踪项目目标、技术方案、里程碑、预算与成员行程的最新生效状态，彻底屏蔽已废止的旧方案；检测到超预算、线下会议与成员出差冲突、离线部署与云端 API 冲突时，必须指出冲突原话并主动追问确认后再给执行方案。",
+  "proactive_clarification": true,
+  "recommended_slots": {
+    "project_name": "项目名称或代号",
+    "project_goal": "当前核心项目目标",
+    "tech_stack": "已确认的技术栈或部署形态",
+    "budget_limit": "项目经费预算上限（元）",
+    "planned_cost": "当前方案预计开销（元）",
+    "deadline": "阶段交付或提交截止时间",
+    "milestone": "当前关键里程碑或待办",
+    "meeting_mode": "会议或答辩组织方式（线上/线下及地点）",
+    "member_availability": "核心成员的行程或参会可用性",
+    "constraint": "项目硬性约束（如纯离线、禁止上传涉密数据）",
+    "deliverable": "明确要求提交的核心交付物"
+  },
+  "slot_aliases": {
+    "project_name": ["项目名称", "项目代号", "project_code"],
+    "project_goal": ["项目目标", "核心目标"],
+    "tech_stack": ["技术栈", "技术方案", "部署方案"],
+    "budget_limit": ["项目预算", "经费预算", "预算上限", "budget"],
+    "planned_cost": ["预计开销", "预计成本", "采购金额"],
+    "deadline": ["截止时间", "截止日期", "提交时间"],
+    "milestone": ["当前里程碑", "阶段目标"],
+    "meeting_mode": ["会议方式", "答辩方式", "评审方式"],
+    "member_availability": ["成员行程", "出差安排", "参会状态"],
+    "constraint": ["核心约束", "硬约束", "合规约束"],
+    "deliverable": ["核心交付物", "交付物"]
+  },
+  "numeric_slots": ["budget_limit", "planned_cost"],
+  "slot_types": {
+    "project_name": "task_state",
+    "project_goal": "task_state",
+    "tech_stack": "task_state",
+    "budget_limit": "task_state",
+    "planned_cost": "task_state",
+    "deadline": "task_state",
+    "milestone": "task_state",
+    "meeting_mode": "task_state",
+    "member_availability": "task_state",
+    "constraint": "task_state",
+    "deliverable": "task_state"
+  },
+  "required_slots": {
+    "project_goal": "请先确认本阶段的核心项目目标是什么，以便对齐分工与里程碑。",
+    "deadline": "请问本阶段交付或评审的明确截止时间是哪一天？"
+  },
+  "slot_conflicts": [
+    {
+      "kind": "numeric_exceeds",
+      "slot_a": "planned_cost",
+      "slot_b": "budget_limit",
+      "title": "预计开销超出项目预算上限",
+      "detail": "当前方案预计开销高于已生效的项目经费预算上限。",
+      "question": "当前方案预计开销已超出项目预算上限，请问是要申请追加预算，还是调整采购/算力方案压到预算内？"
+    },
+    {
+      "kind": "incompatible_values",
+      "slot_a": "meeting_mode",
+      "values_a": ["线下", "面对面", "现场", "教室", "会议室"],
+      "slot_b": "member_availability",
+      "values_b": ["出差", "外地", "北京", "上海", "不在校", "远程", "仅线上"],
+      "title": "线下会议安排与成员行程冲突",
+      "detail": "已约定线下会议/答辩，但有核心成员同期处于出差或不在校状态。",
+      "question": "线下会议安排与核心成员出差/不在校行程冲突，请问改为线上腾讯会议/WPS会议，还是调整会议时间？"
+    },
+    {
+      "kind": "incompatible_values",
+      "slot_a": "tech_stack",
+      "values_a": ["公网API", "公网 API", "云端模型", "OpenAI", "云端调用"],
+      "slot_b": "constraint",
+      "values_b": ["纯离线", "断网", "本地部署", "不出内网", "涉密"],
+      "title": "技术方案与离线/安全约束冲突",
+      "detail": "技术方案包含公网/云端调用，与已确认的纯离线/内网合规约束冲突。",
+      "question": "当前技术方案涉及公网/云端调用，与项目纯离线/内网约束冲突，请问改为纯本地模型部署，还是确认已脱敏且允许外网调用？"
+    }
+  ],
+  "studio": {
+    "examples": [
+      "项目名称是智启石大助手，项目目标是完成上下文关联关系分析原型，项目预算上限是 3000 元，核心约束是纯离线本地部署。",
+      "项目预算上限改为 2000 元，会议方式定为周三下午在古镇口校区线下讨论。",
+      "成员行程是核心研发周三全天在北京出差，预计开销是 2600 元。请检查当前计划有无冲突并给出排期建议。"
+    ],
+    "followup": "当前项目预算上限、核心约束和最新待办分别是什么？预算调整过几次？请引用原话。",
+    "state_placeholder": "例如 project_goal 或 budget_limit"
+  }
+}

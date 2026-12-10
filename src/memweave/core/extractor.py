@@ -408,6 +408,9 @@ async def extract_batch(
         fields = profile_fields(item.slot_key, item.value, item.memory_type, item.visibility, profile, full_active_slots)
         ledger.record_candidate("profile_fields", item, profile_id=profile.id, fields=fields)
         item = item.model_copy(update=fields)
+        if item.intent != "retract" and item.slot_key in profile.numeric_slots and type(item.value) not in (int, float):
+            ledger.record_candidate("extract_filter", item, reason="profile_fields", detail="numeric_slot_requires_number")
+            continue
         if item.memory_type == "preference" and item.visibility != "user":
             ledger.record_candidate("extract_filter", item, reason="profile_fields", detail="preference_requires_user")
             continue

@@ -87,6 +87,7 @@ blockquote { margin: 0; }
 .message[data-role="assistant"] { background: #f5f8fc; }
 .message-meta { color: var(--muted); font-size: 11px; margin-bottom: 4px; overflow-wrap: anywhere; }
 .message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message > .source-links { margin-top: 4px; }
 .message-status { margin: 0; color: var(--muted); font-size: 12px; }
 .message.is-highlighted { background: var(--teal-soft); border-color: #288877; }
 .source-tray { margin: 0 18px 10px; padding: 9px 12px 10px; max-height: 34%; overflow: auto; background: var(--teal-soft); border: 1px solid #b8ded4; border-left: 3px solid var(--teal); border-radius: 6px; }
@@ -230,6 +231,40 @@ blockquote { margin: 0; }
 .benchmark-table thead th { background: #f2f6fb; font-weight: 650; color: var(--muted); }
 .benchmark-table tbody th { font-weight: 630; }
 .benchmark-table tr:last-child :is(th, td) { border-bottom: 0; }
+
+.conflict-mark { background: #d9534f; }
+.relation-mark { background: #2b7a78; }
+.clarification-card { border: 1px solid #f0c2c0; background: #fff7f6; border-radius: 8px; padding: 9px 10px; display: grid; gap: 5px; }
+.clarification-card[data-severity="medium"] { border-color: #ebd39f; background: #fffbf0; }
+.clarification-card + .clarification-card { margin-top: 8px; }
+.clarification-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.clarification-title { font-size: 13px; color: var(--ink); }
+.clarification-badge, .clarification-tier, .relation-chip { font-size: 11px; padding: 1px 6px; border-radius: 999px; font-weight: 600; }
+.clarification-badge { background: #fbe1df; color: #a32622; }
+.clarification-card[data-severity="medium"] .clarification-badge { background: #f8ebc8; color: #7c5600; }
+.clarification-tier { background: #e8eff8; color: #2b5082; }
+.relation-chip { background: #e6f2f0; color: #1d5d5b; }
+.clarification-detail { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.clarification-question { font-size: 12px; color: var(--ink); background: #ffffff; border-left: 3px solid #d9534f; padding: 5px 8px; border-radius: 4px; }
+.clarification-card[data-severity="medium"] .clarification-question { border-left-color: #c98a00; }
+.source-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.chain-card { border: 1px solid var(--line); background: #fafcff; border-radius: 8px; padding: 8px 10px; display: grid; gap: 5px; }
+.chain-card + .chain-card { margin-top: 7px; }
+.chain-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.chain-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.chain-step { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; padding: 3px 6px; border-radius: 5px; background: #ffffff; border: 1px solid #e6edf6; }
+.chain-step[data-status="superseded"] { opacity: 0.78; }
+.chain-ver { font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; }
+.chain-val { color: var(--ink); font-weight: 550; }
+.strategy-bar > .button { white-space: nowrap; flex-shrink: 0; }
+.l2-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; user-select: none; }
+.l2-toggle input { accent-color: var(--blue); margin: 0; }
+.compare-query { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.compare-grid { display: grid; gap: 8px; }
+.compare-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fafcff; display: grid; gap: 5px; }
+.compare-card[data-variant="memweave"] { border-color: #b7cef0; background: #f4f8ff; }
+.compare-metrics { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 11px; color: var(--muted); }
+.compare-reply { margin: 0; font-size: 12px; color: var(--ink); white-space: pre-wrap; line-height: 1.5; max-height: 180px; overflow: auto; }
 
 dialog { border: 1px solid #bdcde1; padding: 0; border-radius: 12px; width: min(440px, calc(100% - 28px)); color: var(--ink); box-shadow: 0 16px 70px #1e355529; }
 dialog::backdrop { background: #14243c47; }

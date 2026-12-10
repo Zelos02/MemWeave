@@ -116,6 +116,46 @@ def test_contract_turns_and_outbox_batches(authority: StorageRepository, task_sc
     assert repo.list_summary_scopes() == [scope]
 
 
+def test_contract_reply_sources_survive_reload_and_obey_task_and_turn_scope(authority: StorageRepository, task_scope):
+    repo, scope = authority, task_scope
+    earlier = add_turn(repo, scope.model_copy(update={"session_id": "earlier"}), "已核准的原话")
+    unrelated = add_turn(repo, scope.model_copy(update={"task_id": "other"}), "其他任务的原话")
+    query = add_turn(repo, scope, "引用核准的原话")
+    later = add_turn(repo, scope, "提问之后新增的原话")
+    saved = repo.finish_turn(
+        scope, query, "已引用 CITATION-FIRST", 3,
+        source_turn_ids=[earlier.turn_id, unrelated.turn_id, earlier.turn_id, later.turn_id, query.turn_id],
+    )
+    assert saved.source_turn_ids == [earlier.turn_id, query.turn_id]
+    assert "source_turn_ids" not in query.model_dump()
+    assert repo.finish_turn(scope, query, "重试答复", 3, source_turn_ids=[later.turn_id]) == saved
+
+    repo.close()
+    repo.initialize()
+    assert repo.get_source_turn(scope, saved.turn_id) == saved
+    assert repo.recent_turns(scope, 5)[-1].model_dump()["source_turn_ids"] == [earlier.turn_id, query.turn_id]
+    assert repo.list_turns_for_session(scope, scope.session_id)[-1] == saved
+    assert repo.search_turns_fts(scope, "CITATION-FIRST", 5) == [saved]
+
+
+def test_contract_reply_sources_migrate_without_changing_existing_turns(authority: StorageRepository, task_scope):
+    repo, scope = authority, task_scope
+    earlier = add_turn(repo, scope, "迁移前的原话")
+    old_reply = repo.finish_turn(scope, earlier, "迁移前的答复", 3)
+    with repo._connection(write=True) as connection:
+        connection.execute("ALTER TABLE turns DROP COLUMN source_turn_ids")
+        if isinstance(repo, SQLiteRepository):
+            connection.execute("PRAGMA user_version = 7")
+
+    repo.close()
+    repo.initialize()
+    assert repo.recent_turns(scope, 5) == [earlier, old_reply]
+    assert "source_turn_ids" not in old_reply.model_dump()
+    query = add_turn(repo, scope, "引用迁移前的原话")
+    saved = repo.finish_turn(scope, query, "已引用", 3, source_turn_ids=[earlier.turn_id])
+    assert repo.get_source_turn(scope, saved.turn_id).source_turn_ids == [earlier.turn_id]
+
+
 def test_contract_version_history_and_lexical_scope(authority: StorageRepository, task_scope):
     repo, scope = authority, task_scope
     first = add_turn(repo, scope, "预算设为 5000")

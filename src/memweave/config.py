@@ -61,6 +61,7 @@ class Settings:
     enable_entity_dossiers: bool = True
     enable_session_scenes: bool = True
     enable_sufficiency_verifier: bool = False
+    enable_semantic_conflict_check: bool = False
     enable_confident_direct_answer: bool = True
     readonly_max_tool_rounds: int = 1
     api_key: str = field(default="", repr=False)
@@ -156,6 +157,7 @@ class Settings:
             enable_entity_dossiers=flag("MEMWEAVE_ENABLE_ENTITY_DOSSIERS", "true"),
             enable_session_scenes=flag("MEMWEAVE_ENABLE_SESSION_SCENES", "true"),
             enable_sufficiency_verifier=flag("MEMWEAVE_ENABLE_SUFFICIENCY_VERIFIER", "false"),
+            enable_semantic_conflict_check=flag("MEMWEAVE_ENABLE_SEMANTIC_CONFLICT_CHECK", "false"),
             enable_confident_direct_answer=flag("MEMWEAVE_CONFIDENT_DIRECT_ANSWER", "true"),
             readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
             api_key=lookup("MEMWEAVE_API_KEY"),

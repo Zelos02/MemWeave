@@ -1,6 +1,6 @@
 {
   "name": "memweave",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "Grounded cross-session memory with 0% obsolete-value contamination, verbatim turn_id auditing, Entity Dossiers, and MemScenes.",
   "mcpServers": "./mcp.json",
   "skills": "./skills"

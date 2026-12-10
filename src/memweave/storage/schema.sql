@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS turns (
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
     token_count INTEGER NOT NULL CHECK (token_count >= 0),
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    source_turn_ids TEXT NOT NULL DEFAULT '[]'
 );
 
 CREATE INDEX IF NOT EXISTS turns_session ON turns (

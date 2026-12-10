@@ -9,8 +9,10 @@ CREATE TABLE IF NOT EXISTS turns (
     role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
     content TEXT NOT NULL,
     token_count BIGINT NOT NULL CHECK (token_count >= 0),
-    created_at TIMESTAMPTZ NOT NULL
+    created_at TIMESTAMPTZ NOT NULL,
+    source_turn_ids JSONB NOT NULL DEFAULT '[]'::jsonb
 );
+ALTER TABLE turns ADD COLUMN IF NOT EXISTS source_turn_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
 CREATE INDEX IF NOT EXISTS turns_session
     ON turns (tenant_id, user_id, project_id, task_id, session_id, turn_seq DESC);
 

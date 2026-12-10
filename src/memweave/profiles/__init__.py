@@ -3,7 +3,7 @@
 import json
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -11,6 +11,27 @@ from memweave.schemas import CoreBlock, Identifier, MemoryType
 
 ProfileId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 SLOT_GUIDANCE = "涉及已有槽位时，必须沿用完全一致的 slot_key。推荐槽位仅用于新增字段。"
+
+
+class SlotConflictRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["numeric_exceeds", "incompatible_values"]
+    slot_a: Identifier
+    slot_b: Identifier
+    values_a: list[str] = Field(default_factory=list, max_length=20)
+    values_b: list[str] = Field(default_factory=list, max_length=20)
+    title: str = Field(min_length=1, max_length=120)
+    detail: str = Field(default="", max_length=400)
+    question: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def validate_rule(self):
+        if self.slot_a == self.slot_b:
+            raise ValueError("Conflict rule slots must be distinct")
+        if self.kind == "incompatible_values" and (not self.values_a or not self.values_b):
+            raise ValueError("incompatible_values rule requires values_a and values_b")
+        return self
 
 
 class StudioProfile(BaseModel):
@@ -36,6 +57,9 @@ class Profile(BaseModel):
     slot_aliases: dict[Identifier, list[Identifier]] = Field(default_factory=dict, max_length=40)
     numeric_slots: list[Identifier] = Field(default_factory=list, max_length=40)
     slot_types: dict[Identifier, MemoryType] = Field(default_factory=dict, max_length=40)
+    proactive_clarification: bool = False
+    required_slots: dict[Identifier, str] = Field(default_factory=dict, max_length=20)
+    slot_conflicts: list[SlotConflictRule] = Field(default_factory=list, max_length=20)
     studio: StudioProfile = Field(default_factory=StudioProfile)
 
     @model_validator(mode="after")
@@ -63,7 +87,9 @@ class Profile(BaseModel):
         }
 
     def public_view(self) -> dict:
-        return self.model_dump(include={"id", "label", "description", "recommended_slots", "studio"})
+        return self.model_dump(include={
+            "id", "label", "description", "recommended_slots", "proactive_clarification", "required_slots", "studio",
+        })
 
 
 def existing_slot_keys(blocks: list[CoreBlock]) -> dict[str, list[str]]:
@@ -75,7 +101,7 @@ def existing_slot_keys(blocks: list[CoreBlock]) -> dict[str, list[str]]:
 
 _BUILTINS = {
     name: Profile.model_validate_json(files(__package__).joinpath(f"{name}.json").read_text(encoding="utf-8"))
-    for name in ("general", "academic", "coding")
+    for name in ("general", "academic", "coding", "campus_service", "project_collab")
 }
 GENERAL = _BUILTINS["general"]
 

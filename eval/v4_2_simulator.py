@@ -19,7 +19,7 @@ from memweave.llm import ModelReply, json_text
 from memweave.profiles import ProfileCatalog
 from memweave.schemas import Candidate, Memory, Scope, TokenUsage, Turn
 from memweave.storage.base import job_profile_id
-from memweave.storage.sqlite_store import SQLiteRepository, _load_memory
+from memweave.storage.sqlite_store import SQLiteRepository, _load_memory, _load_turn
 from memweave.worker.consolidation import ConsolidationWorker
 
 
@@ -107,7 +107,7 @@ def load_archive(data: Path = DATA) -> Archive:
         with closing(sqlite3.connect(database)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA query_only = ON")
-            turns = {row["turn_seq"]: Turn.model_validate(dict(row)) for row in connection.execute("SELECT * FROM turns")}
+            turns = {row["turn_seq"]: _load_turn(row) for row in connection.execute("SELECT * FROM turns")}
             turns_by_id = {turn.turn_id: turn for turn in turns.values()}
             jobs = []
             for row in connection.execute("SELECT * FROM consolidation_jobs ORDER BY source_turn_seq"):
