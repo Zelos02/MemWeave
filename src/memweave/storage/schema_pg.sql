@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS turns_fts (
 );
 CREATE INDEX IF NOT EXISTS turns_search_document ON turns_fts USING GIN (search_document);
 
+CREATE TABLE IF NOT EXISTS turns_stem_fts (
+    turn_seq BIGINT PRIMARY KEY REFERENCES turns (turn_seq),
+    words TSVECTOR NOT NULL
+);
+CREATE INDEX IF NOT EXISTS turns_stem_words ON turns_stem_fts USING GIN (words);
+
 CREATE TABLE IF NOT EXISTS core_blocks (
     block_id TEXT PRIMARY KEY,
     scope_key TEXT NOT NULL,

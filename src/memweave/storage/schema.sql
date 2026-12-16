@@ -21,6 +21,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5 (
     turn_id UNINDEXED, lexemes, identifiers, tokenize = 'unicode61'
 );
 
+-- Append-only turns remain authoritative. The auxiliary index stores no source text.
+CREATE VIRTUAL TABLE IF NOT EXISTS turns_stem_fts USING fts5 (
+    words, content = '', tokenize = 'porter unicode61'
+);
+
 CREATE TRIGGER IF NOT EXISTS turns_no_update BEFORE UPDATE ON turns
 BEGIN
     SELECT RAISE(ABORT, 'Turns are append-only');
@@ -205,6 +210,7 @@ CREATE TABLE IF NOT EXISTS memory_audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS memory_audits_scope ON memory_audit_logs (scope_key, memory_type, slot_key, created_at);
+CREATE INDEX IF NOT EXISTS memory_audits_source_turn ON memory_audit_logs (source_turn_id);
 
 CREATE TABLE IF NOT EXISTS consolidation_jobs (
     job_id TEXT PRIMARY KEY,

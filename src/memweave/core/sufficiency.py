@@ -19,9 +19,60 @@ from memweave.core.query_expansion import (
 )
 from memweave.llm import ConsolidationModel, json_text
 from memweave.schemas import QueryExpansionTelemetry, QueryMode
+from memweave.storage.lexical import coverage_terms
 
 SUFFICIENCY_RERANK_CEILING = 0.72
 SUFFICIENCY_TIMEOUT_SECONDS = 8.0
+
+
+_MULTI_VIEW = re.compile(
+    r"\b(?:before|after|between|earlier|later|updated?|changed?|current|previous|instead|vs|versus)\b"
+    r"|之前|之后|前后|变更|更改|目前|现在|分别|更新|对比", re.I,
+)
+
+
+def local_gap(query, mode, as_of, snippets, capacity, *, v2=False, sessions=()):
+    """Assess local retrieval without a reranker or a preliminary API call."""
+    from memweave.storage.lexical import index_terms
+
+    if mode != "current" or as_of is not None or not query.strip() or len(query) > _QUERY_LENGTH:
+        return None
+    if v2:
+        from memweave.core.local_evidence import LITERAL
+
+        if capacity <= 0 or LITERAL.search(query):
+            return None
+        requested = coverage_terms(query)
+        if not requested:
+            return None
+        if not snippets:
+            return "empty"
+        hits = [requested & coverage_terms(s) for s in snippets]
+        if len(set().union(*hits)) * 5 < len(requested) * 3:
+            return "weak"
+        if needs_multi_evidence_tools(query) or _DATE_QUESTION.search(query) or _MULTI_VIEW.search(query):
+            relevant = [i for i, h in enumerate(hits) if len(h) * 3 >= len(requested)]
+            views = {(sessions[i] if i < len(sessions) else i) for i in relevant}
+            if len(views) < 2:
+                return "incomplete"
+        return None
+    if len(snippets) >= capacity or _DATE_QUESTION.search(query):
+        return None
+    if not snippets:
+        return "empty"
+    if len(snippets) == 1 and needs_multi_evidence_tools(query):
+        return "incomplete"
+
+    def terms(text):
+        return set(" ".join(index_terms(text)).split()) - {"zzhanboundaryzz"}
+
+    requested = terms(query)
+    covered = set().union(*(terms(text) for text in snippets))
+    if len(requested & covered) * 4 < len(requested):
+        return "weak"
+    return None
+
+
 _CODE_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 _SUFFICIENCY_PROMPT = (

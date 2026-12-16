@@ -3,8 +3,8 @@
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
-from contextlib import closing, contextmanager
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import takewhile
@@ -17,6 +17,7 @@ from weakref import finalize
 
 from pydantic import JsonValue
 
+from memweave.storage.observer import ObserverStorage
 from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
@@ -33,6 +34,7 @@ from memweave.schemas import (
     Episode,
     GraphEdgeProjection,
     Memory,
+    MemoryDraft,
     MemoryGuard,
     MemoryWrite,
     Scope,
@@ -48,11 +50,12 @@ from memweave.schemas import (
     Turn,
 )
 from memweave.storage.base import (
+    REJECTED_EVENT,
     SEEDED_ENTITY_NEIGHBOR_LIMIT, TURN_WHITESPACE, InvalidSourceTurn, MemoryProjection, MemoryWriteResult, ProjectedTargets,
     TurnProjection, VisibleTargets, inherited_temporal_rows, job_profile_id, new_job_id, rank_temporal_rows, temporal_span_rows,
-    unique_entity_mentions, validate_episode_sources,
+    memory_columns, unique_entity_mentions, validate_episode_sources, validate_snapshot,
 )
-from memweave.storage.lexical import index_terms, match_expression
+from memweave.storage.lexical import english_words, index_terms, match_expression, merge_lexical_hits, stem_expression
 
 
 _SCOPE_COLUMNS = ("tenant_id", "user_id", "project_id", "task_id", "session_id")
@@ -79,8 +82,9 @@ _VISIBILITY = """
 """
 _CORE_TYPES = {"task_state": "task_state", "preference": "user_profile"}
 _JOB_STATUSES = ("pending", "running", "done", "failed")
-_SCHEMA_VERSION = 8
+_SCHEMA_VERSION = 9
 _INDEX_TURN = "INSERT INTO turns_fts (rowid, turn_id, lexemes, identifiers) VALUES (?, ?, ?, ?)"
+_INDEX_STEMS = "INSERT INTO turns_stem_fts (rowid, words) VALUES (?, ?)"
 
 
 @dataclass(frozen=True)
@@ -217,13 +221,12 @@ def _memory_filter(
     as_of: datetime | None,
     slot_key: str | None,
 ) -> tuple[str, list]:
+    validate_snapshot(query_mode, as_of)
     conditions = [_VISIBILITY, "m.is_tombstone = 0"]
     parameters = list(_scope_values(scope))
     if query_mode == "current":
         conditions.append("m.status = 'active'")
     elif query_mode == "as_of":
-        if as_of is None:
-            raise ValueError("as_of requires a timestamp")
         timestamp = _timestamp(as_of)
         conditions.extend(("m.valid_from <= ?", "(m.valid_to IS NULL OR ? < m.valid_to)"))
         parameters.extend((timestamp, timestamp))
@@ -242,7 +245,19 @@ def _close_read_connections(lock: Condition, connections: dict[sqlite3.Connectio
         connections.clear()
 
 
-class SQLiteRepository:
+class SQLiteRepository(ObserverStorage):
+    _parameter = "?"
+    _observer_ids_first = False
+    _observer_key = staticmethod(_scope_key)
+    _observer_memory = staticmethod(_load_memory)
+    _observer_turn = staticmethod(_load_turn)
+    _observer_scene = staticmethod(_load_scene)
+    _observer_stamp = staticmethod(_timestamp)
+
+    def _lock_observer(self, db, scope):
+        # BEGIN IMMEDIATE already holds the write lock.
+        pass
+
     def __init__(self, path: Path | str):
         self.path = Path(path)
         self._temporal_read = local()
@@ -282,6 +297,13 @@ class SQLiteRepository:
                 if "source_turn_ids" not in columns:
                     connection.execute("ALTER TABLE turns ADD COLUMN source_turn_ids TEXT NOT NULL DEFAULT '[]'")
                 connection.execute("PRAGMA user_version = 8")
+            if version < 9:
+                connection.execute("INSERT INTO turns_stem_fts(turns_stem_fts) VALUES ('delete-all')")
+                rows = connection.execute("SELECT turn_seq, content FROM turns ORDER BY turn_seq")
+                connection.executemany(_INDEX_STEMS, (
+                    (row["turn_seq"], " ".join(english_words(row["content"]))) for row in rows
+                ))
+                connection.execute("PRAGMA user_version = 9")
 
     @staticmethod
     def _upgrade_merge_audit(connection: sqlite3.Connection) -> None:
@@ -510,6 +532,7 @@ class SQLiteRepository:
             (turn_id, *_scope_values(scope), role, content, token_count, timestamp, json.dumps(list(source_turn_ids))),
         )
         connection.execute(_INDEX_TURN, (cursor.lastrowid, turn_id, *index_terms(content)))
+        connection.execute(_INDEX_STEMS, (cursor.lastrowid, " ".join(english_words(content))))
         return Turn(
             turn_id=turn_id,
             turn_seq=cursor.lastrowid,
@@ -524,6 +547,19 @@ class SQLiteRepository:
     def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn:
         with self._connection(write=True) as connection:
             return self._insert_turn(connection, scope, "user", content, token_count, _timestamp())
+
+    def ingest_agent_event(
+        self, scope: Scope, draft: MemoryDraft, token_count: int,
+        *, index_source: Callable[[sqlite3.Connection, Turn, Memory], None] | None = None,
+    ) -> tuple[Turn, MemoryWriteResult]:
+        with self._connection(write=True) as connection:
+            turn = self._insert_turn(connection, scope, "user", draft.content, token_count, _timestamp())
+            change = draft.bind(turn)
+            self._validate_write(change)
+            result = self._persist_change(connection, scope, change, "explicit_tool")
+            if index_source and result.memory and result.audit.action in {"ADD", "UPDATE"}:
+                index_source(connection, turn, result.memory)
+            return turn, result
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
@@ -568,27 +604,41 @@ class SQLiteRepository:
         parameters = (*_scope_values(scope), before_seq, limit) if before else (*_scope_values(scope), limit)
         with self._connection() as connection:
             rows = connection.execute(
-                f"SELECT * FROM turns WHERE {_SCOPE_MATCH}{before} ORDER BY turn_seq DESC LIMIT ?",
+                f"""SELECT t.* FROM turns t WHERE {_SCOPE_MATCH}{before}
+                    AND NOT ({REJECTED_EVENT}) ORDER BY turn_seq DESC LIMIT ?""",
                 parameters,
             ).fetchall()
         return [_load_turn(row) for row in reversed(rows)]
 
     def search_turns_fts(
         self, scope: Scope, query: str, limit: int = 10, *, exclude_turn_seq: int | None = None,
+        query_mode: str = "current", as_of: datetime | None = None,
     ) -> list[Turn]:
+        validate_snapshot(query_mode, as_of)
         expression = match_expression(query)
         if not expression or limit <= 0:
             return []
         exclusion = " AND t.turn_seq != ?" if exclude_turn_seq is not None else ""
         parameters = (exclude_turn_seq,) if exclusion else ()
-        with self._connection() as connection:
-            rows = connection.execute(
-                f"""SELECT t.* FROM turns_fts JOIN turns t ON t.turn_seq = turns_fts.rowid
-                    WHERE turns_fts MATCH ? AND t.tenant_id = ? AND t.user_id = ?
-                        AND t.project_id = ? AND t.task_id = ?{exclusion}
-                    ORDER BY bm25(turns_fts), t.turn_seq DESC LIMIT ?""",
-                (expression, *_scope_values(scope)[:4], *parameters, limit),
+        if query_mode == "current":
+            # Filter before LIMIT so rejected attempts cannot crowd out a winner.
+            exclusion += f" AND NOT ({REJECTED_EVENT})"
+        if as_of is not None:
+            exclusion += " AND t.created_at <= ?"
+            parameters += (_timestamp(as_of),)
+
+        def search(table, terms):
+            return connection.execute(
+                f"""SELECT t.* FROM {table} JOIN turns t ON t.turn_seq = {table}.rowid
+                    WHERE {table} MATCH ? AND {_TURN_SCOPE_MATCH}{exclusion}
+                    ORDER BY bm25({table}), t.turn_seq DESC LIMIT ?""",
+                (terms, *_scope_values(scope)[:4], *parameters, limit),
             ).fetchall()
+
+        with self._connection() as connection:
+            rows = search("turns_fts", expression)
+            if stems := stem_expression(query):
+                rows = merge_lexical_hits(rows, search("turns_stem_fts", stems), limit)
         return [_load_turn(row) for row in rows]
 
     def list_session_turns(
@@ -598,7 +648,8 @@ class SQLiteRepository:
         bounds = (after_seq, through_seq) if through else (after_seq,)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT * FROM turns WHERE {_SCOPE_MATCH} AND turn_seq > ?{through}
+                f"""SELECT t.* FROM turns t WHERE {_SCOPE_MATCH} AND turn_seq > ?{through}
+                    AND NOT ({REJECTED_EVENT})
                     ORDER BY turn_seq LIMIT ?""",
                 (*_scope_values(scope), *bounds, limit),
             ).fetchall()
@@ -848,10 +899,12 @@ class SQLiteRepository:
     def get_visible_turns(
         self, scope: Scope, turn_ids: Sequence[str], *, before_seq: int | None = None, as_of: datetime | None = None,
     ) -> list[Turn]:
+        validate_snapshot(None, as_of)
         if not turn_ids:
             return []
         with self._connection() as connection:
-            rows = self._visible_turn_rows(connection, scope, turn_ids, before_seq, as_of)
+            rows = self._visible_turn_rows(connection, scope, turn_ids, before_seq, as_of,
+                                           ids_first=self._observer_ids_first)
         return [_load_turn(row) for row in rows]
 
     @staticmethod
@@ -872,6 +925,7 @@ class SQLiteRepository:
     def get_preceding_turns(
         self, scope: Scope, turn_ids: Sequence[str], *, as_of: datetime | None = None,
     ) -> dict[str, Turn]:
+        validate_snapshot(None, as_of)
         if not turn_ids:
             return {}
         where, parameters = _turn_filter(scope, None, as_of)
@@ -880,7 +934,7 @@ class SQLiteRepository:
         with self._connection() as connection:
             rows = connection.execute(
                 f"""SELECT t.turn_id AS target_id, p.* FROM json_each(?) ids
-                    JOIN turns t ON t.turn_id = ids.value
+                    {"CROSS JOIN" if self._observer_ids_first else "JOIN"} turns t ON t.turn_id = ids.value
                     JOIN turns p ON p.turn_seq = (
                         SELECT prior.turn_seq FROM turns prior
                         WHERE prior.tenant_id = t.tenant_id AND prior.user_id = t.user_id
@@ -898,6 +952,7 @@ class SQLiteRepository:
         window_before: int | None = None, window_after: int | None = None,
         before_seq: int | None = None, as_of: datetime | None = None,
     ) -> dict[str, list[Turn]]:
+        validate_snapshot(None, as_of)
         preceding_limit = max(0, window if window_before is None else window_before)
         following_limit = max(0, window if window_after is None else window_after)
         if not turn_ids or preceding_limit == following_limit == 0:
@@ -917,7 +972,7 @@ class SQLiteRepository:
         with self._connection() as connection:
             rows = connection.execute(
                 f"""SELECT t.turn_id AS target_id, p.* FROM json_each(?) ids
-                    JOIN turns t ON t.turn_id = ids.value
+                    {"CROSS JOIN" if self._observer_ids_first else "JOIN"} turns t ON t.turn_id = ids.value
                     LEFT JOIN turns p ON p.turn_seq IN (
                         SELECT turn_seq FROM (
                             SELECT n.turn_seq FROM turns n
@@ -958,11 +1013,11 @@ class SQLiteRepository:
         turns = self.get_source_turns(scope, (turn_id,))
         return turns[0] if turns else None
 
-    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
+    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str], *, as_of=None) -> set[str]:
         if not turn_ids:
             return set()
         with self._connection() as connection:
-            return self._inactive_source_ids(connection, scope, turn_ids)
+            return self._inactive_source_ids(connection, scope, turn_ids, as_of=as_of)
 
     def multi_source_memory_ids(self, scope: Scope, memory_ids: Sequence[str]) -> set[str]:
         if not memory_ids:
@@ -976,25 +1031,34 @@ class SQLiteRepository:
             )}
 
     @staticmethod
-    def _inactive_source_ids(connection: sqlite3.Connection, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
+    def _inactive_source_ids(connection: sqlite3.Connection, scope: Scope, turn_ids: Sequence[str], *, as_of=None) -> set[str]:
+        # Keep the small ID list outermost. A scope-first plan walks every session in the task.
+        current = "m.status = 'active'"
+        cutoff = ()
+        if as_of is not None:
+            current = "m.valid_from <= ? AND (m.valid_to IS NULL OR m.valid_to > ?)"
+            cutoff = (_timestamp(as_of), _timestamp(as_of))
         return {row["turn_id"] for row in connection.execute(
-            """WITH requested AS (
-                   SELECT turn_id, tenant_id, user_id, project_id, task_id, session_id FROM turns
-                   WHERE tenant_id = ? AND user_id = ? AND project_id = ? AND task_id = ?
-                     AND turn_id IN (SELECT value FROM json_each(?))
+            f"""WITH requested AS MATERIALIZED (
+                   SELECT t.turn_id, t.tenant_id, t.user_id, t.project_id, t.task_id, t.session_id
+                   FROM json_each(?) ids CROSS JOIN turns t ON t.turn_id = ids.value
+                   WHERE {_TURN_SCOPE_MATCH}
                ), cited AS (
-                   SELECT t.turn_id, m.memory_id FROM requested t JOIN memories m ON m.source_turn_id = t.turn_id
+                   SELECT req.*, m.memory_id FROM requested req CROSS JOIN memories m ON m.source_turn_id = req.turn_id
                    UNION ALL
-                   SELECT t.turn_id, ms.memory_id FROM requested t JOIN memory_sources ms ON ms.source_turn_id = t.turn_id
+                   SELECT req.*, ms.memory_id FROM requested req CROSS JOIN memory_sources ms ON ms.source_turn_id = req.turn_id
                )
-               SELECT t.turn_id FROM cited c JOIN requested t ON c.turn_id = t.turn_id
-               JOIN memories m ON m.memory_id = c.memory_id
-               WHERE m.scope_tenant_id = t.tenant_id AND m.scope_user_id = t.user_id AND m.is_tombstone = 0
-                 AND (m.visibility = 'user' OR (m.scope_project_id = t.project_id AND m.scope_task_id = t.task_id
-                      AND (m.visibility <> 'session' OR m.scope_session_id = t.session_id)))
-               GROUP BY t.turn_id
-               HAVING COUNT(*) FILTER (WHERE m.status = 'active') = 0""",
-            (*_scope_values(scope)[:4], json.dumps(list(turn_ids))),
+               SELECT c.turn_id FROM cited c
+               CROSS JOIN memories m ON m.memory_id = c.memory_id
+               WHERE m.scope_tenant_id = c.tenant_id AND m.scope_user_id = c.user_id AND m.is_tombstone = 0
+                 AND (m.visibility = 'user' OR (m.scope_project_id = c.project_id AND m.scope_task_id = c.task_id
+                      AND (m.visibility <> 'session' OR m.scope_session_id = c.session_id)))
+               GROUP BY c.turn_id
+               HAVING COUNT(*) FILTER (WHERE {current}) = 0
+               UNION ALL
+               SELECT req.turn_id FROM requested req
+               WHERE {REJECTED_EVENT.replace('t.turn_id', 'req.turn_id')}""",
+            (json.dumps(list(dict.fromkeys(turn_ids))), *_scope_values(scope)[:4], *cutoff),
         )}
 
     def get_core_blocks(self, scope: Scope) -> list[CoreBlock]:
@@ -1143,7 +1207,7 @@ class SQLiteRepository:
         created_by: str,
         decision: ConsolidationDecision | None = None,
         batch_blocks: dict[str, tuple[int, set[str]]] | None = None,
-        *, merge: bool = False,
+        *, merge: bool = False, observed_at=None,
     ) -> MemoryWriteResult:
         scope_key = _scope_key(scope, change.visibility)
         target = decision.target_memory_id if decision else None
@@ -1151,6 +1215,9 @@ class SQLiteRepository:
         active = state.active
         active_id = active["memory_id"] if active else None
         block_type = _CORE_TYPES.get(change.memory_type) if change.slot_key is not None else None
+        if observed_at is not None:
+            # Observations never edit the explicit profile or task state.
+            block_type = None
         expected = state.expected_version
         touched = None
         if batch_blocks is not None and block_type == "task_state":
@@ -1159,7 +1226,7 @@ class SQLiteRepository:
             if change.slot_key not in touched:
                 expected = baseline
 
-        stamp = _timestamp()
+        stamp = observed_at if observed_at is not None else _timestamp()
         confidence = decision.confidence if decision else None
         background_reason = decision.reason if decision else ""
         action = decision.action if decision else ("MERGE" if merge else "UPDATE" if active else "ADD")
@@ -1204,7 +1271,7 @@ class SQLiteRepository:
         if block_type is not None and "value" not in change.model_fields_set:
             value = change.content
         latest = state.latest
-        if latest and stamp <= latest["valid_from"]:
+        if observed_at is None and latest and stamp <= latest["valid_from"]:
             stamp = _timestamp(datetime.fromisoformat(latest["valid_from"]) + timedelta(microseconds=1))
         new_id = str(uuid4())
         if active:
@@ -1432,7 +1499,7 @@ class SQLiteRepository:
             parameters.append(memory_type)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT m.* FROM memories m WHERE {where}
+                f"""SELECT {memory_columns(query_mode)} FROM memories m WHERE {where}
                     ORDER BY m.valid_from, m.source_turn_seq, m.memory_id""",
                 parameters,
             ).fetchall()
@@ -1446,6 +1513,7 @@ class SQLiteRepository:
         as_of: datetime | None = None,
         slot_key: str | None = None,
     ) -> list[Memory]:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids:
             return []
         with self._connection() as connection:
@@ -1461,11 +1529,34 @@ class SQLiteRepository:
         join = "CROSS JOIN" if ids_first else "JOIN"
         order = "" if ids_first else "ORDER BY CAST(ids.key AS INTEGER)"
         rows = connection.execute(
-            f"""SELECT m.* FROM json_each(?) ids {join} memories m ON m.memory_id = ids.value
+            f"""SELECT {memory_columns(query_mode)} FROM json_each(?) ids {join} memories m ON m.memory_id = ids.value
                 WHERE {where} {order}""",
             (json.dumps(list(memory_ids)), *parameters),
         ).fetchall()
         return _rows_in_request_order(rows, memory_ids, "memory_id") if ids_first else rows
+
+    def observer_lexical_ids(self, scope: Scope, query: str, limit: int) -> list[str]:
+        """Keep the same FTS ordering as search_fts without sorting full memory payloads."""
+        expression = match_expression(query)
+        if not expression:
+            return []
+        where, params = _memory_filter(scope, "current", None, None)
+        with self._connection() as db:
+            return [row["memory_id"] for row in db.execute(
+                f"""SELECT m.memory_id FROM memories_fts
+                    CROSS JOIN memories m ON m.memory_id = memories_fts.memory_id
+                    WHERE memories_fts MATCH ? AND {where}
+                    ORDER BY bm25(memories_fts), m.source_turn_seq DESC, m.memory_id LIMIT ?""",
+                (expression, *params, limit),
+            )]
+
+    def observer_visibilities(self, scope: Scope) -> set[str]:
+        """Identify the visibility partitions that can supply candidates in this scope."""
+        where, params = _memory_filter(scope, "history", None, None)
+        with self._connection() as db:
+            return {row["visibility"] for row in db.execute(
+                f"SELECT DISTINCT m.visibility FROM memories m WHERE {where}", params,
+            )}
 
     def search_fts(
         self,
@@ -1476,13 +1567,13 @@ class SQLiteRepository:
         slot_key: str | None = None,
         limit: int = 10,
     ) -> list[Memory]:
+        where, parameters = _memory_filter(scope, query_mode, as_of, slot_key)
         expression = match_expression(query)
         if expression is None:
             return []
-        where, parameters = _memory_filter(scope, query_mode, as_of, slot_key)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT m.* FROM memories_fts
+                f"""SELECT {memory_columns(query_mode)} FROM memories_fts
                     JOIN memories m ON m.memory_id = memories_fts.memory_id
                     WHERE memories_fts MATCH ? AND {where}
                     ORDER BY bm25(memories_fts), m.source_turn_seq DESC, m.memory_id LIMIT ?""",
@@ -1804,7 +1895,7 @@ class SQLiteRepository:
     def upsert_session_scene(
         self, scope: Scope, session_id: str, *, session_date: str, title: str,
         summary_json: SessionSceneSummary, source_turn_ids: Sequence[str], content: str,
-        start_turn_seq: int, end_turn_seq: int, dirty: bool = False,
+        start_turn_seq: int, end_turn_seq: int, dirty: bool = False, _transaction=None,
     ) -> SessionScene:
         cleaned_sid = session_id.strip()
         cleaned_title = title.strip()
@@ -1815,7 +1906,7 @@ class SQLiteRepository:
         scene_id = str(uuid4())
         summary_text = json.dumps(summary_json.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
         turn_ids_text = json.dumps(list(dict.fromkeys(source_turn_ids)), ensure_ascii=False, separators=(",", ":"))
-        with self._connection(write=True) as connection:
+        with (nullcontext(_transaction) if _transaction is not None else self._connection(write=True)) as connection:
             connection.execute(
                 """INSERT INTO session_scenes (
                        scene_id, tenant_id, user_id, project_id, task_id, session_id, session_date,
@@ -1899,7 +1990,7 @@ class SQLiteRepository:
         task = _scope_values(scope)[:4]
         with self._connection() as connection:
             rows = connection.execute(
-                """SELECT t.session_id,
+                f"""SELECT t.session_id,
                           COUNT(*) AS turn_count,
                           MIN(t.turn_seq) AS start_turn_seq,
                           MAX(t.turn_seq) AS end_turn_seq,
@@ -1910,7 +2001,7 @@ class SQLiteRepository:
                     AND s.project_id = t.project_id AND s.task_id = t.task_id
                     AND s.session_id = t.session_id
                    WHERE t.tenant_id = ? AND t.user_id = ? AND t.project_id = ? AND t.task_id = ?
-                     AND trim(t.content, ?) <> ''
+                     AND trim(t.content, ?) <> '' AND NOT ({REJECTED_EVENT})
                    GROUP BY t.session_id, s.scene_id, s.dirty, s.end_turn_seq, s.version
                    HAVING COUNT(*) >= ?
                       AND (s.scene_id IS NULL OR s.dirty = 1 OR MAX(t.turn_seq) > s.end_turn_seq)
@@ -1930,9 +2021,9 @@ class SQLiteRepository:
         task = _scope_values(scope)[:4]
         with self._connection() as connection:
             rows = connection.execute(
-                """SELECT * FROM turns
+                f"""SELECT t.* FROM turns t
                    WHERE tenant_id = ? AND user_id = ? AND project_id = ? AND task_id = ?
-                     AND session_id = ? AND trim(content, ?) <> ''
+                     AND session_id = ? AND trim(content, ?) <> '' AND NOT ({REJECTED_EVENT})
                    ORDER BY turn_seq ASC""",
                 (*task, session_id, TURN_WHITESPACE),
             ).fetchall()
@@ -2074,6 +2165,7 @@ class SQLiteRepository:
         self, scope: Scope, start_ms: int, end_ms: int, *, before_seq: int | None = None,
         as_of: datetime | None = None, limit: int = 120, timings: dict[str, float] | None = None,
     ) -> list[TemporalSpan]:
+        validate_snapshot(None, as_of)
         if start_ms > end_ms:
             raise ValueError("Temporal range start must be at or before its end")
         if limit <= 0:
@@ -2109,6 +2201,7 @@ class SQLiteRepository:
         self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
         before_seq: int | None = None, as_of: datetime | None = None, projected: bool = False,
     ) -> ProjectedTargets | VisibleTargets:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids and not turn_ids:
             return [], [], set()
         with self._temporal_connection() as connection:
@@ -2118,6 +2211,7 @@ class SQLiteRepository:
         self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
         before_seq: int | None = None, as_of: datetime | None = None, projected: bool = True,
     ) -> ProjectedTargets | VisibleTargets:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids and not turn_ids:
             return [], [], set()
         with self._snapshot_connection() as connection:

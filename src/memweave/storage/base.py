@@ -26,6 +26,7 @@ from memweave.schemas import (
     EpisodeVectorHit,
     GraphEdgeProjection,
     Memory,
+    MemoryDraft,
     MemoryGuard,
     MemoryWrite,
     MemoryWriteResult,
@@ -48,6 +49,40 @@ from memweave.schemas import (
 
 class InvalidSourceTurn(ValueError):
     """The supplied turn and sequence do not belong to the write scope."""
+
+
+def validate_snapshot(query_mode: str | None, as_of: datetime | None) -> None:
+    """Validate even when a search has no terms, IDs or candidates."""
+    if (query_mode == "as_of" and as_of is None) or (as_of is not None and as_of.utcoffset() is None):
+        raise ValueError("as_of requires a timestamp with a timezone")
+
+
+def memory_columns(query_mode: str) -> str:
+    """Both stores first exclude tombstones and apply [valid_from, valid_to).
+
+    A non-null end on a surviving row is necessarily in the future. Project
+    before materialization so deferred graph and temporal rows agree with FTS.
+    """
+    if query_mode != "as_of":
+        return "m.*"
+    return """m.memory_id, m.scope_key, m.scope_tenant_id, m.scope_user_id,
+              m.scope_project_id, m.scope_task_id, m.scope_session_id, m.scope_agent_id,
+              m.visibility, m.memory_type, m.slot_key, m.content, m.value_json, m.version,
+              CASE WHEN m.valid_to IS NOT NULL THEN 'active' ELSE m.status END AS status,
+              m.valid_from, NULL AS valid_to, NULL AS superseded_by,
+              m.source_turn_id, m.source_turn_seq, m.created_by"""
+
+
+# A rejected audit points at the winning memory. Only provenance on the
+# *source* (including a subsequent successful retry) constitutes a binding.
+REJECTED_EVENT = """EXISTS (
+    SELECT 1 FROM memory_audit_logs a WHERE a.source_turn_id = t.turn_id
+    AND a.created_by = 'explicit_tool' AND a.action = 'REJECTED_STALE'
+) AND NOT EXISTS (
+    SELECT 1 FROM memories bound WHERE bound.source_turn_id = t.turn_id
+) AND NOT EXISTS (
+    SELECT 1 FROM memory_sources provenance WHERE provenance.source_turn_id = t.turn_id
+)"""
 
 
 # Keep database trimming equivalent to str.strip() regardless of server collation.
@@ -209,6 +244,12 @@ class StorageRepository(Protocol):
 
     def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn: ...
 
+    def ingest_agent_event(
+        self, scope: Scope, draft: MemoryDraft, token_count: int,
+    ) -> tuple[Turn, MemoryWriteResult]:
+        """Commit the source, optimistic decision, memory and audit atomically."""
+        ...
+
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
         profile_id: str | None = None, source_turn_ids: Sequence[str] = (),
@@ -303,12 +344,33 @@ class StorageRepository(Protocol):
 
     def search_turns_fts(
         self, scope: Scope, query: str, limit: int = 10, *, exclude_turn_seq: int | None = None,
+        query_mode: str = "current", as_of: datetime | None = None,
     ) -> list[Turn]:
         """Rank matching turns within the same tenant, user, project, and task across sessions."""
         ...
 
-    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
-        """Find task-local candidates with inactive memory and no active memory across sessions."""
+    def scenes_by_id(self, scope: Scope, ids: Sequence[str]) -> list[SessionScene]:
+        """Fetch current clean scenes for reauthorization."""
+        ...
+
+    def commit_aliases(self, scope, replacements) -> list[tuple[str, str]]:
+        """Close validated active aliases, retaining their historical versions."""
+        ...
+
+    def commit_reflection(self, scope, scene, vectors=None, embeddings=None) -> SessionScene:
+        """Persist one verified topic and its local index together."""
+        ...
+
+    def observed_fragments(self, scope: Scope) -> set[tuple[int, int]]:
+        """Successfully committed (turn_seq, offset) pairs in this task."""
+        ...
+
+    def commit_observation(self, scope, fragments, scene, facts, vectors=None, embeddings=None) -> list[str]:
+        """Apply checked window facts, scene, audit cursor and local indexes atomically."""
+        ...
+
+    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str], *, as_of=None) -> set[str]:
+        """Find task-local sources with only inactive bindings or an unbound stale tool write."""
         ...
 
     def multi_source_memory_ids(self, scope: Scope, memory_ids: Sequence[str]) -> set[str]:

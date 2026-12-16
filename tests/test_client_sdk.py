@@ -1,5 +1,10 @@
 import asyncio
 import json
+import shutil
+import socket
+import ssl
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import httpx
@@ -15,6 +20,75 @@ from memweave.schemas import MemoryWrite
 SCOPE = Scope(tenant_id="sdk", user_id="reader", project_id="demo", task_id="first task", session_id="session")
 TOKEN = "sdk-test-token"
 SOURCE = "项目预算定为5000元。"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "[::1]"])
+def test_loopback_http_skips_ca_loading_but_fails_closed(host, monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:8080")
+    monkeypatch.setattr(ssl, "create_default_context", lambda **kw: pytest.fail("unneeded CA loading"))
+    original = httpx.Client.__init__
+    options = []
+
+    def record(self, **kwargs):
+        options.append(kwargs)
+        original(self, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "__init__", record)
+    with MemWeaveClient(f"http://{host}:9876", timeout=4.0) as client:
+        assert client._client.timeout == httpx.Timeout(4.0)
+        assert not client._client.follow_redirects and not client._client.trust_env
+    (kwargs,) = options
+    assert kwargs["verify"].verify_mode == ssl.CERT_REQUIRED
+    assert kwargs["verify"].check_hostname and not kwargs["verify"].get_ca_certs()
+
+
+@pytest.mark.parametrize("url", [
+    "https://127.0.0.1", "https://localhost", "https://[::1]", "https://service.invalid",
+    "http://localhost.invalid", "http://127.0.0.1@service.invalid", "http://127.0.0.2",
+    "http://[::ffff:127.0.0.1]", "http://service.invalid/path/localhost",
+])
+def test_normal_httpx_verification_outside_plain_loopback(url, monkeypatch):
+    original = ssl.create_default_context
+    contexts = []
+
+    def observe(*args, **kwargs):
+        ctx = original(*args, **kwargs)
+        contexts.append(ctx)
+        return ctx
+
+    monkeypatch.setattr(ssl, "create_default_context", observe)
+    with MemWeaveClient(url, trust_env=False) as client:
+        assert not client._client.trust_env
+    ctx, = contexts
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname and ctx.get_ca_certs()
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="requires openssl CLI for a temporary self-signed certificate")
+def test_https_loopback_rejects_untrusted_certificate(tmp_path):
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    config = tmp_path / "test.cnf"
+    config.write_text("[req]\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\n[ext]\nsubjectAltName=IP:127.0.0.1\n")
+    subprocess.run(
+        ["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", "/CN=localhost", "-keyout", str(key), "-out", str(cert), "-config", str(config)],
+        check=True, capture_output=True,
+    )
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.load_cert_chain(cert, key)
+    with socket.create_server(("127.0.0.1", 0)) as listener, ThreadPoolExecutor(1) as pool:
+        listener.settimeout(8)
+
+        def handshake():
+            with listener.accept()[0] as sock:
+                sock.settimeout(5)
+                with pytest.raises(ssl.SSLError):
+                    server.wrap_socket(sock, server_side=True)
+
+        peer = pool.submit(handshake)
+        with MemWeaveClient(f"https://127.0.0.1:{listener.getsockname()[1]}", trust_env=False, timeout=4) as client:
+            with pytest.raises(httpx.ConnectError, match="CERTIFICATE_VERIFY_FAILED"):
+                client.health()
+        peer.result(timeout=8)
 
 
 def _app(tmp_path):

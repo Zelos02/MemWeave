@@ -7,7 +7,7 @@ import math
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import takewhile
@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from pydantic import JsonValue
 
+from memweave.storage.observer import ObserverStorage
 from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
@@ -36,6 +37,7 @@ from memweave.schemas import (
     EpisodeVectorHit,
     GraphEdgeProjection,
     Memory,
+    MemoryDraft,
     MemoryGuard,
     MemoryWrite,
     Scope,
@@ -54,11 +56,12 @@ from memweave.schemas import (
     VectorHit,
 )
 from memweave.storage.base import (
+    REJECTED_EVENT,
     SEEDED_ENTITY_NEIGHBOR_LIMIT, TURN_WHITESPACE, InvalidSourceTurn, MemoryProjection, MemoryWriteResult, ProjectedTargets,
     TurnProjection, VisibleTargets, inherited_temporal_rows, job_profile_id, new_job_id, rank_temporal_rows, temporal_span_rows,
-    unique_entity_mentions, validate_episode_sources,
+    memory_columns, unique_entity_mentions, validate_episode_sources, validate_snapshot,
 )
-from memweave.storage.lexical import _terms, index_terms
+from memweave.storage.lexical import _terms, english_words, index_terms, merge_lexical_hits
 
 if TYPE_CHECKING:
     from psycopg import Connection
@@ -93,6 +96,7 @@ _CORE_TYPES = {"task_state": "task_state", "preference": "user_profile"}
 _JOB_STATUSES = ("pending", "running", "done", "failed")
 _SCHEMA_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _INDEX_TURN = "INSERT INTO turns_fts (turn_seq, indexed_content) VALUES (%s, %s)"
+_INDEX_STEMS = "INSERT INTO turns_stem_fts (turn_seq, words) VALUES (%s, to_tsvector('pg_catalog.english', %s))"
 
 
 @dataclass(frozen=True)
@@ -214,13 +218,12 @@ def _memory_filter(
     as_of: datetime | None,
     slot_key: str | None,
 ) -> tuple[str, list]:
+    validate_snapshot(query_mode, as_of)
     conditions = [_VISIBILITY, "NOT m.is_tombstone"]
     parameters = list(_scope_values(scope))
     if query_mode == "current":
         conditions.append("m.status = 'active'")
     elif query_mode == "as_of":
-        if as_of is None:
-            raise ValueError("as_of requires a timestamp")
         timestamp = _timestamp(as_of)
         conditions.extend(("m.valid_from <= %s", "(m.valid_to IS NULL OR %s < m.valid_to)"))
         parameters.extend((timestamp, timestamp))
@@ -252,7 +255,18 @@ def _search_terms(text: str) -> str:
     return " | ".join(list(dict.fromkeys(expressions))[:128])
 
 
-class PostgresRepository:
+class PostgresRepository(ObserverStorage):
+    _parameter = "%s"
+    _observer_key = staticmethod(_scope_key)
+    _observer_memory = staticmethod(_load_memory)
+    _observer_turn = staticmethod(_load_turn)
+    _observer_scene = staticmethod(_load_scene)
+    _observer_stamp = staticmethod(_timestamp)
+
+    def _lock_observer(self, db, scope):
+        for key in sorted({_scope_key(scope, "user"), _scope_key(scope, "task")}):
+            self._lock(db, "memory", key)
+
     def __init__(self, dsn: str, *, schema: str = "public"):
         if not _SCHEMA_NAME.fullmatch(schema) or schema.startswith("pg_") or schema == "information_schema":
             raise ValueError("PostgreSQL schema must be a non-system lowercase SQL identifier")
@@ -319,11 +333,15 @@ class PostgresRepository:
             turns.execute(
                 """SELECT t.turn_seq, t.content FROM turns t
                    WHERE NOT EXISTS (SELECT 1 FROM turns_fts f WHERE f.turn_seq = t.turn_seq)
+                      OR NOT EXISTS (SELECT 1 FROM turns_stem_fts s WHERE s.turn_seq = t.turn_seq)
                    ORDER BY t.turn_seq"""
             )
             while rows := turns.fetchmany(512):
                 index.executemany(_INDEX_TURN + " ON CONFLICT DO NOTHING", (
                     (row["turn_seq"], _indexed_terms(row["content"])) for row in rows
+                ))
+                index.executemany(_INDEX_STEMS + " ON CONFLICT DO NOTHING", (
+                    (row["turn_seq"], " ".join(english_words(row["content"]))) for row in rows
                 ))
 
     def close(self) -> None:
@@ -371,11 +389,22 @@ class PostgresRepository:
              json.dumps(list(source_turn_ids))),
         ).fetchone()
         connection.execute(_INDEX_TURN, (row["turn_seq"], _indexed_terms(content)))
+        connection.execute(_INDEX_STEMS, (row["turn_seq"], " ".join(english_words(content))))
         return _load_turn(row)
 
     def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn:
         with self._connection(write=True) as connection:
             return self._insert_turn(connection, scope, "user", content, token_count, _timestamp())
+
+    def ingest_agent_event(
+        self, scope: Scope, draft: MemoryDraft, token_count: int,
+    ) -> tuple[Turn, MemoryWriteResult]:
+        with self._connection(write=True) as connection:
+            self._lock(connection, "memory", _scope_key(scope, draft.visibility))
+            turn = self._insert_turn(connection, scope, "user", draft.content, token_count, _timestamp())
+            change = draft.bind(turn)
+            self._validate_write(change)
+            return turn, self._persist_change(connection, scope, change, "explicit_tool")
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
@@ -421,19 +450,28 @@ class PostgresRepository:
         parameters = (*_scope_values(scope), before_seq, limit) if before else (*_scope_values(scope), limit)
         with self._connection() as connection:
             rows = connection.execute(
-                f"SELECT * FROM turns WHERE {_SCOPE_MATCH}{before} ORDER BY turn_seq DESC LIMIT %s",
+                f"""SELECT t.* FROM turns t WHERE {_SCOPE_MATCH}{before}
+                    AND NOT ({REJECTED_EVENT}) ORDER BY turn_seq DESC LIMIT %s""",
                 parameters,
             ).fetchall()
         return [_load_turn(row) for row in reversed(rows)]
 
     def search_turns_fts(
         self, scope: Scope, query: str, limit: int = 10, *, exclude_turn_seq: int | None = None,
+        query_mode: str = "current", as_of: datetime | None = None,
     ) -> list[Turn]:
+        validate_snapshot(query_mode, as_of)
         expression = _search_terms(query)
         if not expression or limit <= 0:
             return []
         exclusion = " AND t.turn_seq != %s" if exclude_turn_seq is not None else ""
         parameters = (exclude_turn_seq,) if exclusion else ()
+        if query_mode == "current":
+            # Filter before LIMIT so rejected attempts cannot crowd out a winner.
+            exclusion += f" AND NOT ({REJECTED_EVENT})"
+        if as_of is not None:
+            exclusion += " AND t.created_at <= %s"
+            parameters += (_timestamp(as_of),)
         with self._connection() as connection:
             rows = connection.execute(
                 f"""SELECT t.* FROM turns_fts f JOIN turns t ON t.turn_seq = f.turn_seq
@@ -443,6 +481,17 @@ class PostgresRepository:
                     ORDER BY ts_rank(f.search_document, q.terms) DESC, t.turn_seq DESC LIMIT %s""",
                 (expression, *_scope_values(scope)[:4], *parameters, limit),
             ).fetchall()
+            words = list(dict.fromkeys(english_words(query)))[:128]
+            if words:
+                stems = connection.execute(
+                    f"""SELECT t.* FROM turns_stem_fts f JOIN turns t ON t.turn_seq = f.turn_seq
+                        CROSS JOIN to_tsquery('pg_catalog.english', %s) AS q(terms)
+                        WHERE f.words @@ q.terms AND t.tenant_id = %s AND t.user_id = %s
+                            AND t.project_id = %s AND t.task_id = %s{exclusion}
+                        ORDER BY ts_rank(f.words, q.terms) DESC, t.turn_seq DESC LIMIT %s""",
+                    (" | ".join(words), *_scope_values(scope)[:4], *parameters, limit),
+                ).fetchall()
+                rows = merge_lexical_hits(rows, stems, limit)
         return [_load_turn(row) for row in rows]
 
     def list_session_turns(
@@ -452,7 +501,8 @@ class PostgresRepository:
         bounds = (after_seq, through_seq) if through else (after_seq,)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT * FROM turns WHERE {_SCOPE_MATCH} AND turn_seq > %s{through}
+                f"""SELECT t.* FROM turns t WHERE {_SCOPE_MATCH} AND turn_seq > %s{through}
+                    AND NOT ({REJECTED_EVENT})
                     ORDER BY turn_seq LIMIT %s""",
                 (*_scope_values(scope), *bounds, limit),
             ).fetchall()
@@ -710,6 +760,7 @@ class PostgresRepository:
     def get_visible_turns(
         self, scope: Scope, turn_ids: Sequence[str], *, before_seq: int | None = None, as_of: datetime | None = None,
     ) -> list[Turn]:
+        validate_snapshot(None, as_of)
         if not turn_ids:
             return []
         with self._connection() as connection:
@@ -732,6 +783,7 @@ class PostgresRepository:
     def get_preceding_turns(
         self, scope: Scope, turn_ids: Sequence[str], *, as_of: datetime | None = None,
     ) -> dict[str, Turn]:
+        validate_snapshot(None, as_of)
         if not turn_ids:
             return {}
         where, parameters = _turn_filter(scope, None, as_of)
@@ -758,6 +810,7 @@ class PostgresRepository:
         window_before: int | None = None, window_after: int | None = None,
         before_seq: int | None = None, as_of: datetime | None = None,
     ) -> dict[str, list[Turn]]:
+        validate_snapshot(None, as_of)
         preceding_limit = max(0, window if window_before is None else window_before)
         following_limit = max(0, window if window_after is None else window_after)
         if not turn_ids or preceding_limit == following_limit == 0:
@@ -814,11 +867,11 @@ class PostgresRepository:
         turns = self.get_source_turns(scope, (turn_id,))
         return turns[0] if turns else None
 
-    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str]) -> set[str]:
+    def inactive_source_turn_ids(self, scope: Scope, turn_ids: Sequence[str], *, as_of=None) -> set[str]:
         if not turn_ids:
             return set()
         with self._connection() as connection:
-            return self._inactive_source_ids(connection, scope, turn_ids)
+            return self._inactive_source_ids(connection, scope, turn_ids, as_of=as_of)
 
     def multi_source_memory_ids(self, scope: Scope, memory_ids: Sequence[str]) -> set[str]:
         if not memory_ids:
@@ -832,25 +885,33 @@ class PostgresRepository:
             )}
 
     @staticmethod
-    def _inactive_source_ids(connection: Connection[Row], scope: Scope, turn_ids: Sequence[str]) -> set[str]:
+    def _inactive_source_ids(connection: Connection[Row], scope: Scope, turn_ids: Sequence[str], *, as_of=None) -> set[str]:
+        current = "m.status = 'active'"
+        cutoff = ()
+        if as_of is not None:
+            current = "m.valid_from <= %s AND (m.valid_to IS NULL OR m.valid_to > %s)"
+            cutoff = (_timestamp(as_of), _timestamp(as_of))
         return {row["turn_id"] for row in connection.execute(
-            """WITH requested AS (
-                   SELECT turn_id, tenant_id, user_id, project_id, task_id, session_id FROM turns
-                   WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
-                     AND turn_id = ANY(%s::text[])
+            f"""WITH requested AS MATERIALIZED (
+                   SELECT t.turn_id, t.tenant_id, t.user_id, t.project_id, t.task_id, t.session_id
+                   FROM unnest(%s::text[]) AS ids(value) JOIN turns t ON t.turn_id = ids.value
+                   WHERE {_TURN_SCOPE_MATCH}
                ), cited AS (
-                   SELECT t.turn_id, m.memory_id FROM requested t JOIN memories m ON m.source_turn_id = t.turn_id
+                   SELECT t.*, m.memory_id FROM requested t JOIN memories m ON m.source_turn_id = t.turn_id
                    UNION ALL
-                   SELECT t.turn_id, ms.memory_id FROM requested t JOIN memory_sources ms ON ms.source_turn_id = t.turn_id
+                   SELECT t.*, ms.memory_id FROM requested t JOIN memory_sources ms ON ms.source_turn_id = t.turn_id
                )
-               SELECT t.turn_id FROM cited c JOIN requested t ON c.turn_id = t.turn_id
-               JOIN memories m ON m.memory_id = c.memory_id
+               SELECT t.turn_id FROM cited t
+               JOIN memories m ON m.memory_id = t.memory_id
                WHERE m.scope_tenant_id = t.tenant_id AND m.scope_user_id = t.user_id AND NOT m.is_tombstone
                  AND (m.visibility = 'user' OR (m.scope_project_id = t.project_id AND m.scope_task_id = t.task_id
                       AND (m.visibility <> 'session' OR m.scope_session_id = t.session_id)))
                GROUP BY t.turn_id
-               HAVING COUNT(*) FILTER (WHERE m.status = 'active') = 0""",
-            (*_scope_values(scope)[:4], list(turn_ids)),
+               HAVING COUNT(*) FILTER (WHERE {current}) = 0
+               UNION ALL
+               SELECT t.turn_id FROM requested t
+               WHERE {REJECTED_EVENT}""",
+            (list(dict.fromkeys(turn_ids)), *_scope_values(scope)[:4], *cutoff),
         )}
 
     def get_core_blocks(self, scope: Scope) -> list[CoreBlock]:
@@ -999,7 +1060,7 @@ class PostgresRepository:
         created_by: str,
         decision: ConsolidationDecision | None = None,
         batch_blocks: dict[str, tuple[int, set[str]]] | None = None,
-        *, merge: bool = False,
+        *, merge: bool = False, observed_at=None,
     ) -> MemoryWriteResult:
         scope_key = _scope_key(scope, change.visibility)
         target = decision.target_memory_id if decision else None
@@ -1007,6 +1068,9 @@ class PostgresRepository:
         active = state.active
         active_id = active["memory_id"] if active else None
         block_type = _CORE_TYPES.get(change.memory_type) if change.slot_key is not None else None
+        if observed_at is not None:
+            # Observations never edit the explicit profile or task state.
+            block_type = None
         expected = state.expected_version
         touched = None
         if batch_blocks is not None and block_type == "task_state":
@@ -1015,7 +1079,7 @@ class PostgresRepository:
             if change.slot_key not in touched:
                 expected = baseline
 
-        stamp = _timestamp()
+        stamp = observed_at if observed_at is not None else _timestamp()
         confidence = decision.confidence if decision else None
         background_reason = decision.reason if decision else ""
         action = decision.action if decision else ("MERGE" if merge else "UPDATE" if active else "ADD")
@@ -1060,7 +1124,7 @@ class PostgresRepository:
         if block_type is not None and "value" not in change.model_fields_set:
             value = change.content
         latest = state.latest
-        if latest and stamp <= latest["valid_from"]:
+        if observed_at is None and latest and stamp <= latest["valid_from"]:
             stamp = _timestamp(latest["valid_from"] + timedelta(microseconds=1))
         new_id = str(uuid4())
         if active:
@@ -1269,7 +1333,7 @@ class PostgresRepository:
             parameters.append(memory_type)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT m.* FROM memories m WHERE {where}
+                f"""SELECT {memory_columns(query_mode)} FROM memories m WHERE {where}
                     ORDER BY m.valid_from, m.source_turn_seq, m.memory_id""",
                 parameters,
             ).fetchall()
@@ -1283,6 +1347,7 @@ class PostgresRepository:
         as_of: datetime | None = None,
         slot_key: str | None = None,
     ) -> list[Memory]:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids:
             return []
         with self._connection() as connection:
@@ -1296,7 +1361,7 @@ class PostgresRepository:
     ) -> list[Row]:
         where, parameters = _memory_filter(scope, query_mode, as_of, slot_key)
         return connection.execute(
-            f"""SELECT m.* FROM unnest(%s::text[]) WITH ORDINALITY ids(memory_id, position)
+            f"""SELECT {memory_columns(query_mode)} FROM unnest(%s::text[]) WITH ORDINALITY ids(memory_id, position)
                 JOIN memories m ON m.memory_id = ids.memory_id
                 WHERE {where} ORDER BY ids.position""",
             (list(memory_ids), *parameters),
@@ -1311,13 +1376,13 @@ class PostgresRepository:
         slot_key: str | None = None,
         limit: int = 10,
     ) -> list[Memory]:
+        where, parameters = _memory_filter(scope, query_mode, as_of, slot_key)
         expression = _search_terms(query)
         if not expression:
             return []
-        where, parameters = _memory_filter(scope, query_mode, as_of, slot_key)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""SELECT m.* FROM memories m
+                f"""SELECT {memory_columns(query_mode)} FROM memories m
                     CROSS JOIN to_tsquery('pg_catalog.simple', %s) AS q(terms)
                     WHERE m.search_document @@ q.terms AND {where}
                     ORDER BY ts_rank(m.search_document, q.terms) DESC, m.source_turn_seq DESC, m.memory_id LIMIT %s""",
@@ -1622,7 +1687,7 @@ class PostgresRepository:
     def upsert_session_scene(
         self, scope: Scope, session_id: str, *, session_date: str, title: str,
         summary_json: SessionSceneSummary, source_turn_ids: Sequence[str], content: str,
-        start_turn_seq: int, end_turn_seq: int, dirty: bool = False,
+        start_turn_seq: int, end_turn_seq: int, dirty: bool = False, _transaction=None,
     ) -> SessionScene:
         cleaned_sid = session_id.strip()
         cleaned_title = title.strip()
@@ -1632,7 +1697,7 @@ class PostgresRepository:
         stamp = _timestamp()
         scene_id = str(uuid4())
         turn_ids = list(dict.fromkeys(source_turn_ids))
-        with self._connection(write=True) as connection:
+        with (nullcontext(_transaction) if _transaction is not None else self._connection(write=True)) as connection:
             row = connection.execute(
                 """INSERT INTO session_scenes (
                        scene_id, tenant_id, user_id, project_id, task_id, session_id, session_date,
@@ -1713,7 +1778,7 @@ class PostgresRepository:
         task = _scope_values(scope)[:4]
         with self._connection() as connection:
             rows = connection.execute(
-                """SELECT t.session_id,
+                f"""SELECT t.session_id,
                           COUNT(*) AS turn_count,
                           MIN(t.turn_seq) AS start_turn_seq,
                           MAX(t.turn_seq) AS end_turn_seq,
@@ -1724,7 +1789,7 @@ class PostgresRepository:
                     AND s.project_id = t.project_id AND s.task_id = t.task_id
                     AND s.session_id = t.session_id
                    WHERE t.tenant_id = %s AND t.user_id = %s AND t.project_id = %s AND t.task_id = %s
-                     AND btrim(t.content, %s) <> ''
+                     AND btrim(t.content, %s) <> '' AND NOT ({REJECTED_EVENT})
                    GROUP BY t.session_id, s.scene_id, s.dirty, s.end_turn_seq, s.version
                    HAVING COUNT(*) >= %s
                       AND (s.scene_id IS NULL OR s.dirty OR MAX(t.turn_seq) > s.end_turn_seq)
@@ -1744,9 +1809,9 @@ class PostgresRepository:
         task = _scope_values(scope)[:4]
         with self._connection() as connection:
             rows = connection.execute(
-                """SELECT * FROM turns
+                f"""SELECT t.* FROM turns t
                    WHERE tenant_id = %s AND user_id = %s AND project_id = %s AND task_id = %s
-                     AND session_id = %s AND btrim(content, %s) <> ''
+                     AND session_id = %s AND btrim(content, %s) <> '' AND NOT ({REJECTED_EVENT})
                    ORDER BY turn_seq ASC""",
                 (*task, session_id, TURN_WHITESPACE),
             ).fetchall()
@@ -1885,6 +1950,7 @@ class PostgresRepository:
         self, scope: Scope, start_ms: int, end_ms: int, *, before_seq: int | None = None,
         as_of: datetime | None = None, limit: int = 120, timings: dict[str, float] | None = None,
     ) -> list[TemporalSpan]:
+        validate_snapshot(None, as_of)
         if start_ms > end_ms:
             raise ValueError("Temporal range start must be at or before its end")
         if limit <= 0:
@@ -1918,6 +1984,7 @@ class PostgresRepository:
         self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
         before_seq: int | None = None, as_of: datetime | None = None, projected: bool = False,
     ) -> ProjectedTargets | VisibleTargets:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids and not turn_ids:
             return [], [], set()
         with self._temporal_connection() as connection:
@@ -1927,6 +1994,7 @@ class PostgresRepository:
         self, scope: Scope, memory_ids: Sequence[str], turn_ids: Sequence[str], *, query_mode: str = "current",
         before_seq: int | None = None, as_of: datetime | None = None, projected: bool = True,
     ) -> ProjectedTargets | VisibleTargets:
+        validate_snapshot(query_mode, as_of)
         if not memory_ids and not turn_ids:
             return [], [], set()
         with self._snapshot_connection() as connection:
@@ -2131,6 +2199,16 @@ class PgVectorStore:
                ON CONFLICT(memory_id) DO UPDATE SET version = excluded.version, embedding = excluded.embedding""",
             (memory.memory_id, memory.version, embedding),
         )
+
+    def write_observation(self, db, memories, scene, embeddings):
+        if memories:
+            self.repository._lock(db, "vector", "rebuild")
+            for memory in memories:
+                self._upsert(db, memory, self._embedding(embeddings[memory.content]))
+        if scene:
+            self.repository._lock(db, "scene-vector", "rebuild")
+            rows = self._scene_embeddings([(scene, embeddings[scene.content])], None)
+            self._write_scene_embeddings(db, rows)
 
     def upsert(self, memory: Memory, vector: list[float]) -> None:
         embedding = self._embedding(vector)

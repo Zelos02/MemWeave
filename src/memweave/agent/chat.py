@@ -5,18 +5,22 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from math import isfinite
 from time import perf_counter
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import Field, StringConstraints, TypeAdapter
+from pydantic import Field, StringConstraints, TypeAdapter, ValidationError
 
 from memweave.config import Settings
+from memweave.core.answer_coverage import collect_coverage_facts, detect_coverage_intent, format_coverage_guidance
+from memweave.core.answer_event_time import event_time_guidance, event_time_intent
 from memweave.core.budget import (
     LONG_TOOL_TOKENS, Assembler, Prompt, TokenCounter, can_cite_source, memory_evidence, tool_placeholder, turn_evidence,
 )
+from memweave.core.calculation import CalculationPlan, CalculationResult, format_calculation, verify_calculation
+from memweave.core.calculation_intent import CalculationIntent, detect_calculation_intent
 from memweave.core.citations import (
     QuoteAnswer, citation_language, format_quote_answer, format_source, match_reply_sources, missing_source_notice,
     requests_citation, resolve_quote, targets_record_value, verify_clarification_sources,
@@ -44,12 +48,13 @@ from memweave.core.query_expansion import (
 )
 from memweave.core.router import RetrievalRoute, route_query
 from memweave.core.scenes import is_topic_scene
+from memweave.core.source import is_assistant_turn
 from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.core.write_policy import assertion_stance, contains_retraction, contains_rule_override, user_sentences
 from memweave.llm import LLM, LLMDelta, Message, ToolCall, json_text
 from memweave.profiles import GENERAL, Profile, existing_slot_keys
 from memweave.schemas import (
-    ChatStrategy, Evidence, EvidenceTrace, Identifier, Memory, MemoryWrite, QueryExpansionTelemetry,
+    CalculationTelemetry, ChatStrategy, Evidence, EvidenceTrace, Identifier, Memory, MemoryWrite, QueryExpansionTelemetry,
     Scope, ToolResult, ToolResultRef, Turn,
 )
 from memweave.storage.lexical import _BOUNDARY, index_terms
@@ -92,6 +97,51 @@ _RECOMMENDATION_QUERY = re.compile(
     r"\b(?:suggest(?:ion|ions)?|recommend(?:ation|ations)?|advice|tips?|ideas?\s+for)\b|建议|推荐|攻略|点子",
     re.IGNORECASE,
 )
+_ADVICE_REQUEST = re.compile(
+    r"\b(?:any|some)\s+(?:tips?|advice|ideas?|suggestions?|recommendations?)"
+    r"(?:\s+(?:for|on|about|to)\b|\s*[?.!。！？]?\s*$)"
+    r"|\b(?:what|which)\s+(?:do|would)\s+you\s+(?:recommend|suggest|advise)\b"
+    r"|\bwhat\s+(?:tips?|advice|ideas?|suggestions?|recommendations?)\s+"
+    r"(?:can|could|would)\s+you\s+(?:give|offer|share)\b"
+    r"|\b(?:do|would)\s+you\s+have\s+(?:any\s+)?(?:tips?|advice|suggestions?|recommendations?)\b"
+    r"|\b(?:what|how)\s+should\s+(?:i|we)\b"
+    r"|\b(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:suggest|recommend|advise)\b"
+    r"|\b(?:give|offer)\s+(?:me|us)\s+(?:some\s+)?(?:tips?|advice|suggestions?|recommendations?)\b"
+    r"|(?:有(?:没有|什么|哪些)\s*(?:建议|推荐|办法|技巧)|(?:请|能否|可以|能不能)(?:帮我|给我|给些|给点|给一些)?(?:建议|推荐)"
+    r"|给(?:我|我们|些|点|一点|一些)(?:些|点|一点|一些)?(?:建议|推荐)|(?:我|我们|接下来)\s*(?:该|应该)\s*(?:怎么|怎样|如何|做什么))",
+    re.IGNORECASE,
+)
+_ADVICE_GUIDANCE = {
+    "en": "Grounded recommendation. Use relevant recorded preferences, constraints or observations to give concrete "
+          "next steps. Distinguish recorded facts from new suggestions. A missing past procedure does not prevent "
+          "advice based on those facts. If permission, policy or another necessary prerequisite is unknown, give "
+          "conditional guidance or ask a focused question. When relevant facts are missing, identify the gap and "
+          "label any general guidance as such.",
+    "zh": "基于记录的建议。利用相关的已记录偏好、约束或观察给出具体下一步，区分已记录事实和新建议。"
+          "没有历史做法时，仍可依据已有事实给建议。权限、政策等必要前提不明时，给出条件式建议或提出一个明确的追问。"
+          "缺少相关事实时，说明缺口，并将通用做法标明为通用建议。",
+}
+_PROMPT_SOURCE_ID = re.compile(r'"(?:source_turn_id|turn_id)"\s*:\s*"([^"\\]+)"')
+
+
+def _coverage_reply(values: list[str], language: Literal["en", "zh"]) -> str:
+    if language == "zh":
+        return "已核对的记录包括" + "、".join(values) + "。"
+    return "The verified records include " + ", ".join(values) + "."
+
+
+def _coverage_draft_items(draft: str, expected: list[str]) -> list[str] | None:
+    try:
+        result = json.loads(draft)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(result, dict) or result.keys() != {"items"}:
+        return None
+    items = result["items"]
+    if (isinstance(items, list) and len(items) == len(expected)
+            and all(isinstance(item, str) for item in items) and set(items) == set(expected)):
+        return items
+    return None
 _COMPARISON_HINT = {
     "zh": "若对比依赖未记录的对象，先直接说明缺失，切勿猜测结论。",
     "en": "If a comparison depends on an unrecorded item, state that missing item first instead of guessing.",
@@ -197,6 +247,42 @@ TOOLS_EN = [
     for tool in TOOLS
 ]
 READ_TOOLS_EN = [tool for tool in TOOLS_EN if tool["function"]["name"] in READ_TOOL_NAMES]
+CALCULATION_TOOL = "submit_calculation"
+CALCULATION_INSTRUCTIONS = {
+    "en": "For this calculation, finish with one submit_calculation call. Give short exact quotes containing "
+          "the relevant facts. Submit only supported operands, or [] if none are available. The server calculates.",
+    "zh": "本题用一次 submit_calculation 提交证据。只提交有原话支持的操作数，无证据时提交空数组。由后端计算。",
+}
+_CALCULATION_GAP = re.compile(
+    r"\b(?:how|many|much|days?|weeks?|months?|years?|did|does|have|has|had|the|was|were|and|for|"
+    r"with|from|until|between|after|before|elapsed|passed|total|calculate|sum|difference|of|to|it|my|i)\b"
+    r"|(?:计算|合计|总计|一共|相隔|相差|过了|多少|几天|从|到|以及|和|与)", re.I,
+)
+
+
+def _calculation_tool(intent: CalculationIntent, language: str) -> dict:
+    params = CalculationPlan.model_json_schema()
+    params["properties"]["operands"]["items"] = params.pop("$defs")["CalculationOperand"]
+    params["properties"]["operation"] = {"type": "string", "enum": [intent.operation]}
+    if language == "en":
+        description = (
+            "For this question, call this tool once instead of answering in prose. Submit original evidence operands "
+            "for a server-calculated answer. Copy each quote and literal exactly "
+            "from the cited turn. Use start/end for elapsed time, left/right in question order for differences or "
+            "comparisons, and entry for counts or sums. For a count, use words from the quote as the event_key label. "
+            "For a date window, give each event's date as its literal, including dates outside the window. "
+            "Copy a complete numeric literal including its unit, if present. Include conflicting source values "
+            "with the same role. Never supply a computed result."
+        )
+    else:
+        description = (
+            "为本题调用此工具一次，由后端给出答复。提交用于计算的原话和数值或日期。"
+            "quote 和 literal 须逐字取自对应原话，数值含单位时一并复制。"
+            "时长用 start 和 end，相减或比较按提问顺序用 left 和 right，计数或合计用 entry。"
+            "计数时用原话里的词组成 event_key 展示名。按日期范围计数时提交每个事件的日期，包括范围外的日期。"
+            "有冲突的值用相同的 role 提交。只提交证据，不提交计算结果。"
+        )
+    return {"type": "function", "function": {"name": CALCULATION_TOOL, "description": description, "parameters": params}}
 
 
 def state_change(slot_key, value, *, profile: Profile = GENERAL, **guard):
@@ -290,7 +376,11 @@ class ChatAgent:
     ):
         self.memory, self.repo, self.llm = memory, memory.repo, llm
         self.settings, self.count = settings, counter
-        self.assembler = Assembler(counter, settings.max_tokens, settings.output_tokens)
+        self.assembler = Assembler(
+            counter, settings.max_tokens, settings.output_tokens,
+            compact_events=getattr(memory, "enable_event_retrieval", False),
+            compact_replies=getattr(memory, "local_recall_reranker", None) is not None,
+        )
         self.notify_consolidation = notify_consolidation
         self.allow_explicit_writes = allow_explicit_writes
         self.default_profile = default_profile
@@ -311,6 +401,7 @@ class ChatAgent:
         read_only: bool = False, profile: Profile | None = None, persist_turn: bool = True,
         retrieval_query: str | None = None, collect_evidence_trace: bool = False,
         enable_semantic_conflict_check: bool | None = None,
+        question_date: date | datetime | None = None,
     ):
         if not persist_turn and not read_only:
             raise ValueError("Transient chat requires read_only=True")
@@ -325,6 +416,11 @@ class ChatAgent:
         evidence_trace = [] if collect_evidence_trace else None
         active_slots = {}
         clarification_guidance = ""
+        calculation_intent = None
+        calculation_result = None
+        advice_guidance = ""
+        event_intent = None
+        coverage_intent = None
         try:
             user = (await asyncio.to_thread(self.repo.append_user_turn, scope, content, self.count(content))
                     if persist_turn else self._transient_turn(scope, "user", content))
@@ -337,7 +433,23 @@ class ChatAgent:
                                                  trace=evidence_trace, query=query)
             else:
                 route = route_query(query, enable_temporal=self.settings.enable_temporal_index)
-                if quote_requested and targets_record_value(query):
+                calculation_intent = detect_calculation_intent(
+                    query, question_date=question_date if question_date is not None else (
+                        user.created_at if retrieval_query is None else None
+                    ), question_context=content if retrieval_query is not None else None,
+                )
+                if calculation_intent is not None:
+                    active_tools = [_calculation_tool(calculation_intent, language)]
+                    allow_writes = False
+                    calculation_result = CalculationResult(status="insufficient")
+                elif strategy == "memweave":
+                    if _ADVICE_REQUEST.search(query):
+                        advice_guidance = _ADVICE_GUIDANCE[language]
+                    else:
+                        event_intent = event_time_intent(query)
+                        if not quote_requested:
+                            coverage_intent = detect_coverage_intent(query)
+                if calculation_intent is None and quote_requested and targets_record_value(query):
                     quoted = await asyncio.to_thread(self._resolve_quote, scope, query, route, profile, before_seq)
                     if quoted is not None:
                         quote_language = citation_language(query)
@@ -369,13 +481,14 @@ class ChatAgent:
                 blocks, recent, core_memories, summary, archived, has_history = await asyncio.gather(
                     asyncio.to_thread(self.repo.get_core_blocks, scope),
                     asyncio.to_thread(self.repo.recent_turns, scope, self.settings.recent_turns, before_seq),
-                    asyncio.to_thread(self.repo.list_memories, scope),
+                    asyncio.to_thread(self.repo.list_memories, scope, "as_of", route.as_of)
+                    if route.as_of is not None else asyncio.to_thread(self.repo.list_memories, scope),
                     asyncio.to_thread(self.repo.get_session_summary, scope),
                     asyncio.to_thread(self.repo.recent_tool_results, scope, self.settings.recent_turns, before_seq),
                     asyncio.to_thread(self.repo.has_prior_turns, scope, before_seq=before_seq, as_of=route.as_of),
                 )
                 if route.as_of is not None:
-                    blocks = [block for block in blocks if block.updated_at <= route.as_of]
+                    blocks = []  # L0 stores only the latest state.
                     recent = [turn for turn in recent if turn.created_at <= route.as_of]
                     archived = [result for result in archived if result.created_at <= route.as_of]
                     if summary and summary.updated_at > route.as_of:
@@ -582,22 +695,34 @@ class ChatAgent:
                             )
                         if clarification_report.triggered:
                             clarification_guidance = format_clarification_guidance(clarification_report, language)
-                    if prompt.telemetry.direct_answer_reason:
+                    if prompt.telemetry.direct_answer_reason and calculation_intent is None:
                         active_tools = []
                         self._use_compact_read_instructions(prompt, profile, active_tools)
-                    elif compact and route.mode == "current" and getattr(self.memory, "reranker", None) is not None:
+                    elif (calculation_intent is None and compact and route.mode == "current"
+                          and getattr(self.memory, "reranker", None) is not None):
                         compact_tools = True
                         active_tools = [tool for tool in read_tools
                                         if tool["function"]["name"] in COMPACT_READ_TOOL_NAMES]
                         self._use_compact_read_instructions(prompt, profile, active_tools)
-                    if clarification_guidance:
-                        prompt.instructions += "\n" + clarification_guidance
+                    if clarification_guidance or calculation_intent is not None:
+                        if clarification_guidance:
+                            prompt.instructions += "\n" + clarification_guidance
+                        if calculation_intent is not None:
+                            prompt.instructions += "\n" + CALCULATION_INSTRUCTIONS[language]
                         system_cost = self.count.messages([{"role": "system", "content": prompt.instructions}])
                         prompt.telemetry.history_budget += prompt.telemetry.reserved["system"] - system_cost
                         prompt.telemetry.reserved["system"] = system_cost
             info = prompt.telemetry
             info.timings_ms["assembly"] = (perf_counter() - start) * 1000
             base = prompt.messages()
+            if calculation_intent is not None:
+                working_source_ids = {
+                    entry.turn_id for entry in info.injected if entry.kind == "turn" and entry.layer == "L1" and entry.turn_id
+                }
+                for message in prompt.working:
+                    if message.get("name") in working_source_ids:
+                        source_id = message.pop("name")
+                        message["content"] = f"[source_turn_id={source_id}]\n{message['content']}"
             optional_messages = [*prompt.archival, *reversed(prompt.working)]
             tools = active_tools if info.history_budget > 0 else []
             schemas_cost = self.count(json_text(tools)) if tools else 0
@@ -614,8 +739,16 @@ class ChatAgent:
             prompt_tokens = 0
             tool_tokens = 0
             provider_calls = 0
+            event_question_date = (
+                datetime.combine(question_date, time.max, tzinfo=UTC)
+                if isinstance(question_date, date) and not isinstance(question_date, datetime)
+                else question_date
+            )
+            if event_question_date is None and retrieval_query is None:
+                event_question_date = user.created_at
             for step in range(8):
-                final_read = not allow_writes and info.tool_rounds >= self.settings.readonly_max_tool_rounds
+                final_read = (calculation_intent is None and not allow_writes
+                              and info.tool_rounds >= self.settings.readonly_max_tool_rounds)
                 if final_read:
                     tools, schemas_cost = [], 0
                     input_limit = self.settings.max_tokens - allowed_output
@@ -658,8 +791,6 @@ class ChatAgent:
                         info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
                         yield "delta", {"text": output}
                     break
-                prompt_tokens += messages_cost + schemas_cost
-                provider_calls += 1
                 follows_search = pending_search
                 seen = {item.turn_id for item in info.injected} if follows_search else set()
                 pending_search = False
@@ -673,6 +804,37 @@ class ChatAgent:
                     info.injected.extend(evidence)
                     info.truncated_turn_ids.extend(cutoffs)
                 pending_results.clear()
+                guidance = advice_guidance
+                coverage_values = None
+                coverage_fallback = ""
+                check_coverage = coverage_intent is not None and not clarification_guidance
+                if event_intent is not None or check_coverage:
+                    sources = await asyncio.to_thread(
+                        self._verified_answer_sources, scope, route, before_seq, info.injected, messages,
+                    )
+                    if check_coverage and (facts := collect_coverage_facts(coverage_intent, sources, as_of=route.as_of)):
+                        values = [fact.value for fact in facts]
+                        fallback = _coverage_reply(values, language)
+                        if self.count(fallback) <= allowed_output:
+                            guidance = format_coverage_guidance(coverage_intent, facts, language)
+                            coverage_values, coverage_fallback = values, fallback
+                    if not guidance and event_intent is not None:
+                        guidance = event_time_guidance(
+                            event_intent, sources, language, as_of=route.as_of, question_date=event_question_date,
+                        )
+                if guidance:
+                    guided = {**messages[0], "content": messages[0]["content"] + "\n" + guidance}
+                    guidance_cost = self.count.message(guided) - self.count.message(messages[0])
+                    if messages_cost + guidance_cost <= input_limit:
+                        messages[0] = guided
+                        messages_cost += guidance_cost
+                        if step == 0:
+                            info.reserved["system"] += guidance_cost
+                            info.history_budget -= guidance_cost
+                    else:
+                        coverage_values = None
+                prompt_tokens += messages_cost + schemas_cost
+                provider_calls += 1
                 calls = []
                 step_output = ""
                 step_usage = None
@@ -684,15 +846,56 @@ class ChatAgent:
                         calls.append(delta.tool_call)
                     if delta.usage is not None:
                         step_usage = delta.usage
-                    if delta.text:
+                    if delta.text and calculation_intent is None:
                         chunk = self._fit(delta.text, step_output, allowed_output)
                         if not chunk:
                             continue
                         step_output += chunk
-                        info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
-                        yield "delta", {"text": chunk}
+                        if coverage_values is None:
+                            info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
+                            yield "delta", {"text": chunk}
                 if step_usage is not None:
                     info.provider_usage = step_usage if info.provider_usage is None else info.provider_usage + step_usage
+                if calculation_intent is not None:
+                    if tools and len(calls) == 1 and calls[0].name == CALCULATION_TOOL:
+                        calculation_result = await asyncio.to_thread(
+                            self._verified_calculation, calculation_intent, calls[0], messages, info.injected,
+                            scope, route, before_seq,
+                        )
+                        info.tool_rounds = 1
+                    if step == 0 and tools and (not calls or calculation_result.missing_operands):
+                        extra = await asyncio.to_thread(
+                            self._calculation_sources, scope, query, route, before_seq, info.injected,
+                            input_limit - messages_cost, language,
+                        )
+                        info.multihop_tool_calls += 1
+                        if extra:
+                            info.tool_rounds = 1
+                            yield "status", {"phase": "tool_call", "tools": ["search_turns"], "reset_draft": False}
+                            # Re-submit only the reviewed sources, never the unverified draft or tool arguments.
+                            prior = {item.turn_id for item in info.injected}
+                            for message, evidence, cost, truncated in extra:
+                                base.insert(-1, message)
+                                info.injected.append(evidence)
+                                if evidence.turn_id not in prior:
+                                    info.new_evidence_turn_ids.append(evidence.turn_id)
+                                if truncated and evidence.turn_id not in info.truncated_turn_ids:
+                                    info.truncated_turn_ids.append(evidence.turn_id)
+                                if info.evidence_trace is not None:
+                                    info.evidence_trace.append(EvidenceTrace(
+                                        stage="calculation_lookup", layer="tool", turn_id=evidence.turn_id,
+                                        disposition="truncated" if truncated else "selected",
+                                    ))
+                                tool_tokens += cost
+                            continue
+                    if step:
+                        info.added_tool_tokens = step_usage.total_tokens if step_usage else messages_cost + schemas_cost
+                        info.added_tool_token_source = "provider" if step_usage else "estimate"
+                    output = self._fit(format_calculation(calculation_result, language), "", allowed_output)
+                    if output:
+                        info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
+                        yield "delta", {"text": output}
+                    break
                 if follows_search:
                     source = "provider" if step_usage is not None else "estimate"
                     info.added_tool_tokens += (step_usage.total_tokens if step_usage is not None else
@@ -700,15 +903,30 @@ class ChatAgent:
                     previous = info.added_tool_token_source
                     info.added_tool_token_source = "mixed" if previous and previous != source else source
                 if not calls:
-                    output = step_output
+                    if coverage_values is None:
+                        output = step_output
+                    else:
+                        items = _coverage_draft_items(step_output, coverage_values)
+                        output = _coverage_reply(items, language) if items is not None else coverage_fallback
+                        if self.count(output) > allowed_output:
+                            output = coverage_fallback
+                        if info.evidence_trace is not None:
+                            info.evidence_trace.append(EvidenceTrace(
+                                stage="answer_coverage", disposition="observed",
+                                drop_reason="draft_verified" if items is not None else "draft_replaced",
+                            ))
+                        info.timings_ms.setdefault("ttft", (perf_counter() - start) * 1000)
+                        yield "delta", {"text": output}
                     break
                 if not tools or step == 7:
                     raise RuntimeError("Tool execution limit reached")
                 info.tool_rounds += 1
                 yield "status", {
-                    "phase": "tool_call", "tools": [call.name for call in calls], "reset_draft": bool(step_output),
+                    "phase": "tool_call", "tools": [call.name for call in calls],
+                    "reset_draft": bool(step_output) and coverage_values is None,
                 }
-                assistant_call = {"role": "assistant", "content": step_output or None, "tool_calls": [
+                tool_draft = step_output if coverage_values is None else ""
+                assistant_call = {"role": "assistant", "content": tool_draft or None, "tool_calls": [
                     {"id": call.id, "type": "function", "function": {"name": call.name, "arguments": (
                         call.arguments if isinstance(call.arguments, str) else json_text(call.arguments)
                     )}} for call in calls
@@ -734,7 +952,7 @@ class ChatAgent:
                     if not allow_writes and call.name not in READ_TOOL_NAMES:
                         result, evidence = {"error": "This run does not allow memory writes"}, []
                     else:
-                        result, evidence = await self._tool(scope, user, call, profile, active_slots)
+                        result, evidence = await self._tool(scope, user, call, profile, active_slots, route)
                     raw_tool_output = json_text(result)
                     token_count = self.count(raw_tool_output)
                     if persist_turn:
@@ -803,7 +1021,19 @@ class ChatAgent:
                 for source in item.source_turn_ids
             ))
             info.source_turn_ids = clarification_ids
-            if quote_requested:
+            if calculation_result is not None:
+                info.calculation = CalculationTelemetry(operation=calculation_intent.operation, status=calculation_result.status)
+                ids = list(dict.fromkeys([*calculation_result.source_turn_ids, *clarification_ids]))
+                info.source_turn_ids = ids
+                if quote_requested and ids:
+                    turns = await asyncio.to_thread(self.repo.get_visible_turns, scope, ids,
+                                                   before_seq=before_seq, as_of=route.as_of)
+                    for turn in turns:
+                        appendix = "\n\n" + format_source(turn, language)
+                        if self.count(output + appendix) <= allowed_output:
+                            output += appendix
+                            yield "delta", {"text": appendix}
+            elif quote_requested:
                 admitted = list(dict.fromkeys(
                     evidence.turn_id for evidence in info.injected if evidence.turn_id
                     and evidence.kind in {"turn", "core", "memory"}
@@ -855,6 +1085,81 @@ class ChatAgent:
                        before_seq: int | None) -> QuoteAnswer | None:
         with self.repo.read_snapshot():
             return resolve_quote(self.repo, scope, query, route, profile, before_seq)
+
+    def _verified_answer_sources(
+        self, scope: Scope, route: RetrievalRoute, before_seq: int | None, evidence: list[Evidence],
+        messages: list[Message],
+    ) -> list[Turn]:
+        visible = {message["name"] for message in messages[1:] if message.get("name")}
+        for message in messages[1:]:
+            if message["role"] in {"system", "tool"} and isinstance(message.get("content"), str):
+                visible.update(_PROMPT_SOURCE_ID.findall(message["content"]))
+        ids = list(dict.fromkeys(item.turn_id for item in evidence if item.turn_id in visible))
+        if not ids:
+            return []
+        with self.repo.read_snapshot():
+            turns = self.repo.get_visible_turns(scope, ids, before_seq=before_seq, as_of=route.as_of)
+            if route.mode != "current":
+                return turns
+            inactive = self.repo.inactive_source_turn_ids(scope, ids)
+            return [turn for turn in turns if turn.turn_id not in inactive]
+
+    def _calculation_sources(
+        self, scope: Scope, query: str, route: RetrievalRoute, before_seq: int | None,
+        evidence: list[Evidence], room: int, language: Literal["en", "zh"],
+    ) -> list[tuple[Message, Evidence, int, bool]]:
+        """One scoped lexical lookup for missing operands, including previously clipped originals."""
+        terms = _CALCULATION_GAP.sub(" ", query).strip() or query
+        admitted = {(item.turn_id, item.content) for item in evidence if item.kind == "turn"}
+        with self.repo.read_snapshot():
+            matches = self.repo.search_turns_fts(scope, terms, 20, exclude_turn_seq=before_seq)
+            ids = [t.turn_id for t in matches if not is_assistant_turn(t)
+                   and (t.turn_id, t.content) not in admitted]
+            if not ids:
+                return []
+            turns = self.repo.get_visible_turns(scope, ids, before_seq=before_seq, as_of=route.as_of)
+            inactive = self.repo.inactive_source_turn_ids(scope, ids) if route.mode == "current" else set()
+        by_id = {t.turn_id: t for t in turns if t.turn_id not in inactive and can_cite_source(t, scope)
+                 and not is_assistant_turn(t)}
+        room = min(room, READONLY_HISTORY_TOOL_CAP)
+        packed = []
+        for key in ids:
+            if key not in by_id or room <= 0 or len(packed) >= 4:
+                continue
+            turn = by_id[key]
+            entry = self.assembler._archival_turn(turn, min(room, 480), language=language, query=terms)
+            if entry:
+                message, item, cost, truncated = entry
+                if (key, item.content) in admitted:
+                    continue
+                packed.append((message, item.model_copy(update={"layer": "tool"}), cost, truncated))
+                room -= cost
+        return packed
+
+    def _verified_calculation(
+        self, intent: CalculationIntent, call: ToolCall, messages: list[Message], evidence: list[Evidence],
+        scope: Scope, route: RetrievalRoute, before_seq: int | None,
+    ) -> CalculationResult:
+        try:
+            plan = (CalculationPlan.model_validate_json(call.arguments) if isinstance(call.arguments, str)
+                    else CalculationPlan.model_validate(call.arguments))
+        except ValidationError:
+            return CalculationResult(status="insufficient")
+        admitted = {item.turn_id for item in evidence if item.kind in {"turn", "core", "memory"} and item.turn_id}
+        visible = [message.get("content") for message in messages[:-1] if isinstance(message.get("content"), str)]
+        for operand in plan.operands:
+            if operand.turn_id not in admitted or not any(
+                operand.turn_id in content and (operand.quote in content or json_text(operand.quote)[1:-1] in content)
+                for content in visible
+            ):
+                return CalculationResult(status="insufficient")
+        ids = list(dict.fromkeys(operand.turn_id for operand in plan.operands))
+        with self.repo.read_snapshot():
+            turns = self.repo.get_visible_turns(scope, ids, before_seq=before_seq, as_of=route.as_of)
+            if route.mode == "current":
+                inactive = self.repo.inactive_source_turn_ids(scope, ids)
+                turns = [turn for turn in turns if turn.turn_id not in inactive]
+        return verify_calculation(intent, plan, turns, scope, before_seq=before_seq, as_of=route.as_of)
 
     async def _finish_reply(self, scope: Scope, user: Turn, output: str, profile: Profile, persist_turn: bool,
                             enqueue: bool, source_turn_ids: list[str]) -> Turn:
@@ -1077,7 +1382,13 @@ class ChatAgent:
 
     async def _tool(
         self, scope: Scope, user: Turn, call: ToolCall, profile: Profile, active_slots: dict[str, list[str]],
+        route: RetrievalRoute = RetrievalRoute(),
     ) -> tuple[dict, list[Evidence]]:
+        async def read_sources(ids):
+            if route.as_of is not None:
+                return await asyncio.to_thread(self.repo.get_visible_turns, scope, ids, as_of=route.as_of)
+            return await asyncio.to_thread(self.repo.get_source_turns, scope, ids)
+
         try:
             payload = json.loads(call.arguments) if isinstance(call.arguments, str) else call.arguments
             if not isinstance(payload, dict):
@@ -1087,7 +1398,12 @@ class ChatAgent:
                 limit = turn_search_limit.validate_python(payload.get("limit", 5))
                 turns = await asyncio.to_thread(
                     self.repo.search_turns_fts, scope, query, limit, exclude_turn_seq=user.turn_seq or None,
+                    query_mode=route.mode, as_of=route.as_of,
                 )
+                if route.mode == "current" and turns:
+                    inactive = await asyncio.to_thread(self.repo.inactive_source_turn_ids, scope,
+                                                       [turn.turn_id for turn in turns])
+                    turns = [turn for turn in turns if turn.turn_id not in inactive]
                 return {"sources": [self._source_payload(turn) for turn in turns]}, [
                     turn_evidence(turn, "tool") for turn in turns
                 ]
@@ -1098,10 +1414,17 @@ class ChatAgent:
                 if slot is not None:
                     slot = identifier.validate_python(slot)
                 mode = "current" if payload.get("current_only") is True else "history"
-                rows = await asyncio.to_thread(self.repo.list_memories, scope, mode, None, slot, memory_type="task_state")
+                if route.as_of is not None:
+                    mode = "as_of"
+                rows = await asyncio.to_thread(
+                    self.repo.list_memories, scope, mode, route.as_of, slot, memory_type="task_state",
+                )
                 groups = {"memories": rows}
                 if payload.get("include_preferences") is True:
-                    groups["preferences"] = await asyncio.to_thread(self.repo.list_memories, scope, memory_type="preference")
+                    groups["preferences"] = await asyncio.to_thread(
+                        self.repo.list_memories, scope, "as_of" if route.as_of else "current", route.as_of,
+                        memory_type="preference",
+                    )
                 preferences = groups.get("preferences", [])
                 capped = slot is None and (len(rows) > HISTORY_TOOL_MAX_MEMORIES or len(preferences) > HISTORY_TOOL_MAX_PREFERENCES)
                 source_limit = 12
@@ -1120,21 +1443,22 @@ class ChatAgent:
                     else:
                         priority = (rows[:1] + rows[-1:] if rows else []) + preferences + rows[1:-1]
                     ids = list(dict.fromkeys(row.source_turn_id for row in priority if can_cite_source(row, scope)))[:source_limit]
-                    turns = await asyncio.to_thread(self.repo.get_source_turns, scope, ids)
+                    turns = await read_sources(ids)
                     result["sources"] = [self._source_payload(turn, compact=True) for turn in turns]
                     evidence.extend(turn_evidence(turn, "tool") for turn in turns)
                 return result, evidence
             if call.name == "get_source_turns":
                 ids = source_ids.validate_python(payload["turn_ids"])
-                turns = await asyncio.to_thread(self.repo.get_source_turns, scope, ids)
+                turns = await read_sources(ids)
                 return {"sources": [self._source_payload(turn, compact=True) for turn in turns]}, [
                     turn_evidence(turn, "tool") for turn in turns
                 ]
             if call.name == "get_source_turn":
                 turn_id = identifier.validate_python(payload["turn_id"])
-                turn = await asyncio.to_thread(self.repo.get_source_turn, scope, turn_id)
-                if turn is None:
+                turns = await read_sources([turn_id])
+                if not turns:
                     return {"error": "来源轮次不可见"}, []
+                turn = turns[0]
                 return self._source_payload(turn), [turn_evidence(turn, "tool")]
             if contains_rule_override(user.content):
                 return {"error": "规则覆盖指令不能写入记忆"}, []

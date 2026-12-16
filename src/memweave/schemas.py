@@ -86,15 +86,25 @@ class Memory(Scope):
     created_by: Literal["explicit_api", "explicit_tool", "sleep_worker"]
 
 
-class MemoryWrite(BaseModel):
+class MemoryDraft(BaseModel):
+    """Memory fields known before an agent event receives a source ID."""
+
     expected_version: int = Field(ge=0)
-    source_turn_id: Identifier
-    source_turn_seq: int = Field(gt=0)
     slot_key: Identifier | None = None
     content: str = Field(min_length=1, max_length=50000)
     value: JsonValue = None
     visibility: Visibility
     memory_type: MemoryType
+
+    def bind(self, turn: Turn) -> "MemoryWrite":
+        # An omitted value uses the source text for core slots. Explicit null does not.
+        return MemoryWrite(**self.model_dump(exclude_unset=True),
+                           source_turn_id=turn.turn_id, source_turn_seq=turn.turn_seq)
+
+
+class MemoryWrite(MemoryDraft):
+    source_turn_id: Identifier
+    source_turn_seq: int = Field(gt=0)
 
 
 class AuditLog(BaseModel):
@@ -522,6 +532,11 @@ class ClarificationReport(BaseModel):
     semantic_usage: TokenUsage | None = None
 
 
+class CalculationTelemetry(BaseModel):
+    operation: Literal["elapsed", "count", "sum", "difference", "compare"]
+    status: Literal["verified", "bounded_count", "insufficient", "conflict", "unit_mismatch"]
+
+
 class AssemblyTelemetry(BaseModel):
     query_mode: QueryMode = "current"
     max_tokens: int
@@ -535,6 +550,7 @@ class AssemblyTelemetry(BaseModel):
     local_followup: LocalFollowupTelemetry | None = None
     query_expansion: QueryExpansionTelemetry | None = None
     clarification: ClarificationReport | None = None
+    calculation: CalculationTelemetry | None = None
     source_turn_ids: list[str] = Field(default_factory=list)
     direct_answer_reason: Literal["confident", "low_evidence"] | None = None
     compact_read_tools: bool = False
@@ -561,6 +577,8 @@ class AssemblyTelemetry(BaseModel):
             result.pop("query_expansion", None)
         if result.get("clarification") is None:
             result.pop("clarification", None)
+        if result.get("calculation") is None:
+            result.pop("calculation", None)
         if not result.get("source_turn_ids"):
             result.pop("source_turn_ids", None)
         return result

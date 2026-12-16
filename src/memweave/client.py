@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import ssl
 from collections.abc import AsyncGenerator, Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing, closing
@@ -339,13 +340,27 @@ class MemWeaveClient:
     def __init__(
         self, base_url: str = DEFAULT_BASE_URL, *, api_key: str = "", timeout: float | httpx.Timeout = 60.0,
         transport: httpx.BaseTransport | httpx.ASGITransport | None = None, client: httpx.Client | None = None,
+        trust_env: bool = True,
     ):
         if transport is not None and client is not None:
             raise ValueError("Provide transport or client, not both")
         self._endpoint = _Endpoint(base_url, api_key, str(client.base_url) if client is not None else "")
         self._owns_client = client is None
         adapter = _SyncASGITransport(transport) if isinstance(transport, httpx.ASGITransport) else transport
-        self._client = client if client is not None else httpx.Client(timeout=timeout, transport=adapter)
+        if client is not None:
+            self._client = client
+            return
+        url = httpx.URL(self._endpoint.base_url)
+        verify: bool | ssl.SSLContext = True
+        if (adapter is None and url.scheme == "http" and not url.userinfo
+                and url.host in {"127.0.0.1", "localhost", "::1"}):
+            # HTTPX otherwise loads the CA bundle even for plain HTTP. This
+            # context has no roots, still requires verification and cannot
+            # authenticate a TLS peer. Redirects are off. HTTPS uses HTTPX's
+            # normal trust store, including for the same loopback hosts.
+            verify = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            trust_env = False
+        self._client = httpx.Client(timeout=timeout, transport=adapter, trust_env=trust_env, verify=verify)
 
     def __enter__(self) -> "MemWeaveClient":
         return self

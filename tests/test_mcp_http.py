@@ -1,5 +1,8 @@
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier
 from unittest.mock import AsyncMock
 
 import pytest
@@ -179,6 +182,109 @@ def test_http_tool_profiles_apply_to_ingest_and_state_update(tmp_path):
             "error": "Unknown profile_id",
         }
         assert app.state.memory.repo.list_task_turns(scope) == before
+
+
+def test_http_snapshot_across_rest_mcp_and_recall(storage_app, monkeypatch):
+    with TestClient(storage_app) as client:
+        def ingest(text, version):
+            return call(client, "ingest_agent_event", {
+                **SCOPE, "memory_type": "task_state", "slot_key": "stage", "value": text,
+                "expected_version": version, "content": f"Indigo {text}",
+            })
+
+        first = ingest("initial", 0)
+        last = ingest("futuremarker", 1)
+        query = {**SCOPE, "query": "Indigo"}
+        current = call(client, "recall_context", query)
+        assert current["task_state"]["content_json"]["stage"] == "futuremarker"
+        assert "Task State (L0)" in current["context_markdown"]
+        memory = storage_app.state.memory
+
+        def forbidden(*args, **kwargs):
+            pytest.fail("a snapshot must not read current-only state or summaries")
+
+        monkeypatch.setattr(memory.repo, "get_core_blocks", forbidden)
+        monkeypatch.setattr(memory, "retrieve_entity_dossiers", forbidden)
+        monkeypatch.setattr(memory, "retrieve_session_scenes", forbidden)
+        when = datetime.fromisoformat(first["memory"]["valid_from"]).astimezone(timezone(timedelta(hours=8)))
+        past = {**query, "query_mode": "as_of", "as_of": when.isoformat()}
+        path = "/api/v1/memories/search"
+        assert client.post(path, json={**past, "as_of": "2026-01-01T12:30"}).status_code == 422
+        for fields in ({}, {"slot_key": "stage"}, {"query": ""}):
+            args = {**past, **fields}
+            outputs = [
+                client.post(path, json=args).json(), call(client, "search_memory", args),
+                call(client, "search_memory", {**args, "joint": True}),
+            ]
+            for result in outputs:
+                assert result["memories"] == [first["memory"]]
+                assert last["memory"]["memory_id"] not in json.dumps(result)
+                assert last["source_turn"]["turn_id"] not in json.dumps(result)
+                assert "futuremarker" not in json.dumps(result)
+        assert call(client, "search_turns", past)["turns"] == [first["source_turn"]]
+        packet = call(client, "recall_context", past)
+        assert packet["task_state"] is None and packet["dossiers"] == packet["scenes"] == []
+        assert "Task State (L0)" not in packet["context_markdown"] and "futuremarker" not in json.dumps(packet)
+        assert packet["memories"] == [first["memory"]]
+        assert packet["turns"] == [first["source_turn"]]
+        assert [c["turn_id"] for c in packet["citations"]] == [first["source_turn"]["turn_id"]]
+        boundary = {**past, "as_of": last["memory"]["valid_from"], "slot_key": "stage"}
+        assert client.post(path, json=boundary).json()["memories"] == [last["memory"]]
+        assert call(client, "search_memory", boundary)["memories"] == [last["memory"]]
+        history = client.post(path, json={**query, "query_mode": "history", "slot_key": "stage"}).json()
+        assert history["memories"][0]["superseded_by"] == last["memory"]["memory_id"]
+        assert history["memories"][1] == last["memory"]
+
+
+def test_ingest_race_and_rejected_source_after_service_restart(storage_app, monkeypatch):
+    query = {**SCOPE, "query": "azurite", "limit": 10}
+    with TestClient(storage_app) as client:
+        memory = storage_app.state.memory
+        indexed = []
+        original = memory.index_temporal_target
+
+        def observe(scope, target, **kwargs):
+            assert memory.repo.get_source_turn(scope, target.source_turn_id) == kwargs["source"]
+            indexed.append(target.source_turn_id)
+            return original(scope, target, **kwargs)
+
+        monkeypatch.setattr(memory, "index_temporal_target", observe)
+        barrier = Barrier(4)
+
+        def submit(index):
+            barrier.wait(timeout=15)
+            reply = rpc(client, "tools/call", {"name": "memweave_ingest_agent_event", "arguments": {
+                **SCOPE, "memory_type": "fact", "slot_key": "shade", "content": f"azurite variant{index}",
+                "expected_version": 0,
+            }})
+            result = reply.json()["result"]
+            body = result["structuredContent"]
+            assert result["isError"] == (body["audit"]["action"] == "REJECTED_STALE")
+            return body
+
+        with ThreadPoolExecutor(max_workers=barrier.parties) as pool:
+            results = list(pool.map(submit, range(barrier.parties)))
+        winner, = [r["source_turn"] for r in results if r["audit"]["action"] == "ADD"]
+        rejected = [r["source_turn"] for r in results if r["audit"]["action"] == "REJECTED_STALE"]
+        assert len(rejected) == 3 and indexed == [winner["turn_id"]]
+
+        def verify(api):
+            assert call(api, "search_turns", query)["turns"] == [winner]
+            historical = call(api, "search_turns", {**query, "query_mode": "history"})
+            assert {t["turn_id"] for t in historical["turns"]} == {t["turn_id"] for t in [winner, *rejected]}
+            logs = call(api, "get_task_history", {**SCOPE, "slot_key": "shade"})["audit_logs"]
+            assert len(logs) == 4 and sum(log["action"] == "REJECTED_STALE" for log in logs) == 3
+            packet = call(api, "recall_context", query)
+            joint = call(api, "search_memory", {**query, "joint": True})
+            for result in (packet, joint):
+                assert winner["turn_id"] in json.dumps(result)
+                assert all(t["turn_id"] not in json.dumps(result) and t["content"] not in json.dumps(result)
+                           for t in rejected)
+            assert call(api, "get_source_turn", {**SCOPE, "turn_id": rejected[0]["turn_id"]}) == rejected[0]
+
+        verify(client)
+    with TestClient(storage_app) as restarted:
+        verify(restarted)
 
 
 def test_raw_turn_search_preserves_task_scope_and_suppresses_inactive_sources(storage_app):

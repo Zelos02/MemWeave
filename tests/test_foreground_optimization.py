@@ -86,7 +86,7 @@ def test_tool_calls_preserve_prompt_prefix_until_optional_history_must_trim(tmp_
     settings = settings_for(tmp_path, max_tokens=4200, output_tokens=64, readonly_max_tool_rounds=3)
     app = create_app(settings, llm=CaptureLLM())
 
-    async def tool_result(scope, user, tool_call, profile, active_slots):
+    async def tool_result(scope, user, tool_call, profile, active_slots, route):
         content = "history"
         if tight and tool_call.id == "step-0":
             counter = app.state.chat.count

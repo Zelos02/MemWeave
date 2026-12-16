@@ -55,6 +55,14 @@ class Embedding(Protocol):
     async def embed(self, texts: list[str]) -> list[list[float]]: ...
 
 
+class QueryEmbedding(Embedding, Protocol):
+    """Optional asymmetric capability. Symmetric providers only implement embed."""
+
+    async def embed_query(self, text: str) -> list[float]: ...
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
+
+
 class Reranker(Protocol):
     async def rerank(self, query: str, documents: list[str]) -> list[float]:
         """Return one relevance score per document, in input order."""

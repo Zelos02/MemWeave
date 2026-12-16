@@ -27,6 +27,7 @@ from memweave.core.sufficiency import SufficiencyVerifier
 from memweave.config import Settings
 from memweave.core.budget import TokenCounter
 from memweave.core.compactor import Compactor, FakeCompactor
+from memweave.core.local_memory import LocalMemory
 from memweave.core.memory import MemoryService
 from memweave.llm import (
     ConsolidationModel, Embedding, FakeConsolidator, FakeEmbedding, FakeLLM, LLM,
@@ -34,8 +35,7 @@ from memweave.llm import (
 )
 from memweave.profiles import Profile, ProfileCatalog, ProfileId
 from memweave.schemas import ChatStrategy, Identifier, MemoryWrite, QueryMode, Scope
-from memweave.storage.base import StorageRepository, VectorStore
-from memweave.storage.qdrant_store import QdrantVectorStore
+from memweave.storage.base import StorageRepository, VectorStore, validate_snapshot
 from memweave.storage.sqlite_store import SQLiteRepository
 from memweave.worker.consolidation import ConsolidationWorker
 
@@ -67,6 +67,13 @@ def valid_mcp_origin(request: Request, api_key_required: bool) -> bool:
         return False
 
 
+_LOCAL_UNAVAILABLE = {
+    "/v1/chat", "/api/v1/chat", "/api/v1/chat/stream", "/api/v1/context/compare",
+    "/api/v1/admin/compact", "/api/v1/admin/consolidate", "/api/v1/admin/consolidation-status",
+    "/api/v1/admin/rebuild-vector-index", "/api/v1/admin/demo",
+}
+
+
 class APIAccess:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -78,7 +85,10 @@ class APIAccess:
             if mount and path.startswith(mount + "/"):
                 path = path[len(mount):]
             is_mcp = path.rstrip("/") == "/mcp"
-            if is_mcp or path == "/api/v1" or path.startswith("/api/v1/"):
+            local_unavailable = path.rstrip("/") in _LOCAL_UNAVAILABLE and scope["app"].state.config.mode == "local"
+            if local_unavailable and path.rstrip("/") == "/api/v1/admin/rebuild-vector-index":
+                local_unavailable = not scope["app"].state.config.local_embed
+            if is_mcp or path == "/api/v1" or path.startswith("/api/v1/") or local_unavailable:
                 request = Request(scope)
                 key = request.app.state.config.api_key
                 if key:
@@ -92,6 +102,14 @@ class APIAccess:
                         return
                 if is_mcp and not valid_mcp_origin(request, bool(key)):
                     response = JSONResponse({"detail": "Origin is not authorized."}, status_code=403)
+                    await response(scope, receive, send)
+                    return
+                if local_unavailable:
+                    response = JSONResponse({"detail": {
+                        "code": "local_mode_unsupported", "mode": "local",
+                        "message": "Local mode provides offline SQLite memory only. Use MCP recall_context "
+                                   "or memweave_get_source_turn. Switch to openai mode for model features.",
+                    }}, status_code=503)
                     await response(scope, receive, send)
                     return
         await self.app(scope, receive, send)
@@ -139,8 +157,7 @@ class SearchRequest(Scope):
 
     @model_validator(mode="after")
     def validate_time(self):
-        if self.query_mode == "as_of" and (self.as_of is None or self.as_of.utcoffset() is None):
-            raise ValueError("as_of requires a timestamp with a timezone")
+        validate_snapshot(self.query_mode, self.as_of)
         return self
 
 
@@ -307,6 +324,34 @@ def create_app(
     async def lifespan(app: FastAPI):
         config = settings or Settings.from_env()
         profiles = ProfileCatalog(config.profile, config.profile_path)
+        if config.mode == "local":
+            if config.local_embed:
+                from memweave.core.local_hybrid import HybridMemory, HybridRepository
+
+                repo = HybridRepository(config)
+            else:
+                repo = SQLiteRepository(config.sqlite_path)
+            try:
+                await asyncio.to_thread(repo.initialize)
+                memory = HybridMemory(repo, config) if config.local_embed else LocalMemory(repo, config)
+                counter = TokenCounter(config.token_encoding, offline_only=True)
+                app.state.config = config
+                app.state.profiles = profiles
+                app.state.memory = memory
+                app.state.clarification_engine = ClarificationEngine()
+                app.state.mcp = MCPHandler(
+                    MemoryTools(
+                        memory, counter, profiles, config.allowed_tenants,
+                        default_scope=config.default_scope_values,
+                        clarification_engine=app.state.clarification_engine,
+                    ),
+                    app.version,
+                )
+                app.state.chat = app.state.compactor = app.state.consolidation = None
+                yield
+            finally:
+                await asyncio.to_thread(repo.close)
+            return
         if config.mode == "openai":
             if llm is None:
                 config.chat.require("CHAT")
@@ -327,11 +372,19 @@ def create_app(
             await asyncio.to_thread(repo.initialize)
             try:
                 vectors: VectorStore
+                service_class = MemoryService
                 if config.vector_backend == "pgvector":
                     from memweave.storage.pg_store import PgVectorStore
 
                     vectors = PgVectorStore(repo)
+                elif config.vector_backend == "sqlite_vec":
+                    from memweave.core.sqlite_vec_memory import SQLiteVecMemory, provider_index
+
+                    vectors = await asyncio.to_thread(provider_index, config, vector_model)
+                    service_class = SQLiteVecMemory
                 else:
+                    from memweave.storage.qdrant_store import QdrantVectorStore
+
                     vectors = QdrantVectorStore(
                         config.qdrant_path, url=config.qdrant_url,
                         api_key=config.qdrant_api_key, collection=config.qdrant_collection,
@@ -340,12 +393,13 @@ def create_app(
                     ranking_model = reranker
                     if ranking_model is None and config.mode == "openai" and config.rerank.base_url:
                         ranking_model = OpenAIReranker(client, config.rerank, provider_metrics)
-                    memory = MemoryService(repo, vectors, vector_model, ranking_model,
+                    memory = service_class(repo, vectors, vector_model, ranking_model,
                                            enable_entity_graph=config.enable_entity_graph,
                                            enable_temporal_index=config.enable_temporal_index,
                                            enable_episode_index=config.enable_episode_index,
                                            enable_entity_dossiers=config.enable_entity_dossiers,
-                                           enable_session_scenes=config.enable_session_scenes)
+                                           enable_session_scenes=config.enable_session_scenes,
+                                           enable_event_retrieval=config.enable_event_retrieval)
                     counter = (
                         TokenCounter(config.token_encoding, calibrated=True) if config.mode == "openai" else TokenCounter()
                     )
@@ -373,6 +427,23 @@ def create_app(
                             if config.enable_query_expansion or config.enable_weak_rerank_qe:
                                 threshold = None if config.enable_query_expansion else config.weak_rerank_qe_threshold
                                 query_expander = QueryExpander(expansion_model, weak_rerank_threshold=threshold)
+                    memory.context_budget, memory.hook_token_budget = config.context_budget, config.hook_token_budget
+                    if config.query_planner:
+                        from memweave.core.local_planner import LocalPlanner
+
+                        memory.planner = LocalPlanner(config.chat)
+                    if config.reflector_consolidate:
+                        from memweave.core.local_reflector import LocalReflector
+
+                        memory.reflector = LocalReflector(repo, config, vectors=memory.vectors, encoder=memory.embedding)
+                    if config.dual_granularity:
+                        memory.dual_granularity = memory.chrono_order = True
+                        memory.paired_render = memory.pair_protect = True
+                        memory.evidence_dates = config.evidence_dates
+                    if config.observer_consolidate or config.observer_v2 or config.observer_compact:
+                        from memweave.core.local_observer import LocalObserver
+
+                        memory.observer = LocalObserver(repo, config, vectors=memory.vectors, encoder=memory.embedding)
                     compactor = Compactor(repo, compaction_model, counter, config, counter(json_text(TOOLS)))
                     clarification_engine = ClarificationEngine(SemanticConflictCritic(consolidation_model))
                     worker = ConsolidationWorker(
@@ -421,6 +492,8 @@ def create_app(
 
     @app.get("/healthz")
     async def health():
+        if hasattr(app.state.memory, "hybrid_status"):
+            return {"status": "ok", "local_hybrid": app.state.memory.hybrid_status}
         return {"status": "ok"}
 
     @app.post("/mcp")

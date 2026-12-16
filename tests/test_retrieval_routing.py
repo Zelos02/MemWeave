@@ -10,7 +10,7 @@ from memweave.core.budget import Assembler, TokenCounter
 from memweave.core.router import route_query
 from memweave.core.source import memory_rerank_text
 from memweave.llm import LLMDelta, ToolCall
-from memweave.schemas import Memory, Scope, Turn
+from memweave.schemas import Memory, Scope, SummaryData, SummaryEntry, TokenUsage, Turn
 from memweave.storage import sqlite_store
 
 from test_phase1 import SCOPE, call, chat, patch_state, record_memory
@@ -135,12 +135,41 @@ def test_snapshot_hides_future_sources_and_core_values(tmp_path, monkeypatch):
         latest = chat(client, "meridian budget 250")["user_turn"]
         patch_state(client, latest, 250, 1)
         newer_raw = chat(client, "meridian changed to high alert")["user_turn"]
+        scope = Scope.model_validate(SCOPE)
+        client.app.state.memory.repo.write_session_summary(
+            scope, before_version=0, through_turn_seq=newer_raw["turn_seq"], usage=TokenUsage(),
+            content=SummaryData(confirmed_facts=[SummaryEntry(
+                text="post-cutoff summary", source_turn_id=newer_raw["turn_id"], source_turn_seq=newer_raw["turn_seq"],
+            )]),
+        )
         snapshot = chat(client, "What was the meridian budget as of June 24, 2025?")
+        agent = client.app.state.chat
+        route = route_query("as of June 24, 2025")
+        for name, args in (
+            ("search_turns", {"query": "meridian"}),
+            ("get_source_turns", {"turn_ids": [first["turn_id"], latest["turn_id"]]}),
+            ("get_source_turn", {"turn_id": latest["turn_id"]}),
+            ("get_task_history", {"include_sources": True, "include_preferences": True}),
+        ):
+            result, evidence = asyncio.run(agent._tool(
+                scope, Turn.model_validate(snapshot["user_turn"]), ToolCall("check", name, args),
+                agent.default_profile, {}, route,
+            ))
+            assert latest["turn_id"] not in json.dumps(result)
+            assert all(item.turn_id not in {latest["turn_id"], newer_raw["turn_id"]} for item in evidence)
+            if name == "get_source_turn":
+                assert "error" in result
+            else:
+                assert [row["turn_id"] for row in result["sources"]] == [first["turn_id"]]
+            if name == "get_task_history":
+                assert [row["status"] for row in result["memories"]] == ["active"]
 
     messages, _ = llm.requests[-1]
     assert snapshot["telemetry"]["query_mode"] == "as_of"
     memory, = archive_rows(messages, "归档记忆")
     assert memory["source_turn_id"] == first["turn_id"]
+    assert memory["status"] == "active" and memory.get("valid_to") is None
+    assert not archive_rows(messages, "会话摘要") and "post-cutoff summary" not in json.dumps(messages)
     assert "150" in memory["content"] and not archive_rows(messages, "核心记忆")
     assert latest["content"] not in {message["content"] for message in messages}
     assert {latest["turn_id"], newer_raw["turn_id"]}.isdisjoint(

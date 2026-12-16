@@ -3,13 +3,16 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from importlib import import_module
+from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
 
-from memweave.schemas import ConsolidationDecision, EntityMention, MemoryWrite, Scope, SummaryData, SummaryEntry, TokenUsage
+from memweave.schemas import (
+    ConsolidationDecision, EntityMention, MemoryDraft, MemoryWrite, Scope, SummaryData, SummaryEntry, TokenUsage,
+)
 from memweave.storage.base import SEEDED_ENTITY_NEIGHBOR_LIMIT, InvalidSourceTurn, StorageRepository
 from memweave.storage.qdrant_store import QdrantVectorStore
 from memweave.storage.sqlite_store import SQLiteRepository
@@ -179,7 +182,7 @@ def test_contract_version_history_and_lexical_scope(authority: StorageRepository
     assert repo.write_memory(scope, budget_write(first, 5000, 2), task_state=True).audit.action == "REJECTED_STALE"
     old, new = repo.list_memories(scope, "history", slot_key="budget")
     assert (old.value, old.status, old.superseded_by) == (5000, "superseded", new.memory_id)
-    assert repo.list_memories(scope, "as_of", old.valid_from, "budget") == [old]
+    assert repo.list_memories(scope, "as_of", old.valid_from, "budget") == [created.memory]
     assert repo.list_memories(scope, "as_of", new.valid_from, "budget") == [new]
     assert repo.get_visible_memories(scope, [new.memory_id, old.memory_id]) == [new]
 
@@ -203,6 +206,159 @@ def test_contract_version_history_and_lexical_scope(authority: StorageRepository
         repo.write_memory(other_task, operation)
 
 
+def test_contract_snapshot_projects_every_read_without_closing_other_subjects(authority, task_scope):
+    repo, scope = authority, task_scope
+    other = scope.model_copy(update={"user_id": "another-owner"})
+    unrelated = repo.write_memory(other, budget_write(add_turn(repo, other, "other"), 42, 0)).memory
+    original = repo.write_memory(scope, budget_write(add_turn(repo, scope, "old"), 8100, 0)).memory
+    new = repo.write_memory(scope, budget_write(add_turn(repo, scope, "new"), 9200, 1)).memory
+    past = new.valid_from - timedelta(microseconds=1)
+    ids = [unrelated.memory_id, new.memory_id, original.memory_id]
+    for cutoff, expected in (
+        (original.valid_from, original), (past, original),
+        (past.astimezone(timezone(timedelta(hours=8))), original), (new.valid_from, new),
+    ):
+        assert repo.list_memories(scope, "as_of", cutoff, "budget") == [expected]
+        assert repo.search_fts(scope, "budget", "as_of", cutoff) == [expected]
+        assert repo.get_visible_memories(scope, ids, "as_of", cutoff) == [expected]
+        for read in (repo.get_visible_targets, repo.get_temporal_targets):
+            for projected in (False, True):
+                rows, _, _ = read(scope, ids, [], query_mode="as_of", as_of=cutoff, projected=projected)
+                row, = rows
+                assert (row.status, row.valid_to, row.superseded_by) == ("active", None, None)
+                assert (row.materialize() if projected else row) == expected
+    assert repo.list_memories(other, "as_of", new.valid_from) == [unrelated]
+    assert repo.list_memories(scope) == [new]
+    old, current = repo.list_memories(scope, "history")
+    assert (old.status, old.valid_to, old.superseded_by) == ("superseded", new.valid_from, new.memory_id)
+    assert current == new
+    planned = add_turn(repo, scope, "Future visit on 2099-12-31")
+    plan = repo.write_memory(scope, MemoryWrite(
+        source_turn_id=planned.turn_id, source_turn_seq=planned.turn_seq, expected_version=0,
+        visibility="task", content=planned.content, memory_type="fact", slot_key="visit",
+    )).memory
+    assert repo.list_memories(scope, slot_key="visit") == [plan]
+    assert repo.search_turns_fts(scope, "visit") == [planned]
+    assert not repo.search_turns_fts(scope, "visit", query_mode="as_of", as_of=past)
+
+
+def test_contract_snapshot_rejects_naive_time_even_for_empty_reads(authority, task_scope):
+    repo, scope = authority, task_scope
+    naive = datetime(2026, 1, 1)
+    for read, args in (
+        (repo.list_memories, ()), (repo.search_fts, ("",)), (repo.search_turns_fts, ("",)),
+        (repo.get_visible_memories, ([],)), (repo.get_visible_targets, ([], [])),
+        (repo.get_temporal_targets, ([], ["turn"])),
+    ):
+        with pytest.raises(ValueError, match="timezone"):
+            read(scope, *args, query_mode="as_of", as_of=naive)
+
+
+def event_draft(content, expected_version=0):
+    return MemoryDraft(content=content, expected_version=expected_version, memory_type="task_state",
+                       slot_key="stage", visibility="task")
+
+
+def test_contract_ingest_is_invisible_until_decided_and_rolls_back(authority, task_scope, monkeypatch):
+    repo, scope = authority, task_scope
+    inserted, release = Event(), Event()
+    persist = repo._persist_change
+
+    def pause(*args, **kwargs):
+        inserted.set()
+        assert release.wait(15)
+        return persist(*args, **kwargs)
+
+    monkeypatch.setattr(repo, "_persist_change", pause)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(repo.ingest_agent_event, scope, event_draft("pendinglilac", 7), 1)
+        try:
+            assert inserted.wait(15)
+            assert repo.list_task_turns(scope) == repo.task_history(scope) == []
+            assert not repo.search_turns_fts(scope, "pendinglilac", query_mode="history")
+        finally:
+            release.set()
+        rejected, outcome = future.result(timeout=15)
+    assert outcome.audit.action == "REJECTED_STALE" and outcome.memory is None
+    assert repo.search_turns_fts(scope, "pendinglilac", query_mode="history") == [rejected]
+    assert repo.search_turns_fts(scope, "pendinglilac") == []
+    assert repo.inactive_source_turn_ids(scope, [rejected.turn_id]) == {rejected.turn_id}
+    assert repo.get_source_turn(scope, rejected.turn_id) == rejected
+    assert repo.task_history(scope) == [outcome.audit]
+
+    def abort(*args, **kwargs):
+        persist(*args, **kwargs)
+        raise RuntimeError("rollback after audit")
+
+    monkeypatch.setattr(repo, "_persist_change", abort)
+    with pytest.raises(RuntimeError, match="rollback after audit"):
+        repo.ingest_agent_event(scope, event_draft("rollbacklilac"), 1)
+    assert repo.list_task_turns(scope) == [rejected]
+    assert not repo.search_turns_fts(scope, "rollbacklilac", query_mode="history")
+    assert repo.task_history(scope) == [outcome.audit]
+    assert not repo.list_memories(scope) and not repo.get_core_blocks(scope)
+
+
+def test_contract_ingest_one_winner_rejections_survive_reopen(authority, task_scope):
+    repo, scope = authority, task_scope
+    first, created = repo.ingest_agent_event(scope, event_draft("original"), 1)
+    assert created.core_block.content_json == {"stage": "original"}
+    race = Barrier(5)
+
+    def submit(index):
+        race.wait(timeout=15)
+        return repo.ingest_agent_event(scope, event_draft(f"sapphire contender {index}", 1), 3)
+
+    with ThreadPoolExecutor(max_workers=race.parties) as pool:
+        attempts = list(pool.map(submit, range(race.parties)))
+    (winner, accepted), = [(t, r) for t, r in attempts if r.audit.action == "UPDATE"]
+    losers = {t.turn_id for t, r in attempts if r.audit.action == "REJECTED_STALE"}
+    assert len(losers) == race.parties - 1
+    assert accepted.memory.source_turn_id == winner.turn_id
+    assert accepted.memory.version == accepted.core_block.version == 2
+
+    def verify(store):
+        assert store.list_memories(scope) == [accepted.memory]
+        assert store.search_turns_fts(scope, "sapphire", 1) == [winner]
+        assert store.recent_turns(scope, 10) == [first, winner]
+        assert store.list_session_turns(scope) == [first, winner]
+        assert store.list_turns_for_session(scope, scope.session_id) == [first, winner]
+        all_ids = [t.turn_id for t, _ in attempts]
+        assert store.inactive_source_turn_ids(scope, all_ids) == losers
+        assert store.inactive_source_turn_ids(scope.model_copy(update={"task_id": "other"}), all_ids) == set()
+        assert store.get_visible_targets(scope, [], all_ids)[2] == losers
+        assert store.get_temporal_targets(scope, [], all_ids, query_mode="history")[2] == set()
+        assert {t.turn_id for t in store.search_turns_fts(scope, "sapphire", query_mode="history")} == set(all_ids)
+        logs = store.task_history(scope, "stage")
+        assert len(logs) == race.parties + 1
+        assert {log.source_turn_id for log in logs if log.action == "REJECTED_STALE"} == losers
+        assert store.get_source_turns(scope, all_ids) == [t for t, _ in attempts]
+
+    verify(repo)
+    repo.close()
+    reopened = (SQLiteRepository(repo.path) if isinstance(repo, SQLiteRepository)
+                else type(repo)(repo.dsn, schema=repo.schema))
+    try:
+        reopened.initialize()
+        verify(reopened)
+    finally:
+        reopened.close()
+
+
+def test_contract_stale_tool_audit_does_not_hide_a_successfully_bound_source(authority, task_scope):
+    repo, scope = authority, task_scope
+    draft = event_draft("reusablejade", 7)
+    turn, rejected = repo.ingest_agent_event(scope, draft, 1)
+    assert rejected.audit.action == "REJECTED_STALE"
+    assert repo.write_memory(scope, event_draft(turn.content).bind(turn)).audit.action == "ADD"
+    assert not repo.inactive_source_turn_ids(scope, [turn.turn_id])
+    assert repo.search_turns_fts(scope, "reusablejade") == [turn]
+    other = add_turn(repo, scope, "ordinaryjade")
+    assert repo.write_memory(scope, draft.bind(other)).audit.action == "REJECTED_STALE"
+    assert not repo.inactive_source_turn_ids(scope, [other.turn_id])
+    assert repo.search_turns_fts(scope, "ordinaryjade") == [other]
+
+
 def test_contract_turn_fts_matches_only_the_task_across_sessions(authority: StorageRepository, task_scope):
     repo, scope = authority, task_scope
     past_session = scope.model_copy(update={"session_id": "prior"})
@@ -224,6 +380,39 @@ def test_contract_turn_fts_matches_only_the_task_across_sessions(authority: Stor
     assert repo.search_turns_fts(scope, "technical fallback") == [assistant]
     assert repo.search_turns_fts(scope, " \t\n") == []
     assert repo.search_turns_fts(scope, "R@5", 0) == []
+
+
+def test_contract_english_auxiliary_hits_respect_scope_and_exact_identifiers(authority, task_scope):
+    repo, scope = authority, task_scope
+    add_turn(repo, scope.model_copy(update={"task_id": "other"}), "Cooking in another task")
+    add_turn(repo, scope, "src/cooking.py app_cooking API42 R@5 2025-06-08")
+    old = add_turn(repo, scope.model_copy(update={"session_id": "prior"}), "Cooking near a Ferrari and a tank.")
+    exact = add_turn(repo, scope, "I cooked.")
+    assert repo.search_turns_fts(scope, "cooked", 1) == [exact]
+    assert repo.search_turns_fts(scope, "cooked") == [exact, old]
+    assert repo.search_turns_fts(scope, "cooked", exclude_turn_seq=old.turn_seq) == [exact]
+    assert repo.search_turns_fts(scope, "Ferraris") == [old]
+    assert repo.search_turns_fts(scope, "tanks") == [old]
+    for query in ("src/cooked.py", "app_cooked", "API43", "R@6", "2025-06-09"):
+        assert not repo.search_turns_fts(scope, query)
+
+
+def test_sqlite_stem_index_backfills_v8_and_keeps_exact_head(tmp_path, task_scope):
+    repo = SQLiteRepository(tmp_path / "upgrade.db")
+    repo.initialize()
+    alt = add_turn(repo, task_scope, "I was cooking dinner.")
+    originals = [add_turn(repo, task_scope, "I cooked.") for _ in range(12)]
+    with repo._connection(write=True) as connection:
+        connection.execute("DROP TABLE turns_stem_fts")
+        connection.execute("PRAGMA user_version = 8")
+    repo.close()
+    repo.initialize()
+    repo.initialize()
+    assert repo.search_turns_fts(task_scope, "cooked")[:5] == originals[::-1][:5]
+    assert set(t.turn_id for t in repo.search_turns_fts(task_scope, "cooked", 20)) == {
+        t.turn_id for t in [*originals, alt]
+    }
+    repo.close()
 
 
 def test_contract_graph_edges_resolve_task_local_turns_and_memories(authority: StorageRepository, task_scope):
@@ -693,9 +882,19 @@ def test_contract_delete_is_scoped_and_temporal(authority: StorageRepository, ta
     deleted, = repo.apply_job(job.job_id, job.attempts, [decision], TokenUsage())
     assert deleted.audit.action == "DELETE"
     assert not repo.list_memories(scope)
-    assert repo.list_memories(scope, "as_of", created.valid_from)[0].value == 5000
+    cutoff = deleted.audit.created_at
+    assert repo.list_memories(scope, "as_of", cutoff - timedelta(microseconds=1)) == [created]
+    assert not repo.list_memories(scope, "as_of", cutoff)
+    assert not repo.search_fts(scope, "budget", "as_of", cutoff)
+    ids = [created.memory_id, deleted.audit.target_memory_id]
+    assert not repo.get_visible_memories(scope, ids, "as_of", cutoff)
     assert repo.list_memories(scope, "history")[0].status == "superseded"
     assert repo.write_memory(scope, budget_write(original, 5000, 2)).audit.action == "REJECTED_STALE"
+    restored = repo.write_memory(scope, budget_write(add_turn(repo, scope, "预算 7000"), 7000, 2)).memory
+    assert restored.version == 3
+    assert not repo.list_memories(scope, "as_of", cutoff)
+    assert repo.list_memories(scope, "as_of", restored.valid_from) == [restored]
+    assert [row.version for row in repo.list_memories(scope, "history")] == [1, 3]
 
 
 def test_pgvector_rebuild_search_and_rollback(pg_authority, task_scope):

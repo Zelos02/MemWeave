@@ -4,9 +4,13 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from unittest.mock import AsyncMock
 
 from memweave import __version__
+from memweave.core.episodes import EpisodeMatch
+from memweave.schemas import Scope
 
+from test_mcp_http import call as http_tool
 from test_phase1 import ROOT, call, chat, live_server
 
 MCP_META = "io.modelcontextprotocol/"
@@ -131,7 +135,16 @@ def test_phase4_mcp_agent_handoff_with_verbatim_source(tmp_path, monkeypatch):
         old_at_time = mcp_tool(request, "search_memory", {
             **MAIN_SCOPE, "query_mode": "as_of", "as_of": first["memory"]["valid_from"], "slot_key": "paper_review_stage",
         })
-        assert [row["value"] for row in old_at_time["memories"]] == ["已核对"]
+        assert old_at_time["memories"] == [first["memory"]]
+        historical = {**MAIN_SCOPE, "query_mode": "as_of", "as_of": first["memory"]["valid_from"], "query": "风险发现"}
+        packet = mcp_tool(request, "recall_context", historical)
+        assert packet["task_state"] is None and "Task State (L0)" not in packet["context_markdown"]
+        assert not packet["scenes"] and not packet["dossiers"] and packet["citations"]
+        assert second["source_turn"]["turn_id"] not in json.dumps(packet)
+        assert mcp_tool(request, "search_turns", historical)["turns"] == [event]
+        for tool in ("recall_context", "search_memory", "search_turns"):
+            invalid = mcp_tool(request, tool, {**historical, "as_of": "2026-12-01T12:00:00"}, is_error=True)
+            assert "timezone" in invalid["fields"][0]["message"]
         stale = mcp_tool(request, "update_task_state", {
             **MAIN_SCOPE, "slot_key": "paper_review_stage", "value": "已核对",
             "source_turn_id": event["turn_id"], "source_turn_seq": event["turn_seq"], "expected_version": 2,
@@ -154,6 +167,36 @@ def test_phase4_mcp_agent_handoff_with_verbatim_source(tmp_path, monkeypatch):
         assert any(entry["layer"] == "tool" and entry["turn_id"] == event["turn_id"] for entry in injected)
         other_answer = chat(client, question, other)["assistant_turn"]["content"]
         assert "邮箱" not in other_answer and event["turn_id"] not in other_answer
+
+
+def test_recall_rechecks_paired_and_episode_sources_on_output(api, monkeypatch):
+    memory = api.app.state.memory
+    repo = memory.repo
+    scope = Scope.model_validate(MAIN_SCOPE)
+    old = repo.append_user_turn(scope, "old explanation", 2)
+    reply = repo.finish_turn(scope, old, "retained answer", 2, enqueue=False)
+    late = repo.append_user_turn(scope, "later explanation", 2)
+    foreign = repo.append_user_turn(scope.model_copy(update={"task_id": "other"}), "unrelated", 1)
+    query = {**MAIN_SCOPE, "query": "retained"}
+
+    def recall(pair, **kwargs):
+        # Deliberately return an unsafe pair even though search_joint normally filters it.
+        match = EpisodeMatch("window", reply.session_id, (reply, pair))
+        monkeypatch.setattr(memory, "search_joint", AsyncMock(return_value=(
+            [], [reply, match], {}, {reply.turn_id: pair},
+        )))
+        return http_tool(api, "recall_context", {**query, **kwargs})
+
+    assert {t["turn_id"] for t in recall(old)["turns"]} == {reply.turn_id, old.turn_id}
+    monkeypatch.setattr(repo, "inactive_source_turn_ids", lambda scope, ids: {old.turn_id}.intersection(ids))
+    for pair, kwargs in (
+        (old, {}), (foreign, {}), (late, {"query_mode": "as_of", "as_of": reply.created_at.isoformat()}),
+    ):
+        result = recall(pair, **kwargs)
+        assert [c["turn_id"] for c in result["citations"]] == [reply.turn_id]
+        assert pair.turn_id not in json.dumps(result)
+        assert pair.content not in result["context_markdown"]
+        assert "[episode] retained answer" in result["context_markdown"]
 
 
 def test_phase4_modern_mcp_discovery_and_invalid_arguments(tmp_path):

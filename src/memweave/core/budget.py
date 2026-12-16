@@ -10,8 +10,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from memweave.core.episodes import EpisodeMatch
+from memweave.core.evidence_selection import question_focus
 from memweave.core.language import PromptLanguage, question_language
-from memweave.core.source import is_assistant_turn, source_metadata
+from memweave.core.source import _RECORDED_HEADER, is_assistant_turn, source_metadata
+from memweave.core.write_policy import user_sentences
 from memweave.llm import Message, json_text
 from memweave.profiles import GENERAL, SLOT_GUIDANCE, Profile, existing_slot_keys
 from memweave.schemas import (
@@ -162,11 +164,19 @@ def _local_cl100k_encoding():
 
 
 class TokenCounter:
-    def __init__(self, encoding: str = "", *, calibrated: bool = False):
+    def __init__(self, encoding: str = "", *, calibrated: bool = False, offline_only: bool = False):
         self.encoding = None
         self.calibrated = calibrated
         try:
-            if encoding:
+            if offline_only:
+                # Never ask tiktoken to resolve an uncached name in offline mode.
+                if encoding in ("", "cl100k_base"):
+                    self.encoding = _local_cl100k_encoding()
+                else:
+                    from tiktoken.registry import ENCODINGS
+
+                    self.encoding = ENCODINGS.get(encoding)
+            elif encoding:
                 import tiktoken
 
                 self.encoding = tiktoken.get_encoding(encoding)
@@ -264,6 +274,10 @@ _SNIPPET_STOP_WORDS = frozenset(
     "什么 哪个 哪些 怎么 是否 请问 告诉 关于 我的 你的 这个 那个 多少 是的".split()
 )
 _SNIPPET_TERM_RE = re.compile(r"[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}")
+_VALUE_QUERY = re.compile(
+    r"\b(?:when|date|time|how (?:many|much|long)|price|amount|cost)\b|何时|哪天|时间|多久|多少|几[号天次个]|金额", re.I,
+)
+_CORRECTION = re.compile(r"\b(?:instead|corrected|changed|revised|actually|updated)\b|更正|改为|改成|调整到|现为", re.I)
 
 
 def _query_match_window(content: str, query: str) -> tuple[int, int, int] | None:
@@ -302,20 +316,87 @@ def _query_match_window(content: str, query: str) -> tuple[int, int, int] | None
     if not matches:
         return None
     matches.sort()
-    best_score = (-1, -1)
+    # Prefer an intact fact over an arbitrary span crossing two list items.
+    value_query = _VALUE_QUERY.search(query)
+    best_score = (-1, -1, -1)
     best_span: tuple[int, int, int] | None = None
-    half_window = 90
-    for start, end, _ in matches:
-        center = (start + end) // 2
-        lo, hi = center - half_window, center + half_window
-        window_hits = [m for m in matches if m[1] >= lo and m[0] <= hi]
-        distinct = len({m[2] for m in window_hits})
-        score = (distinct, len(window_hits))
+    cursor = 0
+    for sentence in user_sentences(content):
+        while cursor < len(matches) and matches[cursor][0] < sentence.start():
+            cursor += 1
+        first = cursor
+        while cursor < len(matches) and matches[cursor][0] < sentence.end():
+            cursor += 1
+        hits = matches[first:cursor]
+        if not hits:
+            continue
+        distinct = {m[2] for m in hits}
+        bonus = int(bool(value_query and re.search(r"\d", sentence.text))) + int(bool(_CORRECTION.search(sentence.text)))
+        score = (len(distinct) + bonus, len(distinct), -len(sentence.text))
         if score > best_score:
             best_score = score
-            centroid = sum((m[0] + m[1]) // 2 for m in window_hits) // len(window_hits)
-            best_span = (window_hits[0][0], window_hits[-1][1], centroid)
+            # Keep a local anchor for sentences too long to fit even on their own.
+            center = (hits[0][0] + hits[0][1]) // 2
+            nearby = [m for m in hits if m[0] <= center + 150]
+            centroid = sum((m[0] + m[1]) // 2 for m in nearby) // len(nearby)
+            best_span = (sentence.start(), sentence.end(), centroid)
     return best_span
+
+
+def _fact_excerpt(content: str, query: str, marker: str, fits) -> str | None:
+    window = _query_match_window(content, query)
+    if window is None:
+        return None
+    start, end, center = window
+
+    def excerpt(lo, hi):
+        return ("... " if lo else "") + content[lo:hi].strip() + marker.rstrip()
+
+    if fits(excerpt(start, end)):
+        # The balanced head/tail fallback already contains this entire fact.
+        # Preserve both ends when the matching sentence sits at an edge.
+        keep = min(end, len(content) - start)
+        if keep <= len(content) // 2 and fits(content[:keep] + marker + content[-keep:]):
+            return None
+        # Add only contiguous original text. An adjacent sentence can supply the
+        # subject, a date, or a correction to the matching sentence.
+        spans = list(user_sentences(content))
+        index = next(i for i, span in enumerate(spans) if span.start() == start)
+        left, right = index - 1, index + 1
+        for _ in range(4):
+            if right < len(spans) and fits(excerpt(start, spans[right].end())):
+                end = spans[right].end()
+                right += 1
+            elif left >= 0 and fits(excerpt(spans[left].start(), end)):
+                start = spans[left].start()
+                left -= 1
+            else:
+                break
+        return excerpt(start, end)
+
+    def bounds(size):
+        lo = min(max(start, center - size // 2), end - size)
+        return lo, lo + size
+
+    low, high = 0, end - start
+    while low < high:
+        size = (low + high + 1) // 2
+        if fits(excerpt(*bounds(size))):
+            low = size
+        else:
+            high = size - 1
+    lo, hi = bounds(low)
+    # Do not present half a word or a fragment of a grouped number as a fact.
+    cut = re.compile(r"[A-Za-z0-9_/$¥€£]|[.,](?=\d)")
+    while lo < hi and lo > start and cut.match(content, lo - 1) and cut.match(content, lo):
+        lo += 1
+    while hi > lo and hi < end and cut.match(content, hi - 1) and cut.match(content, hi):
+        hi -= 1
+    if lo < hi and content[lo:hi].strip() and fits(excerpt(lo, hi)):
+        if lo == 0 and hi <= len(content) // 2 and fits(content[:hi] + marker + content[-hi:]):
+            return None
+        return excerpt(lo, hi)
+    return None
 
 
 def tool_placeholder(result: ToolResult, *, language: PromptLanguage = "zh") -> str:
@@ -349,8 +430,11 @@ class Prompt:
 
 
 class Assembler:
-    def __init__(self, counter: TokenCounter, max_tokens: int, output_tokens: int):
+    def __init__(self, counter: TokenCounter, max_tokens: int, output_tokens: int, *,
+                 compact_events: bool = False, compact_replies: bool = False):
         self.count, self.max_tokens, self.output_tokens = counter, max_tokens, output_tokens
+        self.compact_events = compact_events
+        self.compact_replies = compact_replies
 
     def assemble(
         self, user: Turn, blocks: list[CoreBlock], recent: list[Turn], memories: list[Memory],
@@ -564,6 +648,36 @@ class Assembler:
         borrowed_slack = 0
         top_evidence_limit = L3_MULTI_SESSION_TOP_EVIDENCE_LIMIT if (compact and multi_session) else L3_TOP_EVIDENCE_LIMIT
         compact_cap = L3_MULTI_SESSION_COMPACT_CAP if (compact and multi_session) else L3_COMPACT_CAP
+        focus = question_focus(prompt.query) if self.compact_events and compact and pairs and not allow_full_budget else None
+        focused_reply = (self.compact_replies and focus == "reply" and 0 < len(entries) <= 2
+                         and isinstance(entries[0], Turn) and entries[0].turn_id in pairs
+                         and any(e.turn_id == entries[0].turn_id and (e.rerank_score or 0) >= .7
+                                 for e in info.candidates))
+        if focused_reply:
+            # A focused lookup already includes the question and its answer. Spend the same
+            # compact allowance on their original text before adding peripheral neighbors.
+            adjacent_turns = None
+        if focus in {"personal", "preference"}:
+            # In a crowded archive, let personal facts or preferences occupy
+            # the pair's slot. Keep high-scoring answers and explicit reply lookups.
+            preferred = {
+                c.turn_id for c in info.candidates
+                if c.turn_id in pairs and c.paired_turn_id == pairs[c.turn_id].turn_id
+                and c.paired_candidate is not None and c.paired_candidate.kind == "turn"
+                and c.paired_candidate.turn_id == c.paired_turn_id
+                and c.rerank_score is not None and (
+                    ((c.paired_candidate.rerank_score or 0) >= 0.6 and c.rerank_score < 0.20)
+                    or (len(entries) >= 3 and c.rerank_score < 0.70)
+                )
+            }
+            if preferred:
+                entries = [
+                    pairs[e.turn_id] if isinstance(e, Turn) and e.turn_id in preferred else e for e in entries
+                ]
+                adjacent_turns = {k: v for k, v in (adjacent_turns or {}).items() if k not in preferred}
+                if trace is not None:
+                    trace.extend(EvidenceTrace(stage="event_pair", turn_id=k, paired_turn_id=pairs[k].turn_id,
+                                               drop_reason="weak_assistant_reply") for k in sorted(preferred))
         if not allow_full_budget:
             base_soft = self._soft_archive_budget(info)
             top_soft_pct = (
@@ -623,10 +737,13 @@ class Assembler:
                 preceding = pairs.get(entry.turn_id)
                 prefix = None
                 primary = None
-                dense_paired_compact = compact and preceding is not None and len(entries) >= 3
+                dense_paired_compact = compact and preceding is not None and (len(entries) >= 3 or focused_reply)
                 if dense_paired_compact:
-                    primary_cap = min(single_cap, L3_COMPACT_PAIRED_ASSISTANT_CAP)
+                    primary_cap = (single_cap if focus == "reply" and primary_rank == 1 else
+                                   min(single_cap, L3_COMPACT_PAIRED_ASSISTANT_CAP))
                     prefix_cap = min(single_cap, L3_COMPACT_PAIRED_USER_CAP)
+                    if focused_reply:
+                        primary_cap = max(single_cap, room + L3_PRIMARY_UNTRUNCATE_SLACK)
                 else:
                     primary_cap = min(single_cap, L3_PAIRED_ASSISTANT_CAP) if preceding else single_cap
                     prefix_cap = single_cap
@@ -740,6 +857,34 @@ class Assembler:
             self._add_adjacent_archive(prompt, user, adjacent_turns, anchors, archive_start, evidence_start,
                                        compact=compact, backreference_turn_ids=backreference_turn_ids,
                                        borrowed_slack=borrowed_slack)
+        if self.compact_replies and compact and not allow_full_budget and info.truncated_turn_ids:
+            # Finish an already visible statement only after the other evidence has been packed.
+            # Don't evict a neighbor or expand the compact budget for a partial improvement.
+            spare = min(compact_cap - info.layers["L3"], info.history_budget - sum(info.layers.values()),
+                        L3_PRIMARY_UNTRUNCATE_SLACK)
+            if spare > 0:
+                turns = {t.turn_id: t for t in entries if isinstance(t, Turn)}
+                turns.update((t.turn_id, t) for t in pairs.values())
+                turns.update((t.turn_id, t) for group in (adjacent_turns or {}).values() for t in group)
+                # Completing the cheapest fragments first maximizes the number of
+                # intact quotes within the remaining space, independently of their topic.
+                costs = {e.turn_id: self.count.message(msg) for e, msg in zip(
+                    (v for v in info.injected if v.layer == "L3"), prompt.archival,
+                ) if e.kind == "turn" and e.turn_id in info.truncated_turn_ids}
+                upgrades = []
+                for item in info.injected[evidence_start:]:
+                    turn = turns.get(item.turn_id)
+                    if (turn is None or item.turn_id not in costs or is_assistant_turn(turn)
+                            or not can_cite_source(turn, user)):
+                        continue
+                    full = self._archival_turn(turn, costs[item.turn_id] + spare, allow_truncate=False,
+                                               language=prompt.language)
+                    if full is not None:
+                        upgrades.append((full[2] - costs[item.turn_id], turn))
+                for delta, turn in sorted(upgrades, key=lambda row: row[0]):
+                    if delta > spare:
+                        break
+                    spare -= max(0, self._replace_short_archive(prompt, turn, user, spare) or 0)
 
     @staticmethod
     def _order_episode_turns(turns: tuple[Turn, ...], query: str) -> list[Turn]:
@@ -1180,7 +1325,7 @@ class Assembler:
                     message, full_evidence, cost, _ = replacement
                     prompt.archival[archive_index] = message
                     info.injected[evidence_index] = full_evidence
-                    if evidence.content != turn.content:
+                    if turn.turn_id in info.truncated_turn_ids:
                         info.truncated_turn_ids.remove(turn.turn_id)
                     info.layers["L3"] += cost - old_cost
                     _record_archive_trace(info.evidence_trace, turn, user)
@@ -1201,16 +1346,29 @@ class Assembler:
             return system(_heading("归档原话", language) + "\n" + json_text({**data, "content": text}))
 
         content = turn.content
+        header = _RECORDED_HEADER.match(content)
+        recorded = header is not None and content[header.end():].startswith(("\n", "\r\n"))
+        if recorded:
+            # Keep import order in the trace. Recorded time and the original speaker
+            # are the meaningful anchors in the model-visible copy.
+            data.pop("created_at")
+            if self.compact_events:
+                data.pop("turn_seq")
         message = archive(content)
         cost = self.count.message(message)
         truncated = cost > cap
         if truncated:
             if not allow_truncate:
                 return None
-            content = self._truncate(content, turn.turn_id, lambda text: self.count.message(archive(text)) <= cap,
-                                     language=language, query=query)
-            if content is None:
-                return None
+            if recorded:
+                data.update(source_metadata(turn))
+                content = content[header.end():].lstrip("\r\n")
+            truncated = self.count.message(archive(content)) > cap
+            if truncated:
+                content = self._truncate(content, turn.turn_id, lambda text: self.count.message(archive(text)) <= cap,
+                                         language=language, query=query, compact_marker=recorded)
+                if content is None:
+                    return None
             message = archive(content)
             cost = self.count.message(message)
         return message, turn_evidence(turn, "L3", content), cost, truncated
@@ -1417,12 +1575,16 @@ class Assembler:
 
     @staticmethod
     def _truncate(
-        content: str, turn_id: str, fits, *, language: PromptLanguage = "zh", query: str = "",
+        content: str, turn_id: str, fits, *, language: PromptLanguage = "zh", query: str = "", compact_marker: bool = False,
     ) -> str | None:
         marker = (
             f" [Truncated; full source: turn_id={turn_id}] " if language == "en"
             else f" [已截断，完整原文见 turn_id={turn_id}] "
         )
+        if compact_marker:
+            marker = " [Truncated] " if language == "en" else " [已截断] "
+        if query and (excerpt := _fact_excerpt(content, query, marker, fits)):
+            return excerpt
         if not fits(marker):
             return None
         low, high = 0, len(content) // 2
@@ -1433,37 +1595,6 @@ class Assembler:
                 low = keep
             else:
                 high = keep - 1
-        if query:
-            window = _query_match_window(content, query)
-            if window is not None:
-                win_start, win_end, win_center = window
-                if win_end > low and win_start < len(content) - low:
-                    center = win_center
-                    sentence_start = 0
-                    for sep in (". ", "! ", "? ", "\n", "。", "！", "？"):
-                        pos = content.rfind(sep, 0, win_start)
-                        if pos != -1:
-                            sentence_start = max(sentence_start, pos + len(sep))
-                    snap_start = sentence_start if (0 <= win_start - sentence_start <= 40) else None
-                    suffix = marker.rstrip()
-
-                    def centered(span: int) -> str:
-                        if snap_start is not None and snap_start + span >= win_start:
-                            start = snap_start
-                        else:
-                            start = max(0, center - span // 2)
-                        end = min(len(content), start + span)
-                        start = max(0, end - span)
-                        prefix = "... " if start > 0 else ""
-                        return f"{prefix}{content[start:end]}{suffix}"
-
-                    c_lo, c_hi = 0, len(content)
-                    while c_lo < c_hi:
-                        mid = (c_lo + c_hi + 1) // 2
-                        if fits(centered(mid)):
-                            c_lo = mid
-                        else:
-                            c_hi = mid - 1
-                    if c_lo > 0:
-                        return centered(c_lo)
+        if compact_marker and not low:
+            return None
         return content[:low] + marker + (content[-low:] if low else "")
