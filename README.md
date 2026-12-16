@@ -4,7 +4,7 @@
 
 ### 面向 Coding Agent 的本地优先决策记忆与原话溯源引擎
 
-**跨会话找回最新更正 · 按历史时点 `as_of` 还原旧决定 · 沿 `[turn:<uuid>]` 逐字核对出处**
+**跨端共享项目决策 · 代码变动自动标 `NEEDS_REVERIFY` · `as_of` 还原旧决定 · `[turn:<uuid>]` 逐字核对**
 
 **简体中文** · [English](README_EN.md)
 
@@ -14,11 +14,11 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
 [![MCP · 11 Tools · HTTP & stdio](https://img.shields.io/badge/MCP-11%20Tools%20%C2%B7%20HTTP%20%26%20stdio-a34b15.svg)](src/memweave/api/mcp_server.py)
 
-[核心价值](#为什么是-memweave) · [3 分钟零 Key 起步](#3-分钟零-key-起步) · [Python 实操](#用-python-核对一次更正) · [架构与隐私外发](#核心架构与渐进选型) · [工具生态](#连接你的编程助手) · [基准与真实成本](#历史基准与真实成本账) · [性能与边界](#本地性能与部署边界)
+[核心价值](#为什么是-memweave) · [3 分钟零 Key 起步](#3-分钟零-key-起步) · [架构与隐私外发](#核心架构与渐进选型) · [工具生态](#连接你的编程助手) · [基准与真实成本](#历史基准与真实成本账) · [性能与边界](#本地性能与部署边界)
 
 </div>
 
-> 昨天你在设计会话把构建目标从 **`Coral`** 改成了 **`Jade`**。今天打开新会话，编程助手应当只拿回 **`Jade`**，而不是被旧记录污染；当你需要复盘上周为何那样选时，`as_of` 应当精准还原 **`Coral`**，且两次结果都能一键回查当时的原始发言。
+> 昨天你在 Antigravity 里把构建目标从 **`Coral`** 改成了 **`Jade`** 并锚定了 `src/build.py`。今天切到 Codex 开新会话，助手应当只拿回 **`Jade`**（如果 `src/build.py` 后来又改过，自动提示 `NEEDS_REVERIFY`）；复盘上周为何那样选时，`as_of` 应当精准还原 **`Coral`**，且两次结果都能一键直溯原始发言。
 
 ![Coral → Jade 决策更正、并发拦截与时空回溯流程](docs/assets/workflow_correction_zh.png)
 
@@ -30,29 +30,38 @@
 
 | 工程痛点 | 普通记忆 / 摘要常见失误 | MemWeave 的可验证机制 |
 | :--- | :--- | :--- |
-| **旧决定污染新会话** | 语义检索把已废弃方案一并召回，助手照着过期约束改代码 | 显式槽位版本链（`ADD / UPDATE / RETRACT`）+ 淘汰源自动屏蔽，`current` 只交付当前有效值 |
-| **无法追溯“当时为何这么定”** | 压缩摘要丢掉原话和生效边界，改错后无从复盘 | 原话表 `turns` 只追加不改写，每条引用绑定 `[turn:<uuid>]` 支持 `get_source_turn` 逐字回查，`as_of` 按有效区间硬过滤 |
-| **并发与过期静默覆盖** | 多会话/多代理并发写入互相覆盖，旧状态反盖新状态 | `expected_version` 乐观锁 + 来源水位校验，过期写入返回 `REJECTED_STALE` 并完整写入审计表 |
-| **开启记忆前不敢确认隐私与成本** | 一装就暗中传数据、下模型、烧 LLM 账单 | 默认纯离线 SQLite FTS5 BM25（¥0 费用、0 外发）；上线前用 `memweave doctor --json` 只读查清生效来源、缓存与外发清单 |
+| **旧决定污染新会话** | 语义检索把已废弃方案一并召回，助手照着过期约束改代码 | 显式槽位版本链（`ADD / UPDATE / RETRACT`）+ 淘汰源自动屏蔽，`current` 只交付当前有效值；部分断言过期时按槽位标出冲突 |
+| **代码改了，记忆却过时** | 决策与代码脱节，旧约束在文件重构后仍被当成真理 | 决策可锚定 `commit_sha` 与相对路径，文件变更时确定性标出 `NEEDS_REVERIFY` 并保留原话可查（服务端 0 子进程） |
+| **无法追溯“当时谁这么定”** | 压缩摘要丢掉原话、来源身份与生效边界，改错后无从复盘 | 原话表 `turns` 只追加不改写，区分 `human_confirmed` / `assistant_checkpoint` 等来源，`[turn:<uuid>]` 支持 `get_source_turn` 与 `as_of` 回查 |
+| **并发覆盖与隐私黑盒** | 多代理并发写互相覆盖，或装完暗中传数据、烧 LLM 账单 | `expected_version` 乐观锁 + `external_event_id` 事务幂等；默认 100% 离线 SQLite BM25，用 `memweave doctor --json` 先查外发再授权 |
 
 ---
 
 ## 3 分钟零 Key 起步
 
-在 MemWeave 仓库激活 **Python 3.11+** 虚拟环境，执行 `python -m pip install -e .`。默认项目模式使用 SQLite 和 BM25，普通 CPU 即可运行。离线安装见[贡献指南](CONTRIBUTING.md)。
+在 MemWeave 仓库激活 **Python 3.11+** 虚拟环境，执行 `python -m pip install -e .` 即可完成基础安装（仅需 CPU 与 SQLite，离线安装见 [贡献指南](CONTRIBUTING.md)）。
 
-### 1. 让 Codex ↔ Antigravity 共享项目记忆
+**按你的使用场景直接选一条路线（前 3 种均无需自己写集成代码）：**
 
-切换到**业务项目根目录**，确保两端都能在 PATH 中找到 `memweave-mcp`。先预览，确认项目与配置后再执行第二行。
+| 你的目标 | 推荐路线 | 是否需要手动起服务 |
+| :--- | :--- | :---: |
+| **给 Codex / Antigravity / Cursor 插上共享项目记忆** | [方式 1 · 零配置 MCP 与 `memweave init`](#1-让-codex--antigravity-共享项目记忆无需手动启服务) | **不需要** |
+| **把本地记忆直接嵌进自己的 Python Agent / 脚本** | [方式 2 · 三行嵌入式 `MemWeaveClient.local`](#2-三行嵌入式-python-本地记忆零-http-端口) | **不需要** |
+| **在终端巡检 AI 记了什么、哪些决策因改代码失鲜** | [方式 3 · `memweave decisions` 与 `doctor` 巡检](#3-在终端核对项目决策与配置安全) | **不需要** |
+| **打开浏览器直观体验召回、版本与冲突演示** | [方式 4 · MemWeave Studio 控制台](#4-在浏览器里体验-memweave-studio) | 一条 `memweave` |
+
+### 1. 让 Codex ↔ Antigravity 共享项目记忆（无需手动启服务）
+
+1. 切换到你的**业务项目根目录**（确保两端都能在 `PATH` 中找到 `memweave-mcp`）。
+2. 先预览项目隔离库与配置，确认无误再写入：
 
 ```sh
 memweave init .
 memweave init . --apply
 ```
 
-第二行将项目目录固定到 `.codex/config.toml` 和 `.antigravity/mcp.json`，保留其他配置，遇到同名冲突会拒绝写入。按需将 JSON 导入 [Antigravity 的 MCP 设置](integrations/antigravity-plugin/README.md)，然后重载两端。生成的配置含本机路径，请留在本地。
-
-若客户端从项目根目录启动，也可直接粘贴下面的配置。客户端会通过 stdio 运行 `memweave-mcp --project . --agent-id antigravity`。另一端把代理名换成 `codex` 或 `cursor` 即可。
+- `--apply` 会安全合并 `.codex/config.toml` 与 `.antigravity/mcp.json`（保留你原有的其他 MCP 配置，遇同名冲突直接拒绝写入，绝不静默覆盖）。按需导入 [Antigravity MCP 设置](integrations/antigravity-plugin/README.md) 后重载两端即可；生成的配置含本机路径，请留在本地勿提交。
+- 如果客户端直接从项目根目录启动，也可以直接粘贴下面这段 5 行配置，让客户端以 stdio 运行 `memweave-mcp --project . --agent-id antigravity`（另一端把 `antigravity` 换成 `codex` 或 `cursor`）：
 
 ```json
 {
@@ -62,13 +71,12 @@ memweave init . --apply
 }
 ```
 
-两端指向同一实际目录即可共享项目库。MemWeave 自动复用该项目已验证的本地服务，或直接打开 SQLite WAL，无需手动启动服务。试着在 Antigravity 记录一条构建决策，再让 Codex 找回原话。Windows 用户也可双击 [Start MemWeave.cmd](<Start MemWeave.cmd>) 启动 Codex 集成。
+> [!NOTE]
+> **零手动启服务原理**：只要两端指向同一个实际项目目录，就自动共享同一份隔离项目库。`memweave-mcp --project .` 会优先复用该项目已验证的本地守护服务，否则直接以 SQLite WAL 模式打开同一数据库，随客户端启停。Windows 用户也可直接双击 [Start MemWeave.cmd](<Start MemWeave.cmd>) 启动 Codex 集成。
 
-## 用 Python 核对一次更正
+### 2. 三行嵌入式 Python 本地记忆（零 HTTP 端口）
 
-### 2. 三行嵌入本地记忆
-
-在空目录运行前三行，即可查询独立的演示库。运行[完整示例](tests/test_readme_examples_contract.py)，可以跨会话追踪 **Coral → Jade**。重复运行时，同一事件 ID 会复用已有记录。这里由调用方模拟 `src/build.py` 发生变化，`needs_reverify` 提醒你回查证据，当前决定仍是 Jade。
+开发自己的 Agent 或自动化脚本时，无需另开终端起 FastAPI 服务——在空目录运行前 3 行即可直接查询本地库；运行下面这段完整示例（已在 [契约测试](tests/test_readme_examples_contract.py) 中断网实跑），即可一次体验 **Coral → Jade 更正、事件幂等重放、`src/build.py` 改动触发 `needs_reverify`、`get_source_turn` 原话核对与 `as_of` 历史还原**：
 
 ```python
 from memweave import MemWeaveClient
@@ -105,21 +113,22 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
     print(history)
 ```
 
-离开 `with` 时会关闭本地库。示例不监听 HTTP 端口。`source_type` 记录调用方声明的来源，采纳决策前可按引用核对原话。
+> 离开 `with` 语句块会自动释放本地连接，全程不监听 HTTP 端口。`source_type` 记录调用方声明的来源角色，采纳决策前可随时沿引用核对原始发言。
 
-### 3. 在终端核对项目决策
+### 3. 在终端核对项目决策与配置安全
 
-项目写入决策后，在项目根目录运行两条只读命令。
+随时在项目根目录运行两条纯只读命令，一眼看清 AI 记了什么、哪些因代码改动需要重验、以及当前是否会有数据外发：
 
 ```sh
 memweave decisions --project . --verify
 memweave doctor
 ```
 
-用 `--slot pearl_build` 筛选，或用 `--json` 输出结构化结果。`OK` 表示已完成的检查通过，`NEEDS_REVERIFY` 会列出复核原因，`UNKNOWN` 表示证据不足。`memweave doctor --json` 可查配置来源与外发范围。回到 MemWeave 仓库运行 `python -B scripts/smoke_local.py --summary`，约 30 秒即可离线验货。
+- **决策核验状态**：`OK`（已完成的锚点检查通过）· `NEEDS_REVERIFY`（列出具体变动原因，如 `path_changed` / `file_missing` / `commit_moved`）· `UNKNOWN`（缺少足够 Git/哈希证据，不冒充通过）。支持 `--slot pearl_build` 筛选与 `--json` 输出。
+- **配置安检与 30 秒离线验货**：`memweave doctor --json` 逐项展示 15 项配置来源、本地缓存状态与 `data_egress` 外发清单；回到 MemWeave 仓库运行 `python -B scripts/smoke_local.py --summary` 可在独立临时目录 30 秒内完成全链路验货。
 
 <details>
-<summary>展开查看临时库的六步冒烟结果</summary>
+<summary><strong>展开查看 <code>smoke_local.py --summary</code> 六步离线验货输出（0 外联、0 写用户库）</strong></summary>
 
 ```text
 Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
@@ -132,14 +141,14 @@ Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_co
 
 </details>
 
-### 4. 在浏览器里体验 Studio
+### 4. 在浏览器里体验 MemWeave Studio
 
-在干净目录执行 `memweave`，访问 [MemWeave Studio](http://127.0.0.1:8000/)。默认配置使用 `fake` 演示模式，项目库保持独立。
+在干净目录运行 `memweave` 并打开 [MemWeave Studio](http://127.0.0.1:8000/) 即可零配置可视化试玩（默认进入 `fake` 演示模式，与你的项目隔离库互不干扰）。
 
 <details>
-<summary>多个进程共用本机 HTTP 服务</summary>
+<summary><strong>进阶：多进程共享独立本机 HTTP 服务</strong></summary>
 
-在干净目录中按所用终端选择一组命令，只监听本机回环地址。
+在干净目录启动仅监听回环地址的本地服务：
 
 ```sh
 # Bash / zsh
@@ -153,7 +162,7 @@ $env:MEMWEAVE_SQLITE_PATH = "pearl-demo.sqlite3"
 memweave --host 127.0.0.1 --port 8000
 ```
 
-其他进程用 `MemWeaveClient("http://127.0.0.1:8000")` 连接。`local` 模式下由应用生成回答，聊天和整理请求会返回 `503 local_mode_unsupported`。支持的模式见[预设指南](docs/LOCAL_PRESETS.md)。
+其他进程通过 `MemWeaveClient("http://127.0.0.1:8000")` 连接。`local` 模式下由应用自行生成回答，聊天与在线整理接口会返回 `503 local_mode_unsupported`；支持的运行模式与整理入口见 [七档预设指南](docs/LOCAL_PRESETS.md)。
 
 </details>
 

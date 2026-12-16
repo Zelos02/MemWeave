@@ -4,7 +4,7 @@
 
 ### Local-First Decision History & Verbatim Provenance for Coding Agents
 
-**Recover the latest correction across sessions · Revisit prior states with `as_of` · Verify exact words via `[turn:<uuid>]`**
+**Share project decisions across clients · Flag stale code anchors (`NEEDS_REVERIFY`) · Revisit history via `as_of` & `[turn:<uuid>]`**
 
 [简体中文](README.md) · **English**
 
@@ -14,11 +14,11 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
 [![MCP · 11 Tools · HTTP & stdio](https://img.shields.io/badge/MCP-11%20Tools%20%C2%B7%20HTTP%20%26%20stdio-a34b15.svg)](src/memweave/api/mcp_server.py)
 
-[Why MemWeave](#why-memweave) · [3-Minute Zero-Key Start](#three-minutes-zero-api-keys) · [Python Example](#verify-a-correction-with-python) · [Architecture & Egress](#architecture-and-retrieval-paths) · [Agent Integrations](#connect-your-coding-agents) · [Benchmarks & Cost](#historical-benchmarks-and-real-cost) · [Performance & Limits](#local-performance-and-deployment-boundaries)
+[Why MemWeave](#why-memweave) · [3-Minute Zero-Key Start](#three-minutes-zero-api-keys) · [Architecture & Egress](#architecture-and-retrieval-paths) · [Agent Integrations](#connect-your-coding-agents) · [Benchmarks & Cost](#historical-benchmarks-and-real-cost) · [Performance & Limits](#local-performance-and-deployment-boundaries)
 
 </div>
 
-> Yesterday your design session switched the build target from **`Coral`** to **`Jade`**. In a new session today, your coding agent should retrieve only **`Jade`** without stale contamination. When you need to audit what the project used last week, `as_of` should restore only **`Coral`**—and both answers trace straight back to the verbatim turns.
+> Yesterday in Antigravity you switched the build target from **`Coral`** to **`Jade`** and anchored it to `src/build.py`. Opening Codex today, your agent retrieves only **`Jade`** (and flags `NEEDS_REVERIFY` if `src/build.py` later changed). Need to audit last week's choice? `as_of` restores only **`Coral`**, with both answers tracing straight back to verbatim turns.
 
 ![Coral to Jade decision correction, concurrency guard and as_of audit](docs/assets/workflow_correction_en.png)
 
@@ -30,29 +30,38 @@ Generic chat summaries and plain vector RAG break down in real software maintena
 
 | Engineering Failure Mode | Typical Memory / RAG Breakdown | MemWeave's Verifiable Mechanism |
 | :--- | :--- | :--- |
-| **Stale decisions pollute new sessions** | Semantic search surfaces superseded plans; the agent codes against obsolete rules | Versioned slot chains (`ADD / UPDATE / RETRACT`) + obsolete-source guard; `current` returns only active state |
-| **No proof of why a choice was made** | Compressed summaries lose exact wording and effective timestamps | Append-only `turns` table with `[turn:<uuid>]` provenance, `get_source_turn` rechecks, and hard `as_of` time boundaries |
-| **Silent concurrent overwrites** | Parallel sessions or retries overwrite newer decisions with stale writes | `expected_version` optimistic locks + source sequence watermarks; stale writes return `REJECTED_STALE` and write to the audit log |
-| **Opaque privacy & hidden LLM bills** | Installing a memory layer silently uploads code or triggers paid extraction | Fully offline SQLite FTS5 BM25 by default (¥0 cost, 0 egress); run `memweave doctor --json` read-only to inspect sources, caches and egress before enabling models |
+| **Stale decisions pollute new sessions** | Semantic search surfaces superseded plans; the agent codes against obsolete rules | Versioned slot chains (`ADD / UPDATE / RETRACT`) + obsolete-source guard; `current` returns active state and flags superseded assertions by slot |
+| **Code changes outdate old memories** | Decisions drift after refactoring while the agent treats outdated assumptions as truth | Decisions anchor to `commit_sha` and relative paths; changed files deterministically surface `NEEDS_REVERIFY` without running server-side Git |
+| **No proof of who decided what & when** | Compressed summaries lose exact wording, source identity and effective timestamps | Append-only `turns` table separates `human_confirmed` vs `assistant_checkpoint` provenance with `[turn:<uuid>]` rechecks and hard `as_of` boundaries |
+| **Silent overwrites & opaque privacy** | Parallel agents overwrite newer choices, or tools silently upload code and burn tokens | `expected_version` locks + transactional `external_event_id` idempotency; 100% offline SQLite BM25 by default with read-only `memweave doctor --json` |
 
 ---
 
 ## Three Minutes, Zero API Keys
 
-Activate a **Python 3.11+** environment in the MemWeave checkout and run `python -m pip install -e .`. The default project setup uses SQLite and BM25 on CPU. See [Contributing](CONTRIBUTING.md) for offline installation.
+Activate a **Python 3.11+** virtual environment in the MemWeave checkout and run `python -m pip install -e .` (CPU + SQLite only; see [Contributing](CONTRIBUTING.md) for air-gapped wheelhouse installs).
 
-### 1. Share a project between Codex ↔ Antigravity
+**Pick the workflow that matches how you work (the first three require zero integration code):**
 
-Switch to your **project root**. Make sure both editors can find `memweave-mcp` on their PATH. Preview the registrations, then apply them if they look right.
+| Your Goal | Recommended Path | Manual Server Needed? |
+| :--- | :--- | :---: |
+| **Give Codex / Antigravity / Cursor shared project memory** | [1. Zero-server MCP & `memweave init`](#1-share-a-project-between-codex--antigravity-no-manual-server) | **No** |
+| **Embed local memory directly in your Python agent or script** | [2. Three-line embedded `MemWeaveClient.local`](#2-embed-local-memory-in-three-lines-no-http-port) | **No** |
+| **Audit recorded decisions and stale code anchors from CLI** | [3. `memweave decisions` & `doctor` checks](#3-review-project-decisions-and-egress-from-the-terminal) | **No** |
+| **Explore recall, versioning and conflicts in a web UI** | [4. MemWeave Studio console](#4-explore-memweave-studio-in-the-browser) | Single `memweave` |
+
+### 1. Share a Project Between Codex ↔ Antigravity (No Manual Server)
+
+1. Change into your **target project root** (make sure `memweave-mcp` is on `PATH` for both clients).
+2. Preview the isolated database and client registrations first, then apply:
 
 ```sh
 memweave init .
 memweave init . --apply
 ```
 
-The second command pins the project directory in `.codex/config.toml` and `.antigravity/mcp.json`. It preserves unrelated entries and refuses conflicting registrations. Import the JSON into your [Antigravity MCP settings](integrations/antigravity-plugin/README.md) if needed, then reload both clients. Keep machine-specific paths private.
-
-For a host that starts in the project root, paste this configuration. The host runs `memweave-mcp --project . --agent-id antigravity` over stdio. Use `codex` or `cursor` for the other client's agent ID.
+- `--apply` safely merges `.codex/config.toml` and `.antigravity/mcp.json` (preserving unrelated MCP servers and rejecting conflicting registrations). Import the JSON into your [Antigravity MCP settings](integrations/antigravity-plugin/README.md) if required and reload both clients; keep machine-specific paths local.
+- For hosts that start in the project root, paste this 5-line snippet to run `memweave-mcp --project . --agent-id antigravity` over stdio (swap `antigravity` for `codex` or `cursor` on the other host):
 
 ```json
 {
@@ -62,13 +71,12 @@ For a host that starts in the project root, paste this configuration. The host r
 }
 ```
 
-The same resolved directory shares a project database. MemWeave reuses a healthy local project service or opens SQLite in WAL mode directly. No separate terminal is needed. Try recording a build decision in Antigravity and asking Codex for its source. Windows users can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
+> [!NOTE]
+> **How zero-server sharing works**: Pointing both clients at the same resolved project directory shares one isolated SQLite store. `memweave-mcp --project .` reuses a verified local project daemon if running, or opens the SQLite WAL database directly—no separate terminal required. On Windows, you can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
 
-## Verify a Correction with Python
+### 2. Embed Local Memory in Three Lines (No HTTP Port)
 
-### 2. Embed local memory in three lines
-
-Run the first three lines in a clean directory to query a separate demo database. Run the [full example](tests/test_readme_examples_contract.py) to follow **Coral → Jade** across sessions. Stable event IDs make retries safe. The caller supplies a simulated change to `src/build.py`. A `needs_reverify` flag asks you to check the evidence and leaves Jade in place.
+Building your own Python agent or script? No need to run a separate FastAPI server—run the first 3 lines in an empty directory to query a local store, or run the full example below (executed verbatim offline in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)) to trace **Coral → Jade corrections, idempotent retries, `needs_reverify` on `src/build.py` changes, `get_source_turn` rechecks and `as_of` snapshots**:
 
 ```python
 from memweave import MemWeaveClient
@@ -105,21 +113,22 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
     print(history)
 ```
 
-`with` closes the local database. The demo opens no HTTP listener. `source_type` describes who supplied a claim. Check the original turn before acting on it.
+> Exiting `with` cleanly closes the local database without opening an HTTP port. `source_type` records the caller-declared provenance—always verify critical decisions against their cited turns.
 
-### 3. Review project decisions from the terminal
+### 3. Review Project Decisions and Egress from the Terminal
 
-After saving a decision, run these read-only commands from the project root.
+Run two strictly read-only commands from your project root anytime to audit active decisions, stale code anchors and outbound data scopes:
 
 ```sh
 memweave decisions --project . --verify
 memweave doctor
 ```
 
-Use `--slot pearl_build` to filter or `--json` for automation. `OK` means the available checks passed. `NEEDS_REVERIFY` lists the reason, and `UNKNOWN` means the evidence is incomplete. `memweave doctor --json` shows configuration sources and data egress. For a 30-second offline check, run `python -B scripts/smoke_local.py --summary` in the MemWeave checkout.
+- **Verification statuses**: `OK` (all available anchor checks passed) · `NEEDS_REVERIFY` (lists exact reasons such as `path_changed`, `file_missing` or `commit_moved`) · `UNKNOWN` (insufficient Git/hash evidence—never reported as `OK`). Filter with `--slot pearl_build` or add `--json` for scripts.
+- **Pre-flight audit & 30-second smoke test**: `memweave doctor --json` inspects 15 setting sources, local caches and `data_egress`; from the MemWeave checkout, run `python -B scripts/smoke_local.py --summary` for a 30-second offline end-to-end check.
 
 <details>
-<summary>Six steps in a temporary database</summary>
+<summary><strong>Preview six-step output from <code>smoke_local.py --summary</code> (0 network, temporary DB)</strong></summary>
 
 ```text
 Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
@@ -132,14 +141,14 @@ Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_co
 
 </details>
 
-### 4. Explore Studio in the browser
+### 4. Explore MemWeave Studio in the Browser
 
-Run `memweave` in a clean directory and open [MemWeave Studio](http://127.0.0.1:8000/). With default settings, Studio uses the `fake` demo. The project database stays separate.
+Run `memweave` in a clean directory and open [MemWeave Studio](http://127.0.0.1:8000/) for a zero-config interactive demo (defaults to `fake` demo mode without touching project stores).
 
 <details>
-<summary>Share a local HTTP service across processes</summary>
+<summary><strong>Advanced: Share a standalone loopback HTTP server across processes</strong></summary>
 
-Choose one shell in a clean directory. Keep the server on loopback.
+Start a loopback-only local server in a clean directory:
 
 ```sh
 # Bash / zsh
@@ -153,7 +162,7 @@ $env:MEMWEAVE_SQLITE_PATH = "pearl-demo.sqlite3"
 memweave --host 127.0.0.1 --port 8000
 ```
 
-Connect with `MemWeaveClient("http://127.0.0.1:8000")`. In `local` mode your application generates the answer. Chat and consolidation requests return `503 local_mode_unsupported`. See the [preset guide](docs/LOCAL_PRESETS.md) for supported modes.
+Connect from other processes with `MemWeaveClient("http://127.0.0.1:8000")`. In `local` mode your application generates answers—chat and consolidation endpoints return `503 local_mode_unsupported`. See the [preset guide](docs/LOCAL_PRESETS.md) for supported modes.
 
 </details>
 
