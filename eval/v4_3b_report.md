@@ -177,6 +177,6 @@ DeepSeek 实报 136,456 / 150,000 Token，150 笔厂商请求均有回执，发�
 
 G3、G4 前台超限，G5 因预算拦截缺少 8 题，两路开关维持默认关闭。
 
-[厂商实报流水](../data/benchmarks/v4_3b_live_state/provider_ledger.jsonl)
+厂商实报流水仅在本地保存（`../data/benchmarks/v4_3b_live_state/provider_ledger.jsonl`）
 
 [四闸证据、逐题结果与六闸裁决](v4_3b_results.json)

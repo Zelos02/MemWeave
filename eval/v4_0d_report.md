@@ -111,4 +111,4 @@ DeepSeek 共实报 **306,136 / 320,000 Token**，余 13,864 Token，低于下一
 
 SHA-256 前后匹配 **183/183**，变更与缺失均为 0。保护范围沿用 v4.0c 的 181 个文件，并加入 v4.0c 报告和影子结果。
 
-[真机逐题结果、部分整理检查点和完整计费](v4_0d_live_results.json) · [厂商请求流水](../data/benchmarks/v4_0d_live_state/provider_ledger.jsonl)
+[真机逐题结果、部分整理检查点和完整计费](v4_0d_live_results.json) · 厂商请求流水仅在本地保存（`../data/benchmarks/v4_0d_live_state/provider_ledger.jsonl`）

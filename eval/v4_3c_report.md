@@ -118,6 +118,6 @@ v4.3 复用的 24 道自研真机历史账本为 Chat 69,635、整理 20,148、J
 
 v4.3c 按题累加所有 Chat 提示和生成的厂商实报 Token，单列 Judge、整理、Embedding 和 Rerank。上述公开值来自不同题集、模型、聚合统计与请求边界，只供阈值校准时参考。
 
-[本轮厂商回执流水](../data/benchmarks/v4_3c_live_state/provider_ledger.jsonl)
+本轮厂商回执流水仅在本地保存（`../data/benchmarks/v4_3c_live_state/provider_ledger.jsonl`）
 
 [验收 JSON 与逐题原始证据](v4_3c_results.json)

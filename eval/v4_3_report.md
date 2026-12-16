@@ -117,7 +117,7 @@ Stage 1 SHA-256 匹配 266/266，变更 0、缺失 0、不可读 0。 异常新�
 
 本轮不满足切换条件，默认开关维持 `false`，转正后复验未触发。
 
-[厂商实报流水](../data/benchmarks/v4_3_live_state/provider_ledger.jsonl)
+厂商实报流水仅在本地保存（`../data/benchmarks/v4_3_live_state/provider_ledger.jsonl`）
 
 ## v4.4 产品化建议
 

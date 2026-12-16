@@ -112,4 +112,4 @@ DeepSeek 实报 **354,318 / 360,000 Token**。余额 5,682 Token，低于下一�
 
 运行前后 SHA-256 **196/196** 匹配，零变更、零缺失。保护范围包含 `.env`、旧缓存权威文件、冻结清单及 v4.0d 既有报告和请求账本。
 
-[真机逐题结果、成对比较、QA 缺口及计费](v4_0e_live_results.json) · [本轮厂商请求流水](../data/benchmarks/v4_0e_live_state/provider_ledger.jsonl)
+[真机逐题结果、成对比较、QA 缺口及计费](v4_0e_live_results.json) · 本轮厂商请求流水仅在本地保存（`../data/benchmarks/v4_0e_live_state/provider_ledger.jsonl`）

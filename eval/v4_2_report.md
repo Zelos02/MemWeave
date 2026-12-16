@@ -89,7 +89,7 @@ Stage 1 SHA-256 匹配 260/260，变更 0、缺失 0、不可读 0。 异常新�
 
 任务结束复核 SHA-256 匹配 260/260，变更 0、缺失 0、不可读 0。 异常新增 0。 清单摘要 `8282f787f0abbf5ddaf13611b9649ab39a8668299d96ae145aa1766842e5178c`。
 
-[实计路由流水](../data/benchmarks/v4_2_live_state/provider_ledger.jsonl)
+实计路由流水仅在本地保存（`../data/benchmarks/v4_2_live_state/provider_ledger.jsonl`）
 
 ## v4.3 整理费用测算
 
