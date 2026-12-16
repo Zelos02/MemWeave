@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.10.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.11.0-2055a0.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -39,16 +39,87 @@
 
 ## 3 分钟零 Key 起步
 
-在仓库根目录激活干净的 **Python 3.11+** 虚拟环境。基础路径只依赖 CPU 与单文件 SQLite，**无需模型密钥、Docker 或云账号**（离线安装请先备齐本地依赖与构建工具，见 [贡献指南](CONTRIBUTING.md)）：
+在 MemWeave 仓库激活 **Python 3.11+** 虚拟环境，执行 `python -m pip install -e .`。默认项目模式使用 SQLite 和 BM25，普通 CPU 即可运行。离线安装见[贡献指南](CONTRIBUTING.md)。
+
+### 1. 让 Codex ↔ Antigravity 共享项目记忆
+
+切换到**业务项目根目录**，确保两端都能在 PATH 中找到 `memweave-mcp`。先预览，确认项目与配置后再执行第二行。
 
 ```sh
-python -m pip install -e .
-python -B scripts/smoke_local.py --summary
+memweave init .
+memweave init . --apply
+```
+
+第二行将项目目录固定到 `.codex/config.toml` 和 `.antigravity/mcp.json`，保留其他配置，遇到同名冲突会拒绝写入。按需将 JSON 导入 [Antigravity 的 MCP 设置](integrations/antigravity-plugin/README.md)，然后重载两端。生成的配置含本机路径，请留在本地。
+
+若客户端从项目根目录启动，也可直接粘贴下面的配置。客户端会通过 stdio 运行 `memweave-mcp --project . --agent-id antigravity`。另一端把代理名换成 `codex` 或 `cursor` 即可。
+
+```json
+{
+  "mcpServers": {
+    "memweave": {"command": "memweave-mcp", "args": ["--project", ".", "--agent-id", "antigravity"]}
+  }
+}
+```
+
+两端指向同一实际目录即可共享项目库。MemWeave 自动复用该项目已验证的本地服务，或直接打开 SQLite WAL，无需手动启动服务。试着在 Antigravity 记录一条构建决策，再让 Codex 找回原话。Windows 用户也可双击 [Start MemWeave.cmd](<Start MemWeave.cmd>) 启动 Codex 集成。
+
+## 用 Python 核对一次更正
+
+### 2. 三行嵌入本地记忆
+
+在空目录运行前三行，即可查询独立的演示库。运行[完整示例](tests/test_readme_examples_contract.py)，可以跨会话追踪 **Coral → Jade**。重复运行时，同一事件 ID 会复用已有记录。这里由调用方模拟 `src/build.py` 发生变化，`needs_reverify` 提醒你回查证据，当前决定仍是 Jade。
+
+```python
+from memweave import MemWeaveClient
+with MemWeaveClient.local("pearl-demo.sqlite3") as client:
+    print(client.recall_context(client.default_scope, "pearlmarker")["context_markdown"])
+
+    write = client.default_scope
+    read = dict(write, session_id="build")
+    decision = dict(memory_type="decision", slot_key="pearl_build",
+                    code_anchors={"paths": ["src/build.py"]})
+    first = client.ingest_agent_event(
+        write, "pearlmarker uses Coral.", **decision, value="Coral",
+        source_type="human_confirmed", external_event_id="pearl-coral",
+    )
+    corrected = client.ingest_agent_event(
+        write, "pearlmarker uses Jade.", **decision, value="Jade", expected_version=1,
+        source_type="assistant_checkpoint", external_event_id="pearl-jade",
+    )
+    assert corrected["memory"]["version"] == 2
+
+    packet = client.recall_context(read, "pearlmarker", changed_paths=["src/build.py"])
+    current = packet["context_markdown"]
+    assert "Jade" in current and "Coral" not in current
+    assert packet["needs_reverify"] and "path_changed:src/build.py" in packet["reasons"]
+    source = client.get_source_turn(read, packet["citations"][0]["turn_id"])
+    assert source["content"] == "pearlmarker uses Jade."
+    print(current, source["source_type"], source["code_anchors"], sep="\n")
+
+    past = client.recall_context(
+        read, "pearlmarker", query_mode="as_of", as_of=first["memory"]["valid_from"]
+    )
+    history = past["context_markdown"]
+    assert "Coral" in history and "Jade" not in history
+    print(history)
+```
+
+离开 `with` 时会关闭本地库。示例不监听 HTTP 端口。`source_type` 记录调用方声明的来源，采纳决策前可按引用核对原话。
+
+### 3. 在终端核对项目决策
+
+项目写入决策后，在项目根目录运行两条只读命令。
+
+```sh
+memweave decisions --project . --verify
 memweave doctor
 ```
 
+用 `--slot pearl_build` 筛选，或用 `--json` 输出结构化结果。`OK` 表示已完成的检查通过，`NEEDS_REVERIFY` 会列出复核原因，`UNKNOWN` 表示证据不足。`memweave doctor --json` 可查配置来源与外发范围。回到 MemWeave 仓库运行 `python -B scripts/smoke_local.py --summary`，约 30 秒即可离线验货。
+
 <details>
-<summary><strong>查看 <code>smoke_local.py --summary</code> 真实 6 步终端输出（隔离实测约 9.5 秒，0 网络外联）</strong></summary>
+<summary>展开查看临时库的六步冒烟结果</summary>
 
 ```text
 Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
@@ -59,18 +130,16 @@ Step 5  Initial snapshot: Coral only, no Jade, as_of=true
 Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_constructors=0, lock_files=0, qdrant_files=0
 ```
 
-> 去掉 `--summary` 可输出完整结构化 JSON 供 CI 断言。演示全程在临时隔离目录自行启用 `MEMWEAVE_MODE=local`，不触碰你的 `.env` 或已有数据库。
-
 </details>
 
-> [!NOTE]
-> `memweave doctor` 为纯只读诊断（0 外联、0 建库、0 密钥打印）。未显式设置 `MEMWEAVE_MODE` 时默认显示 `fake` 演示模式；启用本地 SQLite 引擎请显式设置 `MEMWEAVE_MODE=local`，加 `--json` 可完整查看 15 项配置来源、预算、数据外发范围与只读库计数。
+### 4. 在浏览器里体验 Studio
 
----
+在干净目录执行 `memweave`，访问 [MemWeave Studio](http://127.0.0.1:8000/)。默认配置使用 `fake` 演示模式，项目库保持独立。
 
-## 用 Python 核对一次更正
+<details>
+<summary>多个进程共用本机 HTTP 服务</summary>
 
-在不含个人配置的空目录启动本机回环服务（数据库保留在当前目录）：
+在干净目录中按所用终端选择一组命令，只监听本机回环地址。
 
 ```sh
 # Bash / zsh
@@ -84,44 +153,9 @@ $env:MEMWEAVE_SQLITE_PATH = "pearl-demo.sqlite3"
 memweave --host 127.0.0.1 --port 8000
 ```
 
-在另一个终端用同一虚拟环境运行下面这段代码（本代码已纳入 [契约测试](tests/test_readme_examples_contract.py)，每次 CI 在断网 SQLite 环境下逐字实跑）：
+其他进程用 `MemWeaveClient("http://127.0.0.1:8000")` 连接。`local` 模式下由应用生成回答，聊天和整理请求会返回 `503 local_mode_unsupported`。支持的模式见[预设指南](docs/LOCAL_PRESETS.md)。
 
-```python
-from uuid import uuid4
-from memweave import MemWeaveClient
-
-task = dict(user_id="dev", project_id="pearl", task_id=uuid4().hex, agent_id="codex")
-write = dict(task, session_id="design")
-read = dict(task, session_id="build")
-
-with MemWeaveClient("http://127.0.0.1:8000") as client:
-    first = client.ingest_agent_event(
-        write, "pearlmarker uses Coral.", slot_key="pearl_build", value="Coral"
-    )
-    corrected = client.ingest_agent_event(
-        write, "pearlmarker uses Jade.", slot_key="pearl_build", value="Jade",
-        expected_version=1,
-    )
-    assert corrected["memory"]["version"] == 2
-
-    packet = client.recall_context(read, "pearlmarker")
-    current = packet["context_markdown"]
-    assert "Jade" in current and "Coral" not in current
-    ref = packet["citations"][0]["turn_id"]
-    source = client.get_source_turn(read, ref)
-    assert source["content"] == "pearlmarker uses Jade."
-    print(current, source["content"], sep="\n")
-
-    past = client.recall_context(
-        read, "pearlmarker", query_mode="as_of", as_of=first["memory"]["valid_from"]
-    )
-    history = past["context_markdown"]
-    assert "Coral" in history and "Jade" not in history
-    print(history)
-```
-
-> [!IMPORTANT]
-> **模式边界**：`local` 模式专注于写入、版本控制与检索，由你的应用或 Coding Agent 自行生成最终回答。`client.chat(...)` 和 `client.consolidate()` 仅供 `fake` / `openai` 服务端模式使用，在 `local` 模式下调用会返回 `503 local_mode_unsupported`。认知档的显式授权整理方式见 [七档预设与整理指南](docs/LOCAL_PRESETS.md)。
+</details>
 
 ---
 
@@ -159,7 +193,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 标准化插件包（已同步 `v0.10.0`） | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.11.0` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/)（离线白盒演示台）、[OpenAPI 文档](http://127.0.0.1:8000/docs) 与 `POST /mcp`；命令行 `memweave-mcp` 提供 stdio 传输。两条传输共享 **11 个工具**，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -187,7 +221,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 
 ## 历史基准与真实成本账
 
-> 以下均为 `v0.9` 系列冻结实验（`v0.10.0` 专注本地工程止血与回归，未重跑云端问答）。各实验组内采用同场阅读器与裁判，历史配置与当前预设有差异；完整方法、统计检验与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
+> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 和 `v0.11.0` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
 
 ### 1. LongMemEval-S 未见 50 题（10 万 Token 长历史）
 
@@ -218,9 +252,9 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 | 维度 | 实测结果与明确边界 |
 | :--- | :--- |
 | **单机热查延迟** | CPU E5 混合检索 + 认知离线档，10k 原话热查 P95：Auto **`52.2 ms`**、MCP **`84.6 ms`**（各预热 10 次、测 80 次）；另一项独立 SQLite 合成库（3,600 活跃槽 / 2,100 历史版本）旧槽筛选 P95 **`43.8 ms`**（预热 8 次、测 60 次）。两项为不同单机负载，**不承诺并发 QPS SLA**。 |
-| **3 分钟零 Key 实测** | 全新隔离目录（预置依赖，不含首次联网下载），完成 venv + editable 安装 + `memweave doctor` + 6 步冒烟 + 真实服务 SDK 启停共 **`19.934 s`**（≤ 180 s 门槛，0 外联）。 |
+| **3 分钟零 Key 实测** | `v0.10.0` 在全新隔离目录（预置依赖，不含首次联网下载），完成 venv + editable 安装 + `memweave doctor` + 6 步冒烟 + 真实服务 SDK 启停共 **`19.934 s`**（≤ 180 s 门槛，0 外联）。 |
 | **后端与安全边界** | `MEMWEAVE_MODE=local` 及 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。默认面向可信本机隔离库，勿暴露未鉴权端口；互不信任的多人共享部署前须补齐身份-作用域绑定与保留/清除策略（见 [SECURITY.md](SECURITY.md)）。 |
-| **CI 与本地验收边界** | [公开 GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础 SQLite/Qdrant、许可证/版本一致性及 Docker PostgreSQL 16 + `pgvector` 对等测试（含 57 项显式 `postgres` 用例）；含 ONNX + `sqlite-vec` 的 `local-embed` 扩展全量矩阵（`1,189` 通过、默认 BM25 `648/648` 逐字节一致）在本地隔离环境执行。 |
+| **CI 与本地验收边界** | [公开 GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础 SQLite/Qdrant、许可证与版本校验、Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 全量矩阵各通过 `1,234/1,234` 项，均含 61 项显式 `postgres` 用例。默认 BM25 `648/648` 包与基线逐字节一致。 |
 
 ---
 

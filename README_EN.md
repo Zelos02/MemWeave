@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.10.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.11.0-2055a0.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -39,16 +39,87 @@ Generic chat summaries and plain vector RAG break down in real software maintena
 
 ## Three Minutes, Zero API Keys
 
-Start from the repository root in a clean **Python 3.11+** virtual environment. The core demo runs on CPU and single-file SQLite—**no model key, Docker or cloud account required** (for air-gapped installs, stage wheels and build tools first as described in [Contributing](CONTRIBUTING.md)):
+Activate a **Python 3.11+** environment in the MemWeave checkout and run `python -m pip install -e .`. The default project setup uses SQLite and BM25 on CPU. See [Contributing](CONTRIBUTING.md) for offline installation.
+
+### 1. Share a project between Codex ↔ Antigravity
+
+Switch to your **project root**. Make sure both editors can find `memweave-mcp` on their PATH. Preview the registrations, then apply them if they look right.
 
 ```sh
-python -m pip install -e .
-python -B scripts/smoke_local.py --summary
+memweave init .
+memweave init . --apply
+```
+
+The second command pins the project directory in `.codex/config.toml` and `.antigravity/mcp.json`. It preserves unrelated entries and refuses conflicting registrations. Import the JSON into your [Antigravity MCP settings](integrations/antigravity-plugin/README.md) if needed, then reload both clients. Keep machine-specific paths private.
+
+For a host that starts in the project root, paste this configuration. The host runs `memweave-mcp --project . --agent-id antigravity` over stdio. Use `codex` or `cursor` for the other client's agent ID.
+
+```json
+{
+  "mcpServers": {
+    "memweave": {"command": "memweave-mcp", "args": ["--project", ".", "--agent-id", "antigravity"]}
+  }
+}
+```
+
+The same resolved directory shares a project database. MemWeave reuses a healthy local project service or opens SQLite in WAL mode directly. No separate terminal is needed. Try recording a build decision in Antigravity and asking Codex for its source. Windows users can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
+
+## Verify a Correction with Python
+
+### 2. Embed local memory in three lines
+
+Run the first three lines in a clean directory to query a separate demo database. Run the [full example](tests/test_readme_examples_contract.py) to follow **Coral → Jade** across sessions. Stable event IDs make retries safe. The caller supplies a simulated change to `src/build.py`. A `needs_reverify` flag asks you to check the evidence and leaves Jade in place.
+
+```python
+from memweave import MemWeaveClient
+with MemWeaveClient.local("pearl-demo.sqlite3") as client:
+    print(client.recall_context(client.default_scope, "pearlmarker")["context_markdown"])
+
+    write = client.default_scope
+    read = dict(write, session_id="build")
+    decision = dict(memory_type="decision", slot_key="pearl_build",
+                    code_anchors={"paths": ["src/build.py"]})
+    first = client.ingest_agent_event(
+        write, "pearlmarker uses Coral.", **decision, value="Coral",
+        source_type="human_confirmed", external_event_id="pearl-coral",
+    )
+    corrected = client.ingest_agent_event(
+        write, "pearlmarker uses Jade.", **decision, value="Jade", expected_version=1,
+        source_type="assistant_checkpoint", external_event_id="pearl-jade",
+    )
+    assert corrected["memory"]["version"] == 2
+
+    packet = client.recall_context(read, "pearlmarker", changed_paths=["src/build.py"])
+    current = packet["context_markdown"]
+    assert "Jade" in current and "Coral" not in current
+    assert packet["needs_reverify"] and "path_changed:src/build.py" in packet["reasons"]
+    source = client.get_source_turn(read, packet["citations"][0]["turn_id"])
+    assert source["content"] == "pearlmarker uses Jade."
+    print(current, source["source_type"], source["code_anchors"], sep="\n")
+
+    past = client.recall_context(
+        read, "pearlmarker", query_mode="as_of", as_of=first["memory"]["valid_from"]
+    )
+    history = past["context_markdown"]
+    assert "Coral" in history and "Jade" not in history
+    print(history)
+```
+
+`with` closes the local database. The demo opens no HTTP listener. `source_type` describes who supplied a claim. Check the original turn before acting on it.
+
+### 3. Review project decisions from the terminal
+
+After saving a decision, run these read-only commands from the project root.
+
+```sh
+memweave decisions --project . --verify
 memweave doctor
 ```
 
+Use `--slot pearl_build` to filter or `--json` for automation. `OK` means the available checks passed. `NEEDS_REVERIFY` lists the reason, and `UNKNOWN` means the evidence is incomplete. `memweave doctor --json` shows configuration sources and data egress. For a 30-second offline check, run `python -B scripts/smoke_local.py --summary` in the MemWeave checkout.
+
 <details>
-<summary><strong>Preview real 6-step output from <code>smoke_local.py --summary</code> (~9.5 s isolated, 0 network calls)</strong></summary>
+<summary>Six steps in a temporary database</summary>
 
 ```text
 Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
@@ -59,18 +130,16 @@ Step 5  Initial snapshot: Coral only, no Jade, as_of=true
 Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_constructors=0, lock_files=0, qdrant_files=0
 ```
 
-> Omit `--summary` for structured JSON suitable for CI assertions. The smoke test sets `MEMWEAVE_MODE=local` inside a temporary directory and leaves your personal `.env` and databases untouched.
-
 </details>
 
-> [!NOTE]
-> `memweave doctor` is strictly read-only (0 network calls, 0 file/DB writes, 0 credential leakage). With no `MEMWEAVE_MODE` configured, it reports the `fake` demo mode; set `MEMWEAVE_MODE=local` for offline SQLite retrieval. Pass `--json` to audit all 15 setting sources, budgets, outbound data scopes and read-only SQLite counts.
+### 4. Explore Studio in the browser
 
----
+Run `memweave` in a clean directory and open [MemWeave Studio](http://127.0.0.1:8000/). With default settings, Studio uses the `fake` demo. The project database stays separate.
 
-## Verify a Correction with Python
+<details>
+<summary>Share a local HTTP service across processes</summary>
 
-Start a loopback local service in an empty directory without personal configuration (the demo database stays in that folder):
+Choose one shell in a clean directory. Keep the server on loopback.
 
 ```sh
 # Bash / zsh
@@ -84,44 +153,9 @@ $env:MEMWEAVE_SQLITE_PATH = "pearl-demo.sqlite3"
 memweave --host 127.0.0.1 --port 8000
 ```
 
-Run the following script in a second terminal using the same virtual environment (executed verbatim against offline SQLite in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)):
+Connect with `MemWeaveClient("http://127.0.0.1:8000")`. In `local` mode your application generates the answer. Chat and consolidation requests return `503 local_mode_unsupported`. See the [preset guide](docs/LOCAL_PRESETS.md) for supported modes.
 
-```python
-from uuid import uuid4
-from memweave import MemWeaveClient
-
-task = dict(user_id="dev", project_id="pearl", task_id=uuid4().hex, agent_id="codex")
-write = dict(task, session_id="design")
-read = dict(task, session_id="build")
-
-with MemWeaveClient("http://127.0.0.1:8000") as client:
-    first = client.ingest_agent_event(
-        write, "pearlmarker uses Coral.", slot_key="pearl_build", value="Coral"
-    )
-    corrected = client.ingest_agent_event(
-        write, "pearlmarker uses Jade.", slot_key="pearl_build", value="Jade",
-        expected_version=1,
-    )
-    assert corrected["memory"]["version"] == 2
-
-    packet = client.recall_context(read, "pearlmarker")
-    current = packet["context_markdown"]
-    assert "Jade" in current and "Coral" not in current
-    ref = packet["citations"][0]["turn_id"]
-    source = client.get_source_turn(read, ref)
-    assert source["content"] == "pearlmarker uses Jade."
-    print(current, source["content"], sep="\n")
-
-    past = client.recall_context(
-        read, "pearlmarker", query_mode="as_of", as_of=first["memory"]["valid_from"]
-    )
-    history = past["context_markdown"]
-    assert "Coral" in history and "Jade" not in history
-    print(history)
-```
-
-> [!IMPORTANT]
-> **Mode boundary**: In `local` mode, MemWeave handles authoritative writes, versioning and retrieval while your application or coding agent generates the final reply. `client.chat(...)` and `client.consolidate()` are only available on `fake` / `openai` servers and return `503 local_mode_unsupported` in `local`. See the [preset guide](docs/LOCAL_PRESETS.md) for explicitly authorized cognitive consolidation.
+</details>
 
 ---
 
@@ -159,7 +193,7 @@ Attach MemWeave to your existing agent via MCP or project hooks without switchin
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated project DB + resilient Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Packaged plugin bundle (synced to `v0.10.0`) | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.11.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white-box console), [OpenAPI docs](http://127.0.0.1:8000/docs) and `POST /mcp`; run `memweave-mcp` for stdio transport. Both transports share **11 tools** and support MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
@@ -187,7 +221,7 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 
 ## Historical Benchmarks and Real Cost
 
-> These are frozen `v0.9` evaluations (`v0.10.0` ran local engineering regression only without repeating cloud benchmarks). Each experiment shared a common reader and judge across arms; historical configurations differ from today's presets. See [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md) for full methodology, statistical intervals and limits.
+> The blind evaluations below are frozen `v0.9` results. Neither `v0.10.0` nor `v0.11.0` reran cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
 
 ### 1. LongMemEval-S · 50 Unseen Questions (100k-Token History)
 
@@ -218,9 +252,9 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 | Area | Measured Results & Explicit Boundaries |
 | :--- | :--- |
 | **Single-Host Warm Latency** | CPU E5 hybrid + offline cognitive retrieval on 10k turns: Auto **`52.2 ms`**, MCP **`84.6 ms`** P95 (10 warm-ups, 80 runs each). A separate synthetic SQLite benchmark (3,600 active slots, 2,100 historical versions) measured **`43.8 ms`** P95 for prior-slot selection (8 warm-ups, 60 runs). Single-host measurements only—**not a concurrent QPS SLA**. |
-| **Zero-Key Onboarding Timing** | Isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live server SDK round-trip completed in **`19.934 s`** (≤ 180 s gate, 0 egress). |
+| **Zero-Key Onboarding Timing** | `v0.10.0` measurement in an isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live server SDK round-trip completed in **`19.934 s`** (≤ 180 s gate, 0 egress). |
 | **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Designed primarily for a trusted local machine with an isolated project DB—keep unauthenticated ports private, and bind identities to scopes with retention/erasure policies before shared multi-user deployment (see [SECURITY.md](SECURITY.md)). |
-| **CI vs Local Suite Scope** | [Public GitHub Actions](.github/workflows/ci.yml) runs Python 3.11–3.13 basic SQLite/Qdrant, license/version parity and Docker PostgreSQL 16 + `pgvector` parity (57 explicit `postgres` cases). The extended `local-embed` suite with ONNX + `sqlite-vec` (`1,189` passed, BM25 `648/648` byte-identical) runs in local isolation. |
+| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license and version checks, and Docker PostgreSQL 16 with `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests, including 61 explicit `postgres` cases. All `648/648` default BM25 outputs matched the baseline byte for byte. |
 
 ---
 

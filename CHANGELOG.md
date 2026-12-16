@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.11.0] - 2026-12-16
+
+- **决策溯源**。SQLite 和 PostgreSQL 16 新增 `turn_provenance`、`memory_code_anchors` 两张附表及索引，保留原表结构。`source_type` 标明来源，存量记录缺少来源时返回 `unknown`，Codex 检查点标为 `assistant_checkpoint`。可选的 `event_time` 记录事件发生时间。同一任务内重复提交相同 `external_event_id` 时，事务内复用首次写入结果。原话中只有部分断言过期时，按槽位标注冲突。
+- **代码核验**。客户端 `git_probe` 只读采集提交和工作区变更。服务端根据传入的状态与锚点确定 `needs_reverify` 及原因，不启动 Git 子进程。核验结果区分 `OK`、`NEEDS_REVERIFY` 和 `UNKNOWN`，证据不足时保留原决定并标为未知。
+- **Codex ↔ Antigravity**。`project_runtime` 统一项目标识与本地库位置。`memweave-mcp --project <dir>` 自动复用同项目、同模式的健康本机服务，也可直接连接项目 SQLite WAL 库。`memweave init` 默认预览，`--apply` 按文件原子合并配置，遇到同名冲突时拒绝写入。
+- **嵌入与命令行**。三行 Python 即可通过 `MemWeaveClient.local(...)` 在进程内使用 SQLite，退出 `with` 时释放资源。`memweave decisions [--project DIR | --db-path PATH] [--slot SLOT] [--verify] [--json]` 只读列出活跃决策。`--verify` 需要项目目录，默认使用当前目录。
+- **本地验收**。M1 的 `local-embed` 扩展与 Docker PostgreSQL 16 + `pgvector` 全量矩阵各通过 `1,234/1,234` 项。空预设 SQLite BM25 的 `648/648` 包与基线逐字节一致。`v0.11.0` 未重跑云端问答，历史盲测归属 `v0.9`，`19.934 s` 的零密钥上手计时归属 `v0.10.0`。
+
 ## [0.10.0] - 2026-12-16
 
 - 根许可证为 Apache-2.0，新增贡献和安全报告说明。Python 分发包、运行时与插件同步版本，CI 校验许可证和版本。
