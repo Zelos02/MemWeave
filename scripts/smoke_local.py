@@ -147,7 +147,7 @@ def isolated(script, args=(), *, strict=True):
         return data
 
 
-def exercise():
+def exercise(*, include_source=False):
     import sqlite3
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -256,6 +256,8 @@ def exercise():
                      for t in ("consolidation_jobs", "turns", "turns_fts", "entity_edges", "temporal_spans")}
             assert stats["turns"] == stats["turns_fts"] and not stats["consolidation_jobs"]
             assert stats["entity_edges"] and stats["temporal_spans"]
+        if include_source:
+            stats["verified_turn"] = current["turn_id"]
         return dict(mode="local", cold_restart=True, startup_contenders=3, race_winners=1,
                     stale_rejections=4, exact_rechecks=len(refs), source_errors=0,
                     isolation=["tenant", "user", "project", "task", "session window"], as_of=True,
@@ -268,7 +270,21 @@ def exercise():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--summary", action="store_true", help="Show the six verified steps")
     args = parser.parse_args()
     if not __debug__:
         raise SystemExit("Run without -O so all checks are active.")
-    print(json.dumps(exercise() if args.child else isolated(__file__), indent=2))
+    result = (exercise(include_source=args.summary) if args.child else
+              isolated(__file__, ("--summary",) if args.summary else ()))
+    if args.summary and not args.child:
+        print("Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1")
+        print("Step 2  REJECTED_STALE, 4 concurrent writers,"
+              f" race_winners={result['race_winners']}, stale_rejections={result['stale_rejections']}")
+        print(f"Step 3  Stop and restart the service, cold_restart={json.dumps(result['cold_restart'])}")
+        print("Step 4  New session: Jade only, no Coral or cross-task data."
+              f" Verbatim [turn:{result['verified_turn']}] checks={result['exact_rechecks']}, source_errors={result['source_errors']}")
+        print(f"Step 5  Initial snapshot: Coral only, no Jade, as_of={json.dumps(result['as_of'])}")
+        fields = ("external_requests", "guard_violations", "forbidden_constructors", "lock_files", "qdrant_files")
+        print("Step 6  Offline isolation: " + ", ".join(f"{k}={result[k]}" for k in fields))
+    else:
+        print(json.dumps(result, indent=2))
