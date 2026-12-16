@@ -4,6 +4,10 @@
 .env.*.local
 !.env.example
 
+# Codex registration generated for this checkout by Start MemWeave.cmd
+.codex/config.toml
+.codex/memweave.disabled
+
 # Local virtual environments
 .venv/
 venv/
@@ -39,7 +43,9 @@ dist/
 Thumbs.db
 eval/memweave_v3_3_gemini_review_prompt.txt
 
-# Local defense slides, scripts & internal handbooks (keep only docs/assets/ on GitHub)
+# Keep internal briefs and experiment drafts local.
 docs/*
 !docs/assets/
 !docs/assets/**
+!docs/LOCAL_PRESETS.md
+!docs/BENCHMARKS_V09.md

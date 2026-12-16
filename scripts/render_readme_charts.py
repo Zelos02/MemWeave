@@ -1,4 +1,4 @@
-"""Render high-DPI architecture and benchmark charts for MemWeave v0.5.4 README."""
+"""Render high-DPI architecture, benchmark, and performance charts for MemWeave v0.9.0 README."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import numpy as np
 OUT_DIR = Path("docs/assets")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "Segoe UI", "DejaVu Sans"]
+plt.rcParams["font.sans-serif"] = ["Segoe UI", "DejaVu Sans", "Arial"]
 plt.rcParams["axes.unicode_minus"] = False
 
-# Refined executive palette
+# Executive light palette
 BG = "#FFFFFF"
 PANEL_BG = "#F8FAFC"
 BORDER = "#CBD5E1"
@@ -25,294 +25,389 @@ GRID = "#E2E8F0"
 TEXT_DARK = "#0F172A"
 TEXT_MUTED = "#475569"
 BLUE = "#2563EB"
+BLUE_DARK = "#1D4ED8"
 BLUE_LIGHT = "#DBEAFE"
 EMERALD = "#059669"
+EMERALD_DARK = "#047857"
 EMERALD_LIGHT = "#D1FAE5"
 VIOLET = "#7C3AED"
 VIOLET_LIGHT = "#EDE9FE"
 AMBER = "#D97706"
 AMBER_LIGHT = "#FEF3C7"
 SLATE = "#64748B"
+SLATE_LIGHT = "#F1F5F9"
 ROSE = "#E11D48"
+ROSE_LIGHT = "#FFE4E6"
+TEAL = "#0D9488"
+TEAL_LIGHT = "#CCFBF1"
+
+
+def _box(
+    ax,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    fc: str,
+    ec: str,
+    lw: float = 1.4,
+    rad: float = 0.015,
+    zorder: int = 2,
+) -> FancyBboxPatch:
+    patch = FancyBboxPatch(
+        (x, y),
+        w,
+        h,
+        boxstyle=f"round,pad=0.006,rounding_size={rad}",
+        facecolor=fc,
+        edgecolor=ec,
+        linewidth=lw,
+        zorder=zorder,
+    )
+    ax.add_patch(patch)
+    return patch
+
+
+def _arrow(ax, p1: tuple[float, float], p2: tuple[float, float], color: str = SLATE, lw: float = 1.6) -> None:
+    arr = FancyArrowPatch(
+        p1,
+        p2,
+        arrowstyle="-|>,head_length=6.5,head_width=4.0",
+        color=color,
+        linewidth=lw,
+        zorder=4,
+    )
+    ax.add_patch(arr)
+
+
+def render_architecture() -> Path:
+    fig = plt.figure(figsize=(16.5, 9.6), dpi=240, facecolor=BG)
+    ax = fig.add_axes([0.015, 0.02, 0.97, 0.95], facecolor=BG)
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    # Header
+    ax.text(
+        0.5,
+        0.968,
+        "MemWeave v0.9.0  ·  Local-First Bi-Temporal Memory & Verifiable Retrieval Architecture",
+        ha="center",
+        va="center",
+        fontsize=17,
+        fontweight="bold",
+        color=TEXT_DARK,
+    )
+    ax.text(
+        0.5,
+        0.933,
+        "Zero Neo4j  ·  Single-Transaction SQLite (FTS5 + sqlite-vec) / PostgreSQL 16 (GIN + pgvector)  ·  Verbatim [turn:<uuid>] Auditing  ·  Leak-Free as_of",
+        ha="center",
+        va="center",
+        fontsize=10.2,
+        color=TEXT_MUTED,
+    )
+
+    # Top Strip: Clients & Integrations
+    _box(ax, 0.03, 0.815, 0.94, 0.088, fc=SLATE_LIGHT, ec=BORDER, lw=1.2, rad=0.014)
+    ax.text(0.048, 0.878, "AGENT & CLIENT ECOSYSTEM", fontsize=9.2, fontweight="bold", color=TEXT_MUTED, va="center")
+    clients = [
+        ("Codex / Claude Code / Cursor / Antigravity", BLUE_LIGHT, BLUE, 0.048, 0.305),
+        ("MCP v2 (11 Tools · Streamable HTTP & stdio)", TEAL_LIGHT, TEAL, 0.368, 0.285),
+        ("Python SDK · Studio Console · REST / SSE", VIOLET_LIGHT, VIOLET, 0.668, 0.284),
+    ]
+    for label, fc, ec, cx, cw in clients:
+        _box(ax, cx, 0.826, cw, 0.036, fc=fc, ec=ec, lw=1.1, rad=0.01, zorder=3)
+        ax.text(cx + cw / 2, 0.844, label, ha="center", va="center", fontsize=8.8, fontweight="bold", color=TEXT_DARK, zorder=4)
+
+    # Three Core Columns (y: 0.235 -> 0.765)
+    # Column 1: Authoritative Bi-Temporal Store
+    _box(ax, 0.03, 0.235, 0.295, 0.530, fc=PANEL_BG, ec=BLUE, lw=1.6, rad=0.016)
+    ax.text(0.1775, 0.742, "1. Authoritative Store", ha="center", va="center", fontsize=11.6, fontweight="bold", color=BLUE_DARK)
+    ax.text(0.1775, 0.712, "SQLite (FTS5 + sqlite-vec)  |  PostgreSQL 16 + pgvector", ha="center", va="center", fontsize=8.3, color=TEXT_MUTED)
+
+    layers = [
+        ("Layer A · Bi-Temporal Active Facts", "ADD / UPDATE / RETRACT / SUPERSEDE\nStrict valid_from / valid_to version chains", BLUE_LIGHT, BLUE, 0.565),
+        ("Layer B · Cognitive Capsules", "Session Observer V2 + Reflector\nTopic summaries & global_timeline", VIOLET_LIGHT, VIOLET, 0.415),
+        ("Layer C · Immutable Raw Turns", "Verbatim text + [turn:<uuid>] + date\nAtomic rollback with FTS & vectors", EMERALD_LIGHT, EMERALD, 0.265),
+    ]
+    for title, desc, fc, ec, ly in layers:
+        _box(ax, 0.048, ly, 0.259, 0.122, fc=fc, ec=ec, lw=1.2, rad=0.012, zorder=3)
+        ax.text(0.1775, ly + 0.088, title, ha="center", va="center", fontsize=9.1, fontweight="bold", color=TEXT_DARK, zorder=4)
+        ax.text(0.1775, ly + 0.038, desc, ha="center", va="center", fontsize=8.0, color=TEXT_MUTED, linespacing=1.35, zorder=4)
+
+    # Column 2: Multi-Channel Retrieval & Bridge
+    _box(ax, 0.355, 0.235, 0.300, 0.530, fc=PANEL_BG, ec=VIOLET, lw=1.6, rad=0.016)
+    ax.text(0.505, 0.742, "2. Retrieval & Context Bridge", ha="center", va="center", fontsize=11.6, fontweight="bold", color=VIOLET)
+    ax.text(0.505, 0.712, "Offline-First Core  +  Opt-In Semantic & Cognitive Tiers", ha="center", va="center", fontsize=8.3, color=TEXT_MUTED)
+
+    ret_boxes = [
+        ("Lexical + On-Device CPU ONNX Dense", "SQLite FTS5 BM25 + Calibrated E5 / BGE-M3\n27.3x faster than Qdrant Local at 10k turns", BLUE_LIGHT, BLUE, 0.586, 0.092),
+        ("Multi-View Planner + Listwise", "1-3 complementary sub-queries (opt-in)\nTop-30 pool selection with snippet context", VIOLET_LIGHT, VIOLET, 0.474, 0.092),
+        ("Derived-to-Raw Back-Seeding (U3)", "Bridges Layer A/B hits back to L3 turns\nSolves zero-lexical-overlap paraphrases", AMBER_LIGHT, AMBER, 0.362, 0.092),
+        ("Role-Agnostic ±1 Neighbors (U2)", "Same-session context window for human chats\nStrict scope, as_of & speaker-conflict checks", TEAL_LIGHT, TEAL, 0.250, 0.092),
+    ]
+    for title, desc, fc, ec, ry, bh in ret_boxes:
+        _box(ax, 0.373, ry, 0.264, bh, fc=fc, ec=ec, lw=1.15, rad=0.011, zorder=3)
+        ax.text(0.505, ry + bh * 0.69, title, ha="center", va="center", fontsize=8.8, fontweight="bold", color=TEXT_DARK, zorder=4)
+        ax.text(0.505, ry + bh * 0.28, desc, ha="center", va="center", fontsize=7.6, color=TEXT_MUTED, linespacing=1.28, zorder=4)
+
+    # Column 3: Hard Invariants & Two-Pass Packing
+    _box(ax, 0.685, 0.235, 0.285, 0.530, fc=PANEL_BG, ec=EMERALD, lw=1.6, rad=0.016)
+    ax.text(0.8275, 0.742, "3. Verification & Packing", ha="center", va="center", fontsize=11.6, fontweight="bold", color=EMERALD_DARK)
+    ax.text(0.8275, 0.712, "Hard Security Boundaries  ·  Token-Budget Driven", ha="center", va="center", fontsize=8.3, color=TEXT_MUTED)
+
+    ver_boxes = [
+        ("Hard Authority & Temporal Guards", "can_cite_source + tenant isolation\n712x faster inactive_source_turn_ids (43.8 ms)\nZero future leaks across 9,100+ as_of checks", ROSE_LIGHT, ROSE, 0.548, 0.138),
+        ("Two-Pass Priority Packing (U1)", "Pass 1: Primary anchors (max 2 / session)\nPass 2: Elastic backfill & ±1 neighbors\nHard token ceiling (1,800 / 4,800 tok)", EMERALD_LIGHT, EMERALD, 0.390, 0.138),
+        ("Grounded Context Packet", "Chronological dates + step tags\n100% verifiable [turn:<uuid>] citations\nOne-click source audit via MCP / SDK", BLUE_LIGHT, BLUE, 0.252, 0.118),
+    ]
+    for title, desc, fc, ec, vy, vh in ver_boxes:
+        _box(ax, 0.703, vy, 0.249, vh, fc=fc, ec=ec, lw=1.2, rad=0.011, zorder=3)
+        ax.text(0.8275, vy + vh * 0.77, title, ha="center", va="center", fontsize=8.9, fontweight="bold", color=TEXT_DARK, zorder=4)
+        ax.text(0.8275, vy + vh * 0.34, desc, ha="center", va="center", fontsize=7.7, color=TEXT_MUTED, linespacing=1.32, zorder=4)
+
+    # Flow Arrows
+    _arrow(ax, (0.1775, 0.815), (0.1775, 0.768), color=BLUE, lw=1.8)
+    _arrow(ax, (0.8275, 0.768), (0.8275, 0.815), color=EMERALD, lw=1.8)
+    _arrow(ax, (0.328, 0.500), (0.352, 0.500), color=SLATE, lw=2.0)
+    _arrow(ax, (0.658, 0.500), (0.682, 0.500), color=SLATE, lw=2.0)
+
+    # Bottom Strip: 7 Opt-In Presets
+    _box(ax, 0.03, 0.045, 0.94, 0.145, fc=PANEL_BG, ec=BORDER, lw=1.3, rad=0.014)
+    ax.text(
+        0.048,
+        0.165,
+        "7 OPT-IN LOCAL PRESETS (MEMWEAVE_LOCAL_PRESET · default empty = pure offline BM25)",
+        fontsize=9.2,
+        fontweight="bold",
+        color=TEXT_DARK,
+        va="center",
+    )
+    presets = [
+        ("local-fast", "Offline BM25\n0 model · 0 cloud", SLATE_LIGHT, SLATE),
+        ("local-hybrid", "Offline E5 Hybrid\n0 cloud calls", BLUE_LIGHT, BLUE),
+        ("query-pro", "0-Write E5 Pro\n88% LME blind", EMERALD_LIGHT, EMERALD),
+        ("query-pro-bge", "0-Write BGE-M3\n74% conv-50 · -79% tok", TEAL_LIGHT, TEAL),
+        ("cognitive-offline", "0-Query LLM\n82% LME blind", AMBER_LIGHT, AMBER),
+        ("cognitive-full", "E5 Full Cognitive\n86% LME · 9/16 MH", VIOLET_LIGHT, VIOLET),
+        ("cognitive-compact", "Experimental\n-57% write cost", ROSE_LIGHT, ROSE),
+    ]
+    pw = 0.118
+    gap = 0.0145
+    start_x = 0.045
+    for idx, (name, sub, fc, ec) in enumerate(presets):
+        px = start_x + idx * (pw + gap)
+        _box(ax, px, 0.062, pw, 0.082, fc=fc, ec=ec, lw=1.15, rad=0.01, zorder=3)
+        ax.text(px + pw / 2, 0.121, name, ha="center", va="center", fontsize=8.3, fontweight="bold", color=TEXT_DARK, zorder=4)
+        ax.text(px + pw / 2, 0.084, sub, ha="center", va="center", fontsize=7.2, color=TEXT_MUTED, linespacing=1.25, zorder=4)
+
+    out = OUT_DIR / "architecture.png"
+    fig.savefig(out, dpi=240, facecolor=BG)
+    plt.close(fig)
+    return out
 
 
 def render_benchmarks() -> Path:
     fig = plt.figure(figsize=(16.5, 11.2), dpi=240, facecolor=BG)
     fig.suptitle(
-        "MemWeave v0.5.4 · LoCoMo-100（100 题）与 LongMemEval-S（40 题）公开基准实测全景",
-        fontsize=17.5,
+        "MemWeave v0.9.0  ·  Locked-Code Unseen Blind Benchmarks (LongMemEval-S & LoCoMo)",
+        fontsize=17,
         fontweight="bold",
         color=TEXT_DARK,
-        y=0.974,
+        y=0.972,
     )
     fig.text(
         0.5,
-        0.930,
-        "同基座 deepseek-flash（非思考, temperature=0）+ 冻结 Judge 3.2 · 0% 淘汰值泄露 · 零 Neo4j SQLite / PG16 双后端严格对等",
+        0.932,
+        "Unified model deepseek-v4.1-flash-1214 (thinking reader max_tokens=8192)  ·  Anonymous blind judge  ·  0 source mismatches  ·  0 future leaks",
         ha="center",
-        fontsize=10.3,
+        fontsize=10.2,
         color=TEXT_MUTED,
     )
 
-    gs = fig.add_gridspec(2, 2, left=0.055, right=0.97, top=0.872, bottom=0.072, wspace=0.22, hspace=0.34)
+    gs = fig.add_gridspec(2, 2, left=0.058, right=0.972, top=0.875, bottom=0.075, wspace=0.23, hspace=0.35)
 
-    # ── Panel A: All-100 vs Holdout conv-41 ─────────────────────────────────
+    # ── Panel A: LongMemEval-S 50-Q Zero-Overlap Blind ──────────────────────
     ax1 = fig.add_subplot(gs[0, 0])
     ax1.set_facecolor(BG)
-    labels = [
-        "Recent-\nTruncate",
-        "Naive-\nRAG",
-        "Full-\nContext",
-        "MemWeave\nv0.4.7.3",
-        "v0.4.9.1\n(从零基线)",
-        "v0.5.4\n(从零重建)",
-        "v0.5.4\n(干净库)",
+    lme_labels = [
+        "No-Memory\n(Lower Bound)",
+        "Base-MCP\n(Default BM25)",
+        "V09-Offline\n(0 Query LLM)",
+        "V09-Full\n(E5 Cognitive)",
+        "V09-QueryOnly\n(0 Write LLM)",
     ]
-    all_100 = [35.4, 70.0, 81.0, 87.0, 88.0, 88.0, 90.0]
-    conv_41 = [30.0, 66.0, 74.0, 82.0, 90.0, 88.0, 90.0]
-    x = np.arange(len(labels))
-    w = 0.37
-    b1 = ax1.bar(x - w / 2, all_100, w, label="全量 100 题 Judge (%)", color=BLUE, edgecolor="none", zorder=3)
-    b2 = ax1.bar(x + w / 2, conv_41, w, label="留出集 conv-41 (50 题, %)", color=EMERALD, edgecolor="none", zorder=3)
+    lme_vals = [2.0, 30.0, 82.0, 86.0, 88.0]
+    lme_colors = [SLATE, "#94A3B8", AMBER, VIOLET, EMERALD]
+    x1 = np.arange(len(lme_labels))
+    bars1 = ax1.bar(x1, lme_vals, width=0.56, color=lme_colors, zorder=3)
+    bars1[-1].set_edgecolor("#064E3B")
+    bars1[-1].set_linewidth(1.4)
 
-    b1[5].set_color("#1D4ED8")
-    b1[6].set_color("#1E40AF")
-    b1[6].set_edgecolor("#172554")
-    b1[6].set_linewidth(1.2)
-    b2[6].set_color("#047857")
-    b2[6].set_edgecolor("#064E3B")
-    b2[6].set_linewidth(1.2)
-
-    for idx, rect in enumerate(b1):
-        h = rect.get_height()
-        tag = f"{h:.0f}%★" if idx == 6 else f"{h:.0f}%"
+    for idx, bar in enumerate(bars1):
+        h = bar.get_height()
+        frac = ["1/50", "15/50", "41/50", "43/50", "44/50"][idx]
         ax1.text(
-            rect.get_x() + rect.get_width() / 2 - 0.03,
-            h + 1.4,
-            tag,
+            bar.get_x() + bar.get_width() / 2,
+            h + 1.8,
+            f"{h:.0f}%\n({frac})",
             ha="center",
             va="bottom",
-            fontsize=7.6,
+            fontsize=8.3,
             fontweight="bold",
-            color="#1E40AF" if idx == 6 else TEXT_DARK,
-        )
-    for idx, rect in enumerate(b2):
-        h = rect.get_height()
-        tag = f"{h:.0f}%★" if idx == 6 else f"{h:.0f}%"
-        ax1.text(
-            rect.get_x() + rect.get_width() / 2 + 0.04,
-            h + 1.4,
-            tag,
-            ha="center",
-            va="bottom",
-            fontsize=7.6,
-            fontweight="bold",
-            color="#047857" if idx == 6 else TEXT_MUTED,
+            color=EMERALD_DARK if idx == 4 else TEXT_DARK,
         )
 
-    ax1.set_title("A. 全量 100 题与留出集 conv-41 准确率演进", fontsize=11.8, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, fontsize=8.3, color=TEXT_DARK)
-    ax1.set_ylim(0, 118)
-    ax1.set_yticks([0, 20, 40, 60, 80, 100])
-    ax1.set_ylabel("Judge 正确率 (%)", fontsize=9.3, color=TEXT_MUTED)
+    ax1.set_title("A. LongMemEval-S 50-Q Zero-Overlap Blind (100k-tok Archives)", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax1.set_xticks(x1)
+    ax1.set_xticklabels(lme_labels, fontsize=8.4, color=TEXT_DARK)
+    ax1.set_ylim(0, 112)
+    ax1.set_ylabel("Blind Accuracy (%)", fontsize=9.2, color=TEXT_MUTED)
     ax1.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     ax1.spines[["top", "right"]].set_visible(False)
     ax1.spines[["left", "bottom"]].set_color(BORDER)
-    ax1.legend(frameon=True, facecolor=PANEL_BG, edgecolor=GRID, fontsize=8.3, loc="upper left")
     ax1.annotate(
-        "+16.0pp vs Full-Context (McNemar p = 0.021)",
-        xy=(6 + w / 2 + 0.04, 96.5),
-        xytext=(3.2, 108.5),
+        "+58 pp vs Base-MCP (p = 1.16e-10)\n41/43 verbatim · 9/9 knowledge-update · ¥0 write",
+        xy=(4, 97.5),
+        xytext=(0.75, 100.5),
         fontsize=8.0,
         fontweight="bold",
-        color="#047857",
-        bbox={"boxstyle": "round,pad=0.28", "facecolor": EMERALD_LIGHT, "edgecolor": EMERALD, "linewidth": 0.8},
-        arrowprops={"arrowstyle": "->", "color": "#047857", "lw": 1.2, "connectionstyle": "arc3,rad=-0.12"},
+        color=EMERALD_DARK,
+        bbox={"boxstyle": "round,pad=0.32", "facecolor": EMERALD_LIGHT, "edgecolor": EMERALD, "linewidth": 0.9},
+        arrowprops={"arrowstyle": "->", "color": EMERALD_DARK, "lw": 1.3, "connectionstyle": "arc3,rad=-0.08"},
         zorder=5,
     )
 
-    # ── Panel B: Accuracy vs Mean Chat Tokens Pareto Frontier ───────────────
+    # ── Panel B: LoCoMo conv-50 First-Time-Indexed 100-Q Blind ──────────────
     ax2 = fig.add_subplot(gs[0, 1])
     ax2.set_facecolor(BG)
-    ax2.axvspan(0, 1800, color=EMERALD_LIGHT, alpha=0.22, zorder=0)
-    ax2.axvline(1800, color=EMERALD, linestyle="--", linewidth=1.3, zorder=1)
-    ax2.text(
-        1760,
-        40,
-        "均题预算线\n≤ 1,800 tok",
-        ha="right",
-        va="bottom",
-        fontsize=8.2,
-        color="#047857",
-        fontweight="bold",
-        bbox={"boxstyle": "round,pad=0.22", "facecolor": "#FFFFFF", "edgecolor": "none", "alpha": 0.85},
-    )
-
-    points = [
-        ("Recent-Truncate", 2711.6, 35.4, SLATE, 70, (-28, 10)),
-        ("Naive-RAG", 471.6, 70.0, SLATE, 85, (10, -14)),
-        ("Full-Context\n(TTFT 10.7s)", 3347.9, 81.0, ROSE, 130, (-16, -28)),
-        ("v0.4.4", 3188.0, 80.6, "#94A3B8", 70, (-28, 9)),
-        ("v0.4.5.1", 1869.8, 82.0, "#60A5FA", 75, (10, -12)),
-        ("v0.4.6", 1607.5, 83.0, "#3B82F6", 85, (-8, -20)),
-        ("v0.4.7.3", 1706.0, 87.0, BLUE, 95, (26, -13)),
-        ("v0.5.2 (89%, 1778)", 1778.2, 89.0, "#6366F1", 110, (12, -4)),
-        ("v0.5.4 从零\n(88.0%, 1,658 tok)", 1657.5, 88.0, EMERALD, 150, (-126, -14)),
-        ("v0.5.4 干净库\n(90.0%, 1,670 tok) ★", 1669.9, 90.0, VIOLET, 185, (-136, 9)),
+    c50_labels = [
+        "T1 R4-QueryPro\n(Pre-Elastic)",
+        "T4 U-Full-E5\n(135 MB Cognitive)",
+        "T5 U-QueryPro-BGE\n(0 Write LLM)",
+        "T0 Full-Context\n(22.7k Full Text)",
     ]
-    for name, tok, acc, color, size, (dx, dy) in points:
-        ax2.scatter(tok, acc, s=size, color=color, edgecolors="#FFFFFF", linewidths=1.5, zorder=4)
-        ax2.annotate(
-            name,
-            xy=(tok, acc),
-            xytext=(dx, dy),
-            textcoords="offset points",
-            fontsize=7.9,
-            fontweight="bold" if color in (EMERALD, VIOLET, ROSE) else "normal",
-            color=color if color in (EMERALD, VIOLET, ROSE) else TEXT_DARK,
-            zorder=5,
-        )
+    strict_scores = [68, 72, 74, 79]
+    sens_scores = [69, 75, 75, 79]
+    x2 = np.arange(len(c50_labels))
+    w2 = 0.35
+    b_s = ax2.bar(x2 - w2 / 2, strict_scores, w2, label="Strict Score (bracket-enforced)", color=[SLATE, VIOLET, TEAL, BLUE], zorder=3)
+    b_f = ax2.bar(x2 + w2 / 2, sens_scores, w2, label="Format Sensitivity (UUID visible)", color=["#CBD5E1", VIOLET_LIGHT, TEAL_LIGHT, BLUE_LIGHT], edgecolor=[SLATE, VIOLET, TEAL, BLUE], linewidth=1.1, zorder=3)
 
-    px = [471.6, 1607.5, 1657.5, 1669.9]
-    py = [70.0, 83.0, 88.0, 90.0]
-    ax2.plot(px, py, color=VIOLET, linestyle=":", linewidth=1.6, alpha=0.85, zorder=2, label="帕累托前沿")
+    for bar in b_s:
+        h = bar.get_height()
+        ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.2, f"{h}%", ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=TEXT_DARK)
+    for bar in b_f:
+        h = bar.get_height()
+        ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.2, f"{h}%", ha="center", va="bottom", fontsize=8.1, color=TEXT_MUTED, fontweight="bold")
 
-    ax2.set_title("B. LoCoMo-100 准确率 × 均题 Chat Token 帕累托前沿（左上角更优）", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
-    ax2.set_xlabel("均题实报 Chat Token（越低越省）", fontsize=9.3, color=TEXT_MUTED)
-    ax2.set_ylabel("全量 100 题 Judge 正确率 (%)", fontsize=9.3, color=TEXT_MUTED)
-    ax2.set_xlim(250, 3680)
-    ax2.set_ylim(30, 97)
-    ax2.grid(color=GRID, linestyle="--", linewidth=0.8, zorder=0)
+    ax2.set_title("B. LoCoMo conv-50 First-Indexed 100-Q Blind (Zero Code Change)", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels(c50_labels, fontsize=8.4, color=TEXT_DARK)
+    ax2.set_ylim(0, 108)
+    ax2.set_ylabel("Accuracy (%, Natural Dist.)", fontsize=9.2, color=TEXT_MUTED)
+    ax2.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     ax2.spines[["top", "right"]].set_visible(False)
     ax2.spines[["left", "bottom"]].set_color(BORDER)
-
-    # ── Panel C: Category Breakdown (5 Categories) ──────────────────────────
-    ax3 = fig.add_subplot(gs[1, 0])
-    ax3.set_facecolor(BG)
-    cats = ["Cat 1\n多跳 (21)", "Cat 2\n时态 (20)", "Cat 3\n推理 (18)", "Cat 4\n单跳 (20)", "Cat 5\n拒答 (21)"]
-    c_naive = [23.8, 100.0, 55.6, 80.0, 90.5]
-    c_full = [71.4, 90.0, 50.0, 95.0, 95.2]
-    c_v054_rb = [90.5, 100.0, 66.7, 80.0, 100.0]
-    c_v054_cl = [90.5, 100.0, 66.7, 90.0, 100.0]
-
-    xc = np.arange(len(cats))
-    wc = 0.19
-    bars_cfg = [
-        (xc - 1.5 * wc, c_naive, "Naive-RAG", "#94A3B8", 0.0),
-        (xc - 0.5 * wc, c_full, "Full-Context", "#F43F5E", 0.0),
-        (xc + 0.5 * wc, c_v054_rb, "v0.5.4 从零重建", EMERALD, -0.025),
-        (xc + 1.5 * wc, c_v054_cl, "v0.5.4 干净库(90%)", BLUE, 0.035),
-    ]
-    for pos, vals, lbl, col, x_nudge in bars_cfg:
-        bars = ax3.bar(pos, vals, wc, label=lbl, color=col, zorder=3)
-        for rect in bars:
-            h = rect.get_height()
-            if col in (EMERALD, BLUE):
-                ax3.text(
-                    rect.get_x() + rect.get_width() / 2 + x_nudge,
-                    h + 1.6,
-                    f"{h:.0f}",
-                    ha="center",
-                    va="bottom",
-                    fontsize=7.1,
-                    fontweight="bold",
-                    color=col,
-                )
-
-    ax3.set_title("C. LoCoMo-100 五大题型细分（多跳 90.5% · 时态/拒答双 100%）", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
-    ax3.set_xticks(xc)
-    ax3.set_xticklabels(cats, fontsize=8.6, color=TEXT_DARK)
-    ax3.set_ylim(0, 126)
-    ax3.set_yticks([0, 20, 40, 60, 80, 100])
-    ax3.set_ylabel("正确率 (%)", fontsize=9.3, color=TEXT_MUTED)
-    ax3.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
-    ax3.spines[["top", "right"]].set_visible(False)
-    ax3.spines[["left", "bottom"]].set_color(BORDER)
-    ax3.legend(
-        frameon=True,
-        facecolor=PANEL_BG,
-        edgecolor=GRID,
+    ax2.legend(frameon=True, facecolor=PANEL_BG, edgecolor=GRID, fontsize=8.2, loc="upper left")
+    ax2.annotate(
+        "93.7%–94.9% of Full-Context\nat -79.0% input tokens (¥0 write)",
+        xy=(2, 79.5),
+        xytext=(0.85, 89.5),
         fontsize=8.0,
-        ncol=4,
-        loc="upper center",
-        bbox_to_anchor=(0.5, 0.99),
-        columnspacing=1.0,
-        handlelength=1.4,
+        fontweight="bold",
+        color=TEAL,
+        bbox={"boxstyle": "round,pad=0.30", "facecolor": TEAL_LIGHT, "edgecolor": TEAL, "linewidth": 0.9},
+        arrowprops={"arrowstyle": "->", "color": TEAL, "lw": 1.3, "connectionstyle": "arc3,rad=0.12"},
+        zorder=5,
     )
 
-    # ── Panel D: LongMemEval-S 40-Q Stratified Comparison (30 Online + 10 Unseen Holdout) ─
+    # ── Panel C: Accuracy vs Reading Input Compression Pareto ───────────────
+    ax3 = fig.add_subplot(gs[1, 0])
+    ax3.set_facecolor(BG)
+    ax3.axvspan(0, 26, color=EMERALD_LIGHT, alpha=0.25, zorder=0)
+    ax3.axvline(26, color=EMERALD, linestyle="--", linewidth=1.1, zorder=1)
+    ax3.text(13, 61.5, "75%–95% Input\nToken Savings Zone", ha="center", va="bottom", fontsize=8.2, fontweight="bold", color=EMERALD_DARK)
+
+    # Plot conv-50 (circles) and 3-conv Dev100 (squares)
+    pts_c50 = [
+        (5.14, 68, "T1 Pre-Elastic (conv-50)", SLATE, (-2, -15)),
+        (21.47, 72, "T4 U-Full-E5 (conv-50: 72 / 75*)", VIOLET, (22, -10)),
+        (21.02, 74, "T5 U-QueryPro-BGE (conv-50: 74 / 75*)", TEAL, (22, 2)),
+        (100.0, 79, "T0 Full-Context (conv-50: 79)", BLUE, (-148, 6)),
+    ]
+    pts_dev = [
+        (22.45, 78, "U-Full-E5 (3-conv: 78 = ties T0)", VIOLET, (18, 6)),
+        (20.80, 77, "U-QueryPro-BGE (3-conv: 77)", TEAL, (22, -7)),
+        (100.0, 78, "Full-Context (3-conv: 78)", BLUE, (-132, -15)),
+    ]
+    for px, py, lbl, col, ofs in pts_c50:
+        ax3.scatter([px], [py], s=95, color=col, marker="o", edgecolor=TEXT_DARK, linewidth=0.9, zorder=4)
+        ax3.annotate(
+            lbl, (px, py), xytext=ofs, textcoords="offset points", fontsize=7.6, fontweight="bold", color=TEXT_DARK,
+            bbox={"boxstyle": "round,pad=0.15", "facecolor": BG, "edgecolor": "none", "alpha": 0.82}, zorder=5,
+        )
+    for px, py, lbl, col, ofs in pts_dev:
+        ax3.scatter([px], [py], s=85, color=col, marker="s", alpha=0.85, edgecolor=TEXT_DARK, linewidth=0.8, zorder=4)
+        ax3.annotate(
+            lbl, (px, py), xytext=ofs, textcoords="offset points", fontsize=7.4, color=TEXT_MUTED,
+            bbox={"boxstyle": "round,pad=0.15", "facecolor": BG, "edgecolor": "none", "alpha": 0.82}, zorder=5,
+        )
+
+    ax3.scatter([], [], s=75, color=TEXT_MUTED, marker="o", label="conv-50 Blind (100 Q)")
+    ax3.scatter([], [], s=70, color=TEXT_MUTED, marker="s", label="3-Conv Natural Set (100 Q)")
+    ax3.set_title("C. Accuracy vs. Reading Input Share (LoCoMo Pareto Frontier)", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax3.set_xlabel("Reading Input Tokens Relative to Full-Context (%)", fontsize=9.2, color=TEXT_MUTED)
+    ax3.set_ylabel("Strict Blind Accuracy (%)", fontsize=9.2, color=TEXT_MUTED)
+    ax3.set_xlim(0, 108)
+    ax3.set_ylim(60, 84)
+    ax3.grid(color=GRID, linestyle="--", linewidth=0.8, zorder=0)
+    ax3.spines[["top", "right"]].set_visible(False)
+    ax3.spines[["left", "bottom"]].set_color(BORDER)
+    ax3.legend(frameon=True, facecolor=PANEL_BG, edgecolor=GRID, fontsize=8.0, loc="lower right")
+
+    # ── Panel D: conv-50 Key Capabilities & Recall Funnel ───────────────────
     ax4 = fig.add_subplot(gs[1, 1])
     ax4.set_facecolor(BG)
-    lme_labels = [
-        "总计 (40 题)",
-        "temporal-reason (8)",
-        "multi-session (8)",
-        "single-pref (3)",
-        "knowledge-upd (8)",
-        "single-asst (5)",
-        "single-user (5)",
-        "abstention (3)",
+    cats = ["Cat 1\nMulti-Hop\n(16 Q)", "Cat 2\nTemporal\n(16 Q)", "Cat 5\nAbstention\n(22 Q)", "Cat 1–4\nRecall Rate\n(1 − S1/76)"]
+    t1_cat = [5 / 16 * 100, 8 / 16 * 100, 20 / 22 * 100, (76 - 14) / 76 * 100]
+    t4_cat = [9 / 16 * 100, 10 / 16 * 100, 20 / 22 * 100, (76 - 11) / 76 * 100]
+    t5_cat = [8 / 16 * 100, 11 / 16 * 100, 20 / 22 * 100, (76 - 5) / 76 * 100]
+    t0_cat = [9 / 16 * 100, 12 / 16 * 100, 19 / 22 * 100, 100.0]
+
+    x4 = np.arange(len(cats))
+    w4 = 0.19
+    series = [
+        (t1_cat, "T1 Pre-Elastic", "#94A3B8", -1.5 * w4),
+        (t4_cat, "T4 U-Full-E5", VIOLET, -0.5 * w4),
+        (t5_cat, "T5 U-QueryPro-BGE", TEAL, 0.5 * w4),
+        (t0_cat, "T0 Full-Context", BLUE, 1.5 * w4),
     ]
-    lme_mw = [87.5, 100.0, 75.0, 100.0, 87.5, 100.0, 80.0, 66.7]
-    lme_nr = [65.0, 62.5, 25.0, 33.3, 75.0, 100.0, 80.0, 100.0]
-    y_pos = np.arange(len(lme_labels))
-    bh = 0.36
+    for vals, lbl, col, shift in series:
+        bs = ax4.bar(x4 + shift, vals, w4, label=lbl, color=col, zorder=3)
+        for bar in bs:
+            h = bar.get_height()
+            ax4.text(bar.get_x() + bar.get_width() / 2, h + 1.2, f"{h:.0f}%", ha="center", va="bottom", fontsize=7.0, fontweight="bold", color=TEXT_DARK)
 
-    bars_mw = ax4.barh(y_pos - bh / 2, lme_mw, height=bh, label="MemWeave v0.5.3 (35/40 · 10题留出90%)", color=BLUE, zorder=3)
-    bars_nr = ax4.barh(y_pos + bh / 2, lme_nr, height=bh, label="Naive-RAG (26/40)", color="#94A3B8", zorder=3)
-    bars_mw[0].set_color("#1D4ED8")
-    bars_mw[1].set_color(EMERALD)
-    bars_mw[2].set_color(EMERALD)
-    bars_mw[3].set_color(EMERALD)
-    ax4.invert_yaxis()
-
-    for idx, (rm, rn, vm, vn) in enumerate(zip(bars_mw, bars_nr, lme_mw, lme_nr, strict=True)):
-        delta = vm - vn
-        suffix = f" (+{delta:.1f}pp)" if idx == 0 else (f" (+{delta:.0f}pp)" if delta > 0.5 else "")
-        ax4.text(
-            vm + 1.5,
-            rm.get_y() + rm.get_height() / 2,
-            f"{vm:.1f}%{suffix}" if idx == 0 else f"{vm:.0f}%{suffix}",
-            va="center",
-            ha="left",
-            fontsize=7.5,
-            fontweight="bold",
-            color="#047857" if delta > 0.5 else TEXT_DARK,
-            zorder=5,
-        )
-        ax4.text(
-            vn + 1.5,
-            rn.get_y() + rn.get_height() / 2,
-            f"{vn:.1f}%" if idx == 0 else f"{vn:.0f}%",
-            va="center",
-            ha="left",
-            fontsize=7.3,
-            color=TEXT_MUTED,
-            zorder=5,
-        )
-
-    ax4.axhline(0.5, color=BORDER, linestyle="-", linewidth=0.9, zorder=2)
-    ax4.set_title("D. LongMemEval-S 40 题七分层对照（+22.5pp · 配对 10–1 · p=0.012）", fontsize=11.1, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
-    ax4.set_yticks(y_pos)
-    ax4.set_yticklabels(lme_labels, fontsize=8.3, color=TEXT_DARK)
-    ax4.set_ylim(len(lme_labels) - 0.35, -1.55)
-    ax4.set_xlim(0, 134)
-    ax4.set_xticks([0, 20, 40, 60, 80, 100])
-    ax4.set_xlabel("端到端 Judge 正确率 (%) · R@5 94.6% · 注入 96.2% · 0 淘汰值泄露", fontsize=8.7, color=TEXT_MUTED)
-    ax4.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
+    ax4.set_title("D. conv-50 Category Breakdown & S1 Recall Leap", fontsize=11.4, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax4.set_xticks(x4)
+    ax4.set_xticklabels(cats, fontsize=8.4, color=TEXT_DARK)
+    ax4.set_ylim(0, 116)
+    ax4.set_ylabel("Rate (%)", fontsize=9.2, color=TEXT_MUTED)
+    ax4.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     ax4.spines[["top", "right"]].set_visible(False)
     ax4.spines[["left", "bottom"]].set_color(BORDER)
-    ax4.legend(
-        frameon=True,
-        facecolor=PANEL_BG,
-        edgecolor=GRID,
-        fontsize=7.8,
-        ncol=2,
-        loc="upper center",
-        bbox_to_anchor=(0.5, 0.99),
-        columnspacing=1.0,
-        handlelength=1.4,
+    ax4.legend(frameon=True, facecolor=PANEL_BG, edgecolor=GRID, fontsize=7.8, ncol=2, loc="upper left")
+
+    fig.text(
+        0.5,
+        0.022,
+        "*Format sensitivity restores bracket-only citation misses (UUID visible & semantically verified). All runs had 0 blank answers, 0 future leaks, and 100% SQLite/PG16 parity.",
+        ha="center",
+        fontsize=8.6,
+        color=TEXT_MUTED,
     )
 
     out = OUT_DIR / "benchmarks.png"
@@ -321,173 +416,135 @@ def render_benchmarks() -> Path:
     return out
 
 
-def _container(ax, x, y, w, h, title, *, fc, ec, title_color=TEXT_DARK):
-    """Outer section box with a dedicated top header band so inner boxes never touch the title."""
-    patch = FancyBboxPatch(
-        (x, y),
-        w,
-        h,
-        boxstyle="round,pad=0.008,rounding_size=0.016",
-        facecolor=fc,
-        edgecolor=ec,
-        linewidth=1.6,
-        zorder=2,
-    )
-    ax.add_patch(patch)
-    ax.text(
-        x + 0.014,
-        y + h - 0.014,
-        title,
-        fontsize=9.8,
+def render_performance() -> Path:
+    fig = plt.figure(figsize=(16.5, 6.4), dpi=240, facecolor=BG)
+    fig.suptitle(
+        "MemWeave v0.9.0  ·  On-Device Vector Engine & Large-Archive Engineering Performance",
+        fontsize=16.5,
         fontweight="bold",
-        color=title_color,
-        va="top",
+        color=TEXT_DARK,
+        y=0.962,
+    )
+    fig.text(
+        0.5,
+        0.902,
+        "Pure CPU execution (no GPU / no external vector server)  ·  100% Exact Top-20 Match vs NumPy  ·  SQLite / PostgreSQL 16 1,000-Batch 0-Diff Parity",
+        ha="center",
+        fontsize=10.0,
+        color=TEXT_MUTED,
+    )
+
+    gs = fig.add_gridspec(1, 2, left=0.062, right=0.968, top=0.815, bottom=0.14, wspace=0.23)
+
+    # ── Panel A: sqlite-vec vs Qdrant Local (log scale) ─────────────────────
+    ax1 = fig.add_subplot(gs[0, 0])
+    ax1.set_facecolor(BG)
+    scales = ["1k Turns", "10k Turns", "50k Turns"]
+    svec = [1.35, 5.16, 24.72]
+    qdrant = [15.48, 140.84, 668.82]
+    speedups = ["11.4x", "27.3x", "27.1x"]
+    x = np.arange(len(scales))
+    w = 0.35
+
+    b1 = ax1.bar(x - w / 2, svec, w, label="sqlite-vec (In-DB Single Transaction)", color=EMERALD, zorder=3)
+    b2 = ax1.bar(x + w / 2, qdrant, w, label="Qdrant Local (Embedded)", color="#94A3B8", zorder=3)
+
+    ax1.set_yscale("log")
+    ax1.set_ylim(0.6, 2600)
+    for idx in range(len(scales)):
+        ax1.text(b1[idx].get_x() + w / 2, svec[idx] * 1.18, f"{svec[idx]:.2f} ms", ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=EMERALD_DARK)
+        ax1.text(b2[idx].get_x() + w / 2, qdrant[idx] * 1.15, f"{qdrant[idx]:.2f} ms", ha="center", va="bottom", fontsize=8.2, color=TEXT_MUTED, fontweight="bold")
+        ax1.annotate(
+            f"{speedups[idx]} faster",
+            xy=(x[idx] - w / 2, svec[idx] * 1.65),
+            xytext=(x[idx], np.sqrt(svec[idx] * qdrant[idx]) * 1.55),
+            ha="center",
+            fontsize=8.2,
+            fontweight="bold",
+            color=EMERALD_DARK,
+            bbox={"boxstyle": "round,pad=0.25", "facecolor": EMERALD_LIGHT, "edgecolor": EMERALD, "linewidth": 0.8},
+            zorder=5,
+        )
+
+    ax1.set_title("A. 384-d E5 Top-20 Hot Search P95 Latency (Log Scale, Lower Is Better)", fontsize=11.0, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(scales, fontsize=9.2, color=TEXT_DARK, fontweight="bold")
+    ax1.set_ylabel("P95 Latency (ms, log scale)", fontsize=9.2, color=TEXT_MUTED)
+    ax1.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
+    ax1.spines[["top", "right"]].set_visible(False)
+    ax1.spines[["left", "bottom"]].set_color(BORDER)
+    ax1.legend(frameon=True, facecolor=PANEL_BG, edgecolor=GRID, fontsize=8.4, loc="upper left")
+    ax1.text(
+        0.02,
+        0.74,
+        "50k Footprint:\nRAM 514.8 → 131.9 MiB (-74%)\nDisk 200.0 → 86.1 MiB (-57%)",
+        transform=ax1.transAxes,
         ha="left",
-        zorder=4,
+        va="top",
+        fontsize=7.9,
+        fontweight="bold",
+        color=TEXT_DARK,
+        bbox={"boxstyle": "round,pad=0.32", "facecolor": PANEL_BG, "edgecolor": BORDER, "linewidth": 0.9},
+        zorder=6,
     )
 
+    # ── Panel B: 712x Large-Archive Fix & 10k Hot Recall ────────────────────
+    ax2 = fig.add_subplot(gs[0, 1])
+    ax2.set_facecolor(BG)
+    ops = [
+        "3,600-Fact _slots_v2\n(Before W1 Fix)",
+        "3,600-Fact _slots_v2\n(v0.9.0 MATERIALIZED)",
+        "10k Auto Hook\nHybrid Recall P95",
+        "10k Active MCP\nHybrid Recall P95",
+    ]
+    lat = [31190.0, 43.8, 52.2, 84.6]
+    cols = [ROSE, EMERALD, BLUE, VIOLET]
+    y = np.arange(len(ops))
+    bars = ax2.barh(y, lat, height=0.52, color=cols, zorder=3)
 
-def _box(ax, x, y, w, h, title, lines, *, fc, ec, title_color=TEXT_DARK, title_size=8.8, body_size=7.4):
-    patch = FancyBboxPatch(
-        (x, y),
-        w,
-        h,
-        boxstyle="round,pad=0.008,rounding_size=0.014",
-        facecolor=fc,
-        edgecolor=ec,
-        linewidth=1.4,
-        zorder=3,
-    )
-    ax.add_patch(patch)
-    ax.text(x + 0.012, y + h - 0.014, title, fontsize=title_size, fontweight="bold", color=title_color, va="top", ha="left", zorder=4)
-    if lines:
-        body = "\n".join(lines)
-        ax.text(x + 0.012, y + h - 0.048, body, fontsize=body_size, color=TEXT_MUTED, va="top", ha="left", linespacing=1.42, zorder=4)
+    ax2.set_xscale("log")
+    ax2.set_xlim(1, 140000)
+    ax2.invert_yaxis()
+    ax2.axvline(100, color=BLUE, linestyle="--", linewidth=1.0, alpha=0.7, zorder=1)
+    ax2.axvline(150, color=VIOLET, linestyle=":", linewidth=1.1, alpha=0.8, zorder=1)
+    ax2.text(88, 3.43, "100 ms", fontsize=7.6, color=BLUE, ha="right", va="bottom", fontweight="bold")
+    ax2.text(170, 3.43, "150 ms", fontsize=7.6, color=VIOLET, ha="left", va="bottom", fontweight="bold")
 
+    for idx, bar in enumerate(bars):
+        w_val = bar.get_width()
+        label_txt = f"{w_val / 1000:.2f} s" if w_val >= 1000 else f"{w_val:.1f} ms"
+        if idx == 1:
+            label_txt += "  (712x speedup!)"
+        ax2.text(
+            w_val * 1.18,
+            bar.get_y() + bar.get_height() / 2,
+            label_txt,
+            ha="left",
+            va="center",
+            fontsize=8.6,
+            fontweight="bold",
+            color=ROSE if idx == 0 else (EMERALD_DARK if idx == 1 else TEXT_DARK),
+        )
 
-def _arrow(ax, x1, y1, x2, y2, *, color=SLATE, style="-|>", lw=1.8):
-    arr = FancyArrowPatch(
-        (x1, y1),
-        (x2, y2),
-        arrowstyle=style,
-        mutation_scale=13,
-        linewidth=lw,
-        color=color,
-        zorder=5,
-    )
-    ax.add_patch(arr)
+    ax2.set_title("B. Large-Archive Query Fix & 10k Hybrid Recall P95 (Log Scale)", fontsize=11.0, fontweight="bold", color=TEXT_DARK, loc="left", pad=10)
+    ax2.set_yticks(y)
+    ax2.set_yticklabels(ops, fontsize=8.8, color=TEXT_DARK, fontweight="bold")
+    ax2.set_xlabel("P95 Latency (ms, log scale)", fontsize=9.2, color=TEXT_MUTED)
+    ax2.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
+    ax2.spines[["top", "right"]].set_visible(False)
+    ax2.spines[["left", "bottom"]].set_color(BORDER)
 
-
-def render_architecture() -> Path:
-    fig, ax = plt.subplots(figsize=(16.5, 9.6), dpi=240, facecolor=BG)
-    ax.set_facecolor(BG)
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.axis("off")
-
-    # Header
-    ax.text(0.5, 0.964, "MemWeave v0.5.4 · 分层双时态上下文管理与可溯源记忆架构", ha="center", va="center", fontsize=17.5, fontweight="bold", color=TEXT_DARK)
-    ax.text(0.5, 0.924, "零 Neo4j · SQLite / PostgreSQL 16 双后端严格对等 · 0% 淘汰值污染 · 逐字 turn_id 可审计 · 均题 ≤ 1,800 Token", ha="center", va="center", fontsize=10.2, color=TEXT_MUTED)
-
-    # ── Left: Access & Control Plane ────────────────────────────────────────
-    _container(ax, 0.018, 0.115, 0.188, 0.770, "接入与控制平面", fc=PANEL_BG, ec=BORDER)
-    _box(ax, 0.030, 0.695, 0.164, 0.130, "MemWeave Studio", ["白盒证据与评分面板", "冲突版本链可视化", "L0–L3 预算仪表盘"], fc="#FFFFFF", ec=BLUE, title_color=BLUE)
-    _box(ax, 0.030, 0.525, 0.164, 0.138, "REST / SSE + SDK", ["POST /api/v1/chat", "同步 / 异步 Python SDK", "零依赖 httpx 聚合"], fc="#FFFFFF", ec=BLUE, title_color=BLUE)
-    _box(ax, 0.030, 0.355, 0.164, 0.138, "MCP v2 (10 工具 + 插件)", ["Streamable HTTP /mcp", "stdio 无锁桥 + 默认 Scope", "Claude/Cursor/Antigravity"], fc="#FFFFFF", ec=AMBER, title_color=AMBER)
-    _box(ax, 0.030, 0.145, 0.164, 0.175, "安全与多场景隔离", ["Bearer 鉴权 + 租户白名单", "general / academic / coding", "支持自定义 JSON Profile", "/healthz 探针免鉴权"], fc="#FFFFFF", ec=SLATE, title_color=TEXT_DARK)
-
-    # ── Top-Center: Online Retrieval & L0–L3 Context Engine ─────────────────
-    _container(
-        ax, 0.232, 0.460, 0.512, 0.425,
-        "在线读路径 · 零在线 LLM 四路并行检索 + 同批精排 + L0–L3 弹性编排",
-        fc="#F8FAFF", ec=BLUE, title_color=BLUE,
-    )
-    _box(
-        ax, 0.246, 0.680, 0.232, 0.148,
-        "四路并行粗排（复用 1 次向量）",
-        ["Arm 1 Dense: memories + turns + scenes", "Arm 2 BM25: FTS5 / PG tsvector", "Arm 3 双实体交集与均衡 PPR", "Arm 4 双时态区间 (current/as_of/history)"],
-        fc="#FFFFFF", ec=BLUE, title_color=BLUE,
-    )
-    _box(
-        ax, 0.502, 0.680, 0.228, 0.148,
-        "单次同批精排 + 净化守卫",
-        ["主池 36 + 图谱 6 + 时态 6 + 场景 4", "0 额外 Rerank / Embedding 往返", "inactive_superseded_guard (0% 污染)", "history 模式 MERGE 祖先自动去重"],
-        fc="#FFFFFF", ec=VIOLET, title_color=VIOLET,
-    )
-    _box(
-        ax, 0.246, 0.480, 0.484, 0.155,
-        "L0–L3 弹性预算装配与只读补查循环（均题 ≤ 1,800 Token）",
-        [
-            "L0 核心状态块（大库门控） · L1 近期原文窗（Prefix Cache 友好） · L2 增量摘要",
-            "L3 归档主证据 + 回指 / 正向 +2 独立预算 + 实体档案 (≤220 tok) + 互补情景 (≤165 tok)",
-            "高置信直接作答（免冗余工具） · 低置信最多 1 轮只读补查 · 逐字引用附 turn_id",
-        ],
-        fc=EMERALD_LIGHT, ec=EMERALD, title_color="#065F46", body_size=7.3,
-    )
-
-    # ── Bottom-Center: Sleep-Time Deterministic Consolidation ───────────────
-    _container(
-        ax, 0.232, 0.115, 0.512, 0.315,
-        "离线写路径 · Sleep-Time 确定性巩固与可溯源记忆综合（temperature = 0.0）",
-        fc="#FFFDF7", ec=AMBER, title_color=AMBER,
-    )
-    _box(
-        ax, 0.246, 0.138, 0.232, 0.235,
-        "Outbox 批整理与原子防误淘汰",
-        ["两阶段 Outbox + CAS 乐观锁 (409 防乱序)", "extract/decide 批处理 + 异常自动二分容错", "fact 快路径 ADD + 跨短会话批合并", "离线巩固 Token -60.4% · 调用 -71.5%", "conv-26/41 误拉黑原话降 84%–91%"],
-        fc="#FFFFFF", ec=AMBER, title_color=AMBER,
-    )
-    _box(
-        ax, 0.502, 0.138, 0.228, 0.235,
-        "离线实体档案 + 会话情景综合",
-        ["Grounded Entity Dossiers (≤220 tok/实体)", "MemScenes 批量综合 (batch_sessions=5)", "逐条强制校验 memory_ids / turn_refs 溯源", "记忆变更自动标脏 dirty=1 + 在线二次净化", "MemScene 同步写入双后端稠密向量索引"],
-        fc="#FFFFFF", ec=VIOLET, title_color=VIOLET,
-    )
-
-    # ── Right: Dual-Backend Authoritative Storage ───────────────────────────
-    _container(ax, 0.770, 0.115, 0.212, 0.770, "双后端权威存储（零 Neo4j）", fc=PANEL_BG, ec=EMERALD, title_color="#065F46")
-    _box(ax, 0.782, 0.695, 0.188, 0.130, "本地单机后端", ["SQLite (WAL + FTS5)", "append-only 不可变触发器", "嵌入式 Qdrant 多集合"], fc="#FFFFFF", ec=EMERALD, title_color="#047857")
-    _box(ax, 0.782, 0.530, 0.188, 0.132, "生产分布式后端", ["PostgreSQL 16 (GIN + CAS)", "pgvector 原生向量检索", "或远程 Qdrant 集群"], fc="#FFFFFF", ec=EMERALD, title_color="#047857")
-    _box(
-        ax, 0.782, 0.145, 0.188, 0.352,
-        "单一权威数据模型",
-        [
-            "• turns（只追加逐字原话）",
-            "• memories + memory_sources",
-            "  双时态 [valid_from, valid_to)",
-            "• entity_nodes / entity_edges",
-            "• temporal_spans (UTC ms)",
-            "• entity_dossiers (dirty 追踪)",
-            "• session_scenes + FTS + 向量",
-            "• consolidation_jobs + audit",
-        ],
-        fc="#FFFFFF", ec=BORDER, title_color=TEXT_DARK,
-    )
-
-    # Connecting arrows with clean breathing room
-    _arrow(ax, 0.206, 0.68, 0.232, 0.68, color=BLUE)
-    _arrow(ax, 0.206, 0.26, 0.232, 0.26, color=AMBER)
-    _arrow(ax, 0.478, 0.754, 0.502, 0.754, color=BLUE)
-    _arrow(ax, 0.616, 0.680, 0.616, 0.635, color=VIOLET)
-    _arrow(ax, 0.478, 0.255, 0.502, 0.255, color=AMBER)
-    _arrow(ax, 0.744, 0.68, 0.770, 0.68, color=EMERALD, style="<|-|>")
-    _arrow(ax, 0.744, 0.26, 0.770, 0.26, color=EMERALD, style="-|>")
-
-    # Footer bar
-    ax.text(
-        0.5, 0.052,
-        "MemWeave v0.5.4 · LoCoMo-100 90/100（1,670 tok · 73.1% 从零注入）| LongMemEval-S 40 题 87.5%（10 题留出 90%）| 离线巩固 -60.4%",
-        ha="center", va="center", fontsize=8.9, fontweight="bold", color=BLUE,
-        bbox={"boxstyle": "round,pad=0.45", "facecolor": BLUE_LIGHT, "edgecolor": BLUE, "linewidth": 1.0},
-    )
-
-    out = OUT_DIR / "architecture.png"
+    out = OUT_DIR / "performance.png"
     fig.savefig(out, dpi=240, facecolor=BG)
     plt.close(fig)
     return out
 
 
+def main() -> None:
+    paths = [render_architecture(), render_benchmarks(), render_performance()]
+    for path in paths:
+        print(f"Rendered {path} ({path.stat().st_size:,} bytes)")
+
+
 if __name__ == "__main__":
-    p1 = render_architecture()
-    p2 = render_benchmarks()
-    print(f"Rendered: {p1} ({p1.stat().st_size:,} bytes), {p2} ({p2.stat().st_size:,} bytes)")
+    main()
