@@ -2,8 +2,6 @@
 
 import argparse
 import asyncio
-import hashlib
-import http.client
 import json
 import os
 import secrets
@@ -12,59 +10,30 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import portalocker
 
+from memweave import project_runtime
+from memweave.project_runtime import (
+    CONTROL_PATH, MODES, TASK_ID, TENANT_ID, USER_ID, LocalService, control as _control,
+)
 from install_config import is_disabled
 from runtime_mutex import runtime_mutex
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PROJECT_ID = "project-" + hashlib.sha256(os.fsencode(os.path.normcase(PROJECT_ROOT))).hexdigest()[:16]
-TENANT_ID = "codex"
-USER_ID = "local-user"
-TASK_ID = "project-progress"
+PROJECT_ID = project_runtime.project_id(PROJECT_ROOT)
 START_TIMEOUT = 18.0
-MODES = ("fake", "openai", "local")
-CONTROL_PATH = "/_memweave_codex/instance"
-
-
-@dataclass(frozen=True)
-class LocalService:
-    runtime_dir: Path
-    port: int
-    instance: str
-    mode: str
-    api_key: str = field(repr=False)
-    hybrid: bool = False
-    retrieval: str = ""
-
-    @property
-    def base_url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
-
-    @property
-    def scope(self) -> dict[str, str]:
-        return project_scope()
 
 
 def project_scope() -> dict[str, str]:
-    return {
-        "tenant_id": TENANT_ID,
-        "user_id": USER_ID,
-        "project_id": PROJECT_ID,
-        "task_id": TASK_ID,
-    }
+    scope = project_runtime.project_scope(PROJECT_ROOT, agent_id="codex")
+    return {k: scope[k] for k in ("tenant_id", "user_id", "project_id", "task_id")}
 
 
 def runtime_directory() -> Path:
-    override = os.environ.get("MEMWEAVE_CODEX_HOME")
-    if override:
-        return Path(override).expanduser().resolve()
-    local_data = Path(os.environ["LOCALAPPDATA"]) if "LOCALAPPDATA" in os.environ else Path.home() / ".local" / "share"
-    return (local_data / "MemWeave" / PROJECT_ID).resolve()
+    return project_runtime.runtime_directory(PROJECT_ROOT)
 
 
 def integration_disabled() -> bool:
@@ -147,39 +116,7 @@ def _retrieval(configured: dict) -> str:
 
 
 def _read_service(runtime: Path) -> LocalService | None:
-    try:
-        data = json.loads(_metadata_path(runtime).read_text(encoding="utf-8"))
-        port = data["port"]
-        instance = data["instance"]
-        token = data["key"]
-        mode = data["mode"]
-        if (
-            data["project_id"] == PROJECT_ID
-            and type(port) is int and 1 <= port <= 65535
-            and isinstance(instance, str) and len(instance) == 32 and instance.isascii() and instance.isalnum()
-            and isinstance(token, str) and len(token) == 64 and token.isascii() and token.isalnum()
-            and mode in MODES
-        ):
-            return LocalService(runtime, port, instance, mode, token, data.get("hybrid") is True,
-                                data.get("retrieval", ""))
-    except (OSError, ValueError, TypeError, KeyError):
-        pass
-    return None
-
-
-def _control(service: LocalService, method: str = "GET") -> bool:
-    connection = http.client.HTTPConnection("127.0.0.1", service.port, timeout=0.5)
-    try:
-        connection.request(method, CONTROL_PATH, headers={"Authorization": f"Bearer {service.api_key}"})
-        with connection.getresponse() as response:
-            if response.status != 200:
-                return False
-            data = json.loads(response.read(512))
-            return isinstance(data, dict) and data.get("instance") == service.instance
-    except (OSError, http.client.HTTPException, ValueError):
-        return False
-    finally:
-        connection.close()
+    return project_runtime.read_service(runtime, PROJECT_ID)
 
 
 def _active_service() -> LocalService | None:
@@ -347,7 +284,7 @@ def _serve(runtime: Path) -> None:
     @app.get(CONTROL_PATH, include_in_schema=False)
     async def service_identity(authorization: str = Header(default="")):
         authenticate(authorization)
-        return {"instance": instance}
+        return {"instance": instance, "project_id": PROJECT_ID, "mode": settings.mode}
 
     @app.post(CONTROL_PATH, include_in_schema=False)
     async def shutdown_service(authorization: str = Header(default="")):
