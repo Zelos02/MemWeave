@@ -4,7 +4,41 @@ import json
 from memweave.core.budget import can_cite_source
 from memweave.schemas import MemoryWrite
 
-_PREFIX = "observer/v1 "
+_LEGACY = "observer/v1 "
+_PREFIX = "observer/v2 "
+
+
+class CoveredFragments(set):
+    """Keep the original (turn_seq, offset) set view alongside merged character ranges."""
+
+    def __init__(self, records=()):
+        super().__init__()
+        self.ranges = {}
+        for record in sorted(map(tuple, records)):
+            seq, start = record[:2]
+            # A v1 offset proves at most one historical 8k slice.
+            end = record[2] if len(record) == 3 else start + 8000
+            if start < 0 or end <= start:
+                raise ValueError("Invalid observer cursor")
+            self.add((seq, start))
+            spans = self.ranges.setdefault(seq, [])
+            if spans and start <= spans[-1][1]:
+                spans[-1] = (spans[-1][0], max(end, spans[-1][1]))
+            else:
+                spans.append((start, end))
+
+    def gaps(self, seq, start, end):
+        """Yield the complement inside [start, end), clipped to this turn."""
+        for left, right in self.ranges.get(seq, ()):
+            if left >= end:
+                break
+            if start < left:
+                yield start, left
+            start = max(start, right)
+            if start >= end:
+                return
+        if start < end:
+            yield start, end
 
 
 class ObserverStorage:
@@ -42,10 +76,10 @@ class ObserverStorage:
         param = self._parameter
         rows = db.execute(
             f"""SELECT reason FROM memory_audit_logs WHERE scope_key={param} AND action='NOOP'
-                AND created_by='sleep_worker' AND reason LIKE {param}""",
-            (self._observer_key(scope, "task"), _PREFIX + "%"),
+                AND created_by='sleep_worker' AND (reason LIKE {param} OR reason LIKE {param})""",
+            (self._observer_key(scope, "task"), _LEGACY + "%", _PREFIX + "%"),
         )
-        return {tuple(part) for row in rows for part in json.loads(row["reason"][len(_PREFIX):])}
+        return CoveredFragments(part for row in rows for part in json.loads(row["reason"].split(" ", 1)[1]))
 
     def observed_fragments(self, scope):
         with self._connection() as db:
@@ -53,14 +87,24 @@ class ObserverStorage:
 
     def commit_observation(self, scope, fragments, scene, facts, vectors=None, embeddings=None):
         """Reauthorize all input and derive both version and effective time inside the lock."""
-        ids = {turn.turn_id: turn for turn, _ in fragments}
-        parts = [(t.turn_seq, offset) for t, offset in fragments]
+        ids, parts = {}, []
+        for fragment in fragments:
+            turn, start = fragment[:2]
+            ids[turn.turn_id] = turn
+            end = fragment[2] if len(fragment) == 3 else getattr(fragment, "end", min(len(turn.content), start + 8000))
+            if not 0 <= start < end <= len(turn.content):
+                raise ValueError("Invalid observation interval")
+            parts.append((turn.turn_seq, start, end))
         key = self._observer_key(scope, "task")
         actions = []
         with self._connection(write=True) as db:
             self._lock_observer(db, scope)
-            if self._observer_claims(db, scope).intersection(parts):
-                return ["ALREADY_APPLIED"]
+            covered = self._observer_claims(db, scope)
+            last_end = {}
+            for seq, start, end in sorted(parts):
+                if start < last_end.get(seq, 0) or list(covered.gaps(seq, start, end)) != [(start, end)]:
+                    return ["ALREADY_APPLIED"]
+                last_end[seq] = end
             rows = self._visible_turn_rows(db, scope, list(ids), None, None)
             sources = {r["turn_id"]: self._observer_turn(r) for r in rows}
             if sources != ids or self._inactive_source_ids(db, scope, list(ids)):

@@ -15,6 +15,7 @@ from typing import Any
 
 from launcher import _provider_environment, ensure_server, integration_disabled, project_scope, runtime_directory, runtime_mode
 from memweave.client import MemWeaveClient
+from memweave.config import expand_local_preset
 from memweave.core.local_evidence import CHRONO_HINT, DATE_HINT, chronological_key, hook_query, query_window, record_day
 
 FIELDS = ("done", "verification", "next_step", "blockers", "sources")
@@ -259,20 +260,21 @@ def run(action: str, payload: dict) -> dict:
     synced_id = None
     try:
         service = ensure_server(timeout=15.0 if action == "recall" else 4.0)
+        env = _provider_environment() if query else {}
+        local = bool(query) and runtime_mode(env) == "local"
+        if local:
+            env = expand_local_preset(env)
         timeout = 4.0
         if query and "query_planner" in getattr(service, "retrieval", "").split("+"):
             timeout += 5
         if query and "local_listwise" in getattr(service, "retrieval", "").split("+"):
-            timeout += float(_provider_environment().get("MEMWEAVE_LISTWISE_TIMEOUT_SEC") or 8)
+            timeout += float(env.get("MEMWEAVE_LISTWISE_TIMEOUT_SEC") or 8)
         with MemWeaveClient(service.base_url, api_key=service.api_key, timeout=timeout, trust_env=False) as client:
             try:
                 synced_id = _flush_one(client, journal, scope)
             except Exception:
                 service_error = True
             if query:
-                env = _provider_environment()
-                local = runtime_mode(env) == "local"
-
                 def enabled(key):
                     return str(env.get("MEMWEAVE_" + key, "")).strip().lower() in {"true", "1"}
 

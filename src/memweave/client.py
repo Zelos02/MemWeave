@@ -153,17 +153,20 @@ def _mcp_structured(result: JSON) -> JSON:
 
 def _recall_args(
     scope: ScopeInput, query: str, *, query_mode: QueryMode | None, as_of: datetime | str | None,
-    token_budget: int, limit: int, include_task_state: bool, include_dossiers: bool, include_scenes: bool,
+    token_budget: int | None, limit: int | None, include_task_state: bool, include_dossiers: bool, include_scenes: bool,
 ) -> JSON:
     args: JSON = {
         **_scope(scope),
         "query": query,
-        "token_budget": token_budget,
-        "limit": limit,
         "include_task_state": include_task_state,
         "include_dossiers": include_dossiers,
         "include_scenes": include_scenes,
     }
+    # The server distinguishes omitted fields from explicit caller limits.
+    if token_budget is not None:
+        args["token_budget"] = token_budget
+    if limit is not None:
+        args["limit"] = limit
     if query_mode is not None:
         args["query_mode"] = query_mode
     if as_of is not None:
@@ -437,7 +440,7 @@ class MemWeaveClient:
 
     def recall_context(
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
-        as_of: datetime | str | None = None, token_budget: int = 1800, limit: int = 8,
+        as_of: datetime | str | None = None, token_budget: int | None = None, limit: int | None = None,
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
     ) -> JSON:
         return _mcp_structured(self.mcp_call(
@@ -562,7 +565,7 @@ class AsyncMemWeaveClient:
 
     async def recall_context(
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
-        as_of: datetime | str | None = None, token_budget: int = 1800, limit: int = 8,
+        as_of: datetime | str | None = None, token_budget: int | None = None, limit: int | None = None,
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
     ) -> JSON:
         return _mcp_structured(await self.mcp_call(

@@ -213,7 +213,12 @@ class Settings:
 
     @classmethod
     def from_env(cls, path: Path = Path(".env")) -> "Settings":
-        env = expand_local_preset({**dotenv_values(path), **os.environ})
+        return cls.from_mapping({**dotenv_values(path), **os.environ})
+
+    @classmethod
+    def from_mapping(cls, values) -> "Settings":
+        """Parse a single snapshot shared by the server and read-only diagnostics."""
+        env = expand_local_preset(values)
         preset = env.get("MEMWEAVE_LOCAL_PRESET") or ""
         if env.get("MEMWEAVE_MODE") == "local":
             # Leftover provider settings must neither be validated nor activate services.

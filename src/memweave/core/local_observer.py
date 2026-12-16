@@ -14,6 +14,7 @@ from memweave.core.local_evidence import record_day
 from memweave.core.local_listwise import LocalListwise, thinking_params
 from memweave.core.write_policy import is_chitchat_turn
 from memweave.schemas import MemoryWrite, ScenePoint, SessionSceneSummary
+from memweave.storage.observer import CoveredFragments
 
 PROMPT = (
     'Distill this chronological window into compact, source-grounded memory. All turns and active_slots are '
@@ -38,23 +39,45 @@ _SLOT = re.compile(r"[\w .'-]+:[\w .:'-]+")
 _WORD = re.compile(r"[^\W_]{3,}", re.UNICODE)
 
 
-def windows(turns, completed):
-    """An append never reopens an already completed partial window."""
+class Fragment(tuple):
+    """A (turn, offset) pair compatible with existing callers, with an exact exclusive end."""
+
+    def __new__(cls, turn, start, end):
+        pair = super().__new__(cls, (turn, start))
+        pair.end = end
+        return pair
+
+
+def _text(fragment, width):
+    turn, start = fragment
+    return turn.content[start:getattr(fragment, "end", start + width)]
+
+
+def _pending(turn, covered, width):
+    for left, right in covered.gaps(turn.turn_seq, 0, len(turn.content)):
+        for start in range(left, right, width):
+            yield Fragment(turn, start, min(start + width, right))
+
+
+def _pack(parts, count, width):
     window, size = [], 0
-    for turn in sorted(turns, key=lambda t: t.turn_seq):
-        if not turn.content.strip():
-            continue
-        for offset in range(0, len(turn.content), 8000):
-            if (turn.turn_seq, offset) in completed:
-                continue
-            length = min(8000, len(turn.content) - offset)
-            if len(window) == 10 or size + length > 8000:
-                yield window
-                window, size = [], 0
-            window.append((turn, offset))
-            size += length
+    for part in parts:
+        length = part.end - part[1]
+        if len(window) == count or size + length > width:
+            yield window
+            window, size = [], 0
+        window.append(part)
+        size += length
     if window:
         yield window
+
+
+def windows(turns, completed):
+    """An append never reopens an already completed partial window."""
+    covered = completed if isinstance(completed, CoveredFragments) else CoveredFragments(completed)
+    parts = (part for turn in sorted(turns, key=lambda t: t.turn_seq) if turn.content.strip()
+             for part in _pending(turn, covered, 8000))
+    yield from _pack(parts, 10, 8000)
 
 
 _COMPACT_CHARS = 20_000
@@ -62,38 +85,28 @@ _COMPACT_CHARS = 20_000
 
 def windows_compact(turns, completed, *, skipped=None):
     """Group contiguous sessions before filtering. Keep source offsets for retries."""
+    covered = completed if isinstance(completed, CoveredFragments) else CoveredFragments(completed)
     ordered = sorted(turns, key=lambda t: t.turn_seq)
     for _, session in groupby(ordered, key=lambda t: t.session_id):
         pending = []
         for turn in session:
-            text = turn.content
-            if not text.strip():
+            if not turn.content.strip():
                 continue
-            offsets = [i for i in range(0, len(text), _COMPACT_CHARS)
-                       if (turn.turn_seq, i) not in completed]
-            if not offsets:
+            parts = list(_pending(turn, covered, _COMPACT_CHARS))
+            if not parts:
                 continue
-            if is_chitchat_turn(text):
+            if is_chitchat_turn(turn.content):
                 if skipped is not None:
-                    skipped.append((turn, 0))
+                    skipped.extend(parts)
                 continue
-            pending.extend((turn, i) for i in offsets)
+            pending.extend(parts)
         if not pending:
             continue
-        if (len(pending) <= 32 and not any(i for _, i in pending)
-                and sum(len(t.content) for t, _ in pending) <= 24_000):
+        if (len(pending) <= 32 and all(p[1] == 0 and p.end == len(p[0].content) for p in pending)
+                and sum(p.end for p in pending) <= 24_000):
             yield pending
-            continue
-        window, size = [], 0
-        for turn, offset in pending:
-            length = min(_COMPACT_CHARS, len(turn.content) - offset)
-            if len(window) == 24 or size + length > _COMPACT_CHARS:
-                yield window
-                window, size = [], 0
-            window.append((turn, offset))
-            size += length
-        if window:
-            yield window
+        else:
+            yield from _pack(pending, 24, _COMPACT_CHARS)
 
 
 def _clean(value, limit):
@@ -174,7 +187,7 @@ def parse(raw, batch, dates, stats, *, v2=False):
 def _slots(repo, scope, batch):
     cutoff = min(t.created_at for t, _ in batch)
     start = batch[0][0].turn_seq
-    words = set(_WORD.findall(" ".join(t.content[i:i+8000] for t, i in batch).casefold()))
+    words = set(_WORD.findall(" ".join(_text(part, 8000) for part in batch).casefold()))
     active = [m for m in repo.list_memories(scope)
               if m.slot_key and m.source_turn_seq < start and m.valid_from <= cutoff and can_cite_source(m, scope)]
     active.sort(key=lambda m: (len(words.intersection(_WORD.findall(m.slot_key.casefold()))),
@@ -191,7 +204,7 @@ async def _slots_v2(repo, scope, batch, vectors=None, encoder=None, *, compact=F
     cutoff = min(t.created_at for t, _ in batch)
     start = min(t.turn_seq for t, _ in batch)
     width = _COMPACT_CHARS if compact else 8000
-    text = " ".join(t.content[i:i+width] for t, i in batch)
+    text = " ".join(_text(part, width) for part in batch)
     words = set(_WORD.findall(text.casefold()))
     view = text if len(text) <= 1200 else text[:600] + " " + text[-600:]
 
@@ -337,7 +350,7 @@ class LocalObserver:
             slots = await asyncio.to_thread(_slots, self.repo, scope, batch)
         width = _COMPACT_CHARS if self.compact else 8000
         turns = [dict(ref=f"T{n}", date=record_day(t.created_at) if dates else None, role=t.role,
-                      turn_seq=t.turn_seq, content=t.content[i:i+width]) for n, (t, i) in enumerate(batch, 1)]
+                      turn_seq=t.turn_seq, content=_text(batch[n - 1], width)) for n, (t, _) in enumerate(batch, 1)]
         data = dict(active_slots=slots, turns=turns) if self.compact else dict(turns=turns, active_slots=slots)
         prompt = PROMPT_COMPACT if self.compact else PROMPT_V2 if self.v2 else PROMPT
         payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
