@@ -15,7 +15,27 @@ def main():
     doctor.add_argument("--json", action="store_true", dest="as_json")
     doctor.add_argument("--env-file", type=Path)
     doctor.add_argument("--db-path", type=Path)
+    init = commands.add_parser("init", help="Preview or add project MCP registrations")
+    init.add_argument("directory", nargs="?", default=".")
+    init.add_argument("--clients", default="codex,antigravity")
+    init.add_argument("--apply", action="store_true")
+    init.add_argument("--json", action="store_true", dest="as_json")
+    decisions = commands.add_parser("decisions", help="Read active decisions without starting a service")
+    source = decisions.add_mutually_exclusive_group()
+    source.add_argument("--project")
+    source.add_argument("--db-path")
+    decisions.add_argument("--slot")
+    decisions.add_argument("--verify", action="store_true")
+    decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.command == "init":
+        from .cli_init import run
+
+        return run(args)
+    if args.command == "decisions":
+        from .cli_decisions import run
+
+        return run(args)
     if args.command == "doctor":
         from .doctor import diagnose
 

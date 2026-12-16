@@ -8,12 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing, closing
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
-from .schemas import ChatStrategy, MemoryWrite, QueryMode, Scope
+from .schemas import ChatStrategy, EventDetails, MemoryWrite, QueryMode, RepoState, Scope, SourceType
 
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
@@ -52,6 +53,11 @@ def _scope(scope: ScopeInput) -> JSON:
 def _change(scope: ScopeInput, change: MemoryChange) -> JSON:
     values = MemoryWrite.model_validate(change).model_dump(mode="json")
     return {**values, **_scope(scope)}
+
+
+def _state_args(current_commit, changed_paths, file_hashes):
+    return RepoState(current_commit=current_commit, changed_paths=changed_paths,
+                     file_hashes=file_hashes).model_dump(mode="json", exclude_none=True)
 
 
 def _search(scope, query, query_mode, as_of, slot_key, limit):
@@ -185,6 +191,14 @@ def _scene_args(scope: ScopeInput, query: str, *, limit: int) -> JSON:
     return {**_scope(scope), "query": query, "limit": limit}
 
 
+def _event_args(source_type, external_event_id, event_time, code_anchors):
+    values = dict(source_type=source_type, external_event_id=external_event_id,
+                  event_time=event_time, code_anchors=code_anchors)
+    return EventDetails(**{k: v for k, v in values.items() if v is not None}).model_dump(
+        mode="json", exclude_unset=True,
+    )
+
+
 def _ingest_args(
     scope: ScopeInput, content: str, *, agent_id: str | None, memory_type: str,
     slot_key: str | None, value: Any, expected_version: int, profile_id: str | None,
@@ -291,6 +305,17 @@ class _SyncASGITransport(httpx.BaseTransport):
         self.transport = transport
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.runner = asyncio.Runner()
+        self.lifespan = None
+        self.closed = False
+
+    def start(self, app):
+        context = app.router.lifespan_context(app)
+        try:
+            self.executor.submit(self.runner.run, context.__aenter__()).result()
+            self.lifespan = context
+        except BaseException:
+            self.close()
+            raise
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         async_request = httpx.Request(request.method, request.url, headers=request.headers,
@@ -308,9 +333,17 @@ class _SyncASGITransport(httpx.BaseTransport):
         return self.executor.submit(self.runner.run, send()).result()
 
     def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+
         def close_transport():
             try:
-                self.runner.run(self.transport.aclose())
+                try:
+                    if self.lifespan is not None:
+                        self.runner.run(self.lifespan.__aexit__(None, None, None))
+                finally:
+                    self.runner.run(self.transport.aclose())
             finally:
                 self.runner.close()
 
@@ -365,6 +398,38 @@ class MemWeaveClient:
             trust_env = False
         self._client = httpx.Client(timeout=timeout, transport=adapter, trust_env=trust_env, verify=verify)
 
+    @classmethod
+    def local(cls, sqlite_path: str | Path, *, local_preset: str = "",
+              default_scope: ScopeInput | None = None) -> "MemWeaveClient":
+        """Own a local ASGI lifespan. Use as a context manager or explicitly close."""
+        from .api.app import create_app
+        from .config import Settings
+        from .project_runtime import local_path
+
+        sqlite_path = local_path(sqlite_path)
+        if sqlite_path.name.lower().startswith(".env"):
+            raise ValueError("Choose a dedicated SQLite database")
+        if local_preset not in {"", "local-fast", "local-hybrid"}:
+            raise ValueError("Embedded memory requires an offline preset")
+        scope = _scope(default_scope if default_scope is not None else
+                       dict(user_id="local-user", project_id="local", task_id="main",
+                            session_id="python", agent_id="python"))
+        config = Settings.from_mapping({
+            "MEMWEAVE_MODE": "local", "MEMWEAVE_SQLITE_PATH": str(sqlite_path),
+            "MEMWEAVE_LOCAL_PRESET": local_preset,
+            **{"MEMWEAVE_DEFAULT_" + k.upper(): v for k, v in scope.items()},
+        })
+        app = create_app(config, start_worker=False)
+        adapter = _SyncASGITransport(httpx.ASGITransport(app=app))
+        adapter.start(app)
+        try:
+            client = cls("http://embedded", transport=adapter, trust_env=False)
+            client.default_scope = scope
+            return client
+        except BaseException:
+            adapter.close()
+            raise
+
     def __enter__(self) -> "MemWeaveClient":
         return self
 
@@ -408,8 +473,13 @@ class MemWeaveClient:
         return assembly.result()
 
     def search_memories(self, scope: ScopeInput, query: str, *, query_mode: QueryMode = "current",
-                        as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5) -> JSON:
-        return self._json("POST", f"{API}/memories/search", json=_search(scope, query, query_mode, as_of, slot_key, limit))
+                        as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5,
+                        current_commit: str | None = None, changed_paths: list[str] | None = None,
+                        file_hashes: dict[str, str | None] | None = None) -> JSON:
+        return self._json("POST", f"{API}/memories/search", json={
+            **_search(scope, query, query_mode, as_of, slot_key, limit),
+            **_state_args(current_commit, changed_paths, file_hashes),
+        })
 
     def write_memory(self, scope: ScopeInput, change: MemoryChange) -> JSON:
         return self._json("POST", f"{API}/memories", json=_change(scope, change))
@@ -442,6 +512,8 @@ class MemWeaveClient:
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
         as_of: datetime | str | None = None, token_budget: int | None = None, limit: int | None = None,
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
+        current_commit: str | None = None, changed_paths: list[str] | None = None,
+        file_hashes: dict[str, str | None] | None = None,
     ) -> JSON:
         return _mcp_structured(self.mcp_call(
             "memweave_recall_context",
@@ -449,7 +521,7 @@ class MemWeaveClient:
                 scope, query, query_mode=query_mode, as_of=as_of, token_budget=token_budget,
                 limit=limit, include_task_state=include_task_state,
                 include_dossiers=include_dossiers, include_scenes=include_scenes,
-            ),
+            ) | _state_args(current_commit, changed_paths, file_hashes),
         ))
 
     def get_entity_dossiers(
@@ -467,13 +539,15 @@ class MemWeaveClient:
         self, scope: ScopeInput, content: str, *, agent_id: str | None = None,
         memory_type: str = "fact", slot_key: str | None = None, value: Any = None,
         expected_version: int = 0, profile_id: str | None = None,
+        source_type: SourceType | None = None, external_event_id: str | None = None,
+        event_time: str | datetime | None = None, code_anchors: JSON | list[JSON] | None = None,
     ) -> JSON:
         return _mcp_structured(self.mcp_call(
             "memweave_ingest_agent_event",
             _ingest_args(
                 scope, content, agent_id=agent_id, memory_type=memory_type,
                 slot_key=slot_key, value=value, expected_version=expected_version, profile_id=profile_id,
-            ),
+            ) | _event_args(source_type, external_event_id, event_time, code_anchors),
         ))
 
 
@@ -533,8 +607,13 @@ class AsyncMemWeaveClient:
         return await self._json("GET", f"{API}/profiles")
 
     async def search_memories(self, scope: ScopeInput, query: str, *, query_mode: QueryMode = "current",
-                              as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5) -> JSON:
-        return await self._json("POST", f"{API}/memories/search", json=_search(scope, query, query_mode, as_of, slot_key, limit))
+                              as_of: datetime | str | None = None, slot_key: str | None = None, limit: int = 5,
+                        current_commit: str | None = None, changed_paths: list[str] | None = None,
+                        file_hashes: dict[str, str | None] | None = None) -> JSON:
+        return await self._json("POST", f"{API}/memories/search", json={
+            **_search(scope, query, query_mode, as_of, slot_key, limit),
+            **_state_args(current_commit, changed_paths, file_hashes),
+        })
 
     async def write_memory(self, scope: ScopeInput, change: MemoryChange) -> JSON:
         return await self._json("POST", f"{API}/memories", json=_change(scope, change))
@@ -567,6 +646,8 @@ class AsyncMemWeaveClient:
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
         as_of: datetime | str | None = None, token_budget: int | None = None, limit: int | None = None,
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
+        current_commit: str | None = None, changed_paths: list[str] | None = None,
+        file_hashes: dict[str, str | None] | None = None,
     ) -> JSON:
         return _mcp_structured(await self.mcp_call(
             "memweave_recall_context",
@@ -574,7 +655,7 @@ class AsyncMemWeaveClient:
                 scope, query, query_mode=query_mode, as_of=as_of, token_budget=token_budget,
                 limit=limit, include_task_state=include_task_state,
                 include_dossiers=include_dossiers, include_scenes=include_scenes,
-            ),
+            ) | _state_args(current_commit, changed_paths, file_hashes),
         ))
 
     async def get_entity_dossiers(
@@ -592,11 +673,13 @@ class AsyncMemWeaveClient:
         self, scope: ScopeInput, content: str, *, agent_id: str | None = None,
         memory_type: str = "fact", slot_key: str | None = None, value: Any = None,
         expected_version: int = 0, profile_id: str | None = None,
+        source_type: SourceType | None = None, external_event_id: str | None = None,
+        event_time: str | datetime | None = None, code_anchors: JSON | list[JSON] | None = None,
     ) -> JSON:
         return _mcp_structured(await self.mcp_call(
             "memweave_ingest_agent_event",
             _ingest_args(
                 scope, content, agent_id=agent_id, memory_type=memory_type,
                 slot_key=slot_key, value=value, expected_version=expected_version, profile_id=profile_id,
-            ),
+            ) | _event_args(source_type, external_event_id, event_time, code_anchors),
         ))

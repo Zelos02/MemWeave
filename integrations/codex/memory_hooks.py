@@ -144,8 +144,8 @@ def _existing_source(client: MemWeaveClient, scope: dict, checkpoint_id: str) ->
     return None
 
 
-def _search_turns(client: MemWeaveClient, scope: dict, query: str) -> list[dict]:
-    raw = client.mcp_call("memweave_search_turns", {**scope, "query": query, "limit": 4})
+def _search_turns(client: MemWeaveClient, scope: dict, query: str, **state) -> list[dict]:
+    raw = client.mcp_call("memweave_search_turns", {**scope, "query": query, "limit": 4, **state})
     return (raw.get("structuredContent") or {}).get("turns", [])
 
 
@@ -169,7 +169,8 @@ def _sync_checkpoint(client: MemWeaveClient, row: sqlite3.Row) -> str:
                 })
                 break
     if result is None:
-        result = client.ingest_agent_event(scope, content, slot_key=checkpoint_id, value=progress)
+        result = client.ingest_agent_event(scope, content, slot_key=checkpoint_id, value=progress,
+                                           source_type="assistant_checkpoint", external_event_id=checkpoint_id)
     memory = result.get("memory") or {}
     if memory.get("slot_key") != checkpoint_id or not memory.get("source_turn_id"):
         raise ValueError("MemWeave did not confirm the checkpoint")
@@ -204,6 +205,12 @@ def hook_evidence(turns: list[dict], *, structured: bool = False, dates: bool = 
     for turn in turns[:4]:
         content = turn["content"]
         row = {"source_turn_id": turn["turn_id"], "excerpt": query_window(content, query) if window else content[:760]}
+        if turn.get("assertion_conflicts"):
+            row["assertion_conflicts"] = turn["assertion_conflicts"]
+        if turn.get("needs_reverify"):
+            row.update(needs_reverify=True, reasons=turn["reasons"])
+        if turn.get("source_type", "unknown") != "unknown":
+            row["source_type"] = turn["source_type"]
         if structured:
             session = turn["session_id"]
             order.setdefault(session, len(order))
@@ -279,13 +286,19 @@ def run(action: str, payload: dict) -> dict:
                     return str(env.get("MEMWEAVE_" + key, "")).strip().lower() in {"true", "1"}
 
                 search = hook_query(query.strip(), head_tail=local and enabled("QUERY_HEAD_TAIL"))
+                state = {}
+                if local:
+                    from launcher import PROJECT_ROOT
+                    from memweave.cli_decisions import project_state
+
+                    state = project_state(PROJECT_ROOT, runtime_directory() / "local" / "memweave.sqlite3", scope)
                 if enabled("DUAL_GRANULARITY"):
                     limit = 6 if int(env.get("MEMWEAVE_HOOK_TOKEN_BUDGET") or 1250) >= 2400 else 4
-                    raw = client.mcp_call("memweave_search_turns", {**scope, "query": search, "limit": limit})
+                    raw = client.mcp_call("memweave_search_turns", {**scope, "query": search, "limit": limit, **state})
                     return dual_context(raw.get("structuredContent") or {})
                 chrono = local and enabled("CHRONO_ORDER")
                 evidence = hook_evidence(
-                    _search_turns(client, scope, search), window=local and enabled("EVIDENCE_WINDOW"), query=search,
+                    _search_turns(client, scope, search, **state), window=local and enabled("EVIDENCE_WINDOW"), query=search,
                     chrono_order=chrono,
                     structured=enabled("HOOK_STRUCTURED_CONTEXT"), dates=local and enabled("EVIDENCE_DATES"),
                 )
