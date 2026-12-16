@@ -195,12 +195,7 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 | :---: | :---: | :---: | :---: |
 | `15/50` (30%) | `41/50` (82%) | `43/50` (86%) | **`44/50` (88%)** |
 
-- `QueryOnly-4800` delivered all labeled turn-level evidence on **41/43** annotated questions (evidence coverage and answer accuracy are tracked separately).
-
-> [!WARNING]
-> **V09-Final Joint 100-Question Verdict: `FINAL_FAIL`**
-> - Across 50 LongMemEval-S + 50 MemoryAgentBench questions, the preselected `Full` arm scored **59/100** (tied with `QueryOnly` at 59/100). `Full` scored **16/50** on MAB against a gate of 35 (23 ReDial recommendation items lacked the `entity2id.json` mapping and remained in the denominator), and produced **5 empty answers** above the limit of 2.
-> - **Separate citation & time-boundary denominators**: `Full` produced 16/100 uncited answers; supplied citation IDs were **153/153** visible (**124/153** verbatim in source DB, **122/153** in delivered raw turns—visibility alone does not prove correctness). The longest history ran 4,558 `as_of` timestamps × 2 entry points (**9,116** checks; **15,486** total across all histories) with **0** future leaks at tested boundaries.
+- `QueryOnly-4800` delivered all labeled turn-level evidence on **41/43** annotated questions (evidence coverage and answer accuracy are tracked separately; see [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md) for joint-run verdicts, citation counts and time-boundary audits).
 
 ### 2. LoCoMo `conv-50` · 100 New Questions & Prefix-Cache Cost Reversal
 

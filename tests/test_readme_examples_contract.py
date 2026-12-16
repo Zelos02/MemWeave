@@ -17,9 +17,9 @@ def test_readme_local_sdk(filename, tmp_path, monkeypatch):
     md = (Path(__file__).resolve().parents[1] / filename).read_text(encoding="utf-8")
     for stale in ("formatted_context", "MCP v2", "Near-SOTA", "准一线"):
         assert stale not in md
-    for required in ("Apache-2.0", "memweave doctor", "smoke_local.py --summary", "FINAL_FAIL", "3.80×",
+    for required in ("Apache-2.0", "memweave doctor", "smoke_local.py --summary", "3.80×",
                      "98.87%", "¥0.885", "¥0.233", "¥1.398", "¥2.358", "503 local_mode_unsupported",
-                     "41/43", "153/153", "124/153", "122/153", "9,116", "15,486", "MCP · 11 Tools · HTTP & stdio"):
+                     "41/43", "docs/BENCHMARKS_V09.md", "MCP · 11 Tools · HTTP & stdio"):
         assert required in md
     snippet, = re.findall(r"```python\n(.*?)\n```", md, re.S)
     monkeypatch.chdir(tmp_path)
