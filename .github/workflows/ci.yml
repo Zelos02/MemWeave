@@ -29,14 +29,17 @@ jobs:
         run: python -m compileall -q src tests integrations
       - name: Ruff fatal error check
         run: ruff check --select E9,F63,F7,F82 src tests integrations
-      - name: Verify package, runtime, and plugin version parity
+      - name: Verify license and package, runtime, and plugin version parity
         run: |
           python - <<'PY'
           import importlib.metadata, json, tomllib
           from pathlib import Path
           import memweave
 
-          pyproject_ver = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          assert project["license"] == "Apache-2.0" and project["license-files"] == ["LICENSE"]
+          assert "Apache License" in Path("LICENSE").read_text(encoding="utf-8")
+          pyproject_ver = project["version"]
           runtime_ver = memweave.__version__
           meta_ver = importlib.metadata.version("memweave")
           plugin_ver = json.loads(Path("integrations/antigravity-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
