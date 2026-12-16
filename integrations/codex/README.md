@@ -6,6 +6,12 @@
 
 启用后，Codex 开始或恢复会话时会加载近期项目进度，提交任务时会查找相关记录。完成实质工作后，`Stop` Hook 会保存检查点。计划、普通问答和无变化的状态汇报可以跳过。可通过 MCP 查阅相关证据和原始来源。项目内的记忆会跨聊天保留。 [Codex Hooks](https://learn.chatgpt.com/docs/hooks)
 
+## 先核对预设
+
+在与启动器相同的项目环境运行 `memweave doctor` 或 `memweave doctor --json`，核对模式、预设来源、模型缓存、外发范围和预算。需要检查指定库时加 `--db-path PATH`。诊断只读，不启动服务。未指定模式时，通用 CLI 的默认值为 `fake`。
+
+从 0.10.0 起，local 下 Hook 会和启动器、服务端一样展开 `MEMWEAVE_LOCAL_PRESET`。用户显式配置优先。宽档可自动启用首尾查询，认知档的双粒度上下文会保留事实、观察和原话证据。Auto 默认 1,250 token，宽档 2,400。SDK 省略预算时沿用服务端 MCP 配置。请在开启模型增强前查看 `data_egress` 并确认授权。
+
 ## 可选的混合检索
 
 本地模型、校准条件和单项覆盖参见[预设配置](../../docs/LOCAL_PRESETS.md)。切换档位前请停止现有服务。fake 和 openai 可显式选择 SQLite 向量存储，这不会把 OpenAI 推理切换到本地。

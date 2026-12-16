@@ -4,6 +4,19 @@
 
 在 `MEMWEAVE_MODE=local` 下，留空 `MEMWEAVE_LOCAL_PRESET` 会沿用原版 SQLite FTS5 BM25。只需要精确查找文件名、工单号或命令时，从这里开始。想召回不同说法的同一件事，再考虑本地向量。需要处理跨会话的版本变化时，可在获得授权后启用整理。
 
+## 先检查生效配置
+
+在启动服务所用的环境和目录运行 `memweave doctor`。未配置模式时为 `fake`，要使用本地引擎请显式设置 `MEMWEAVE_MODE=local`。七档均限定 SQLite。PostgreSQL + pgvector 用服务端模式。
+
+```sh
+memweave doctor --json
+memweave doctor --env-file demo.conf --db-path demo.sqlite3
+```
+
+- 逐项查看 `settings_sources`、`budgets`、`data_egress` 和 `dependencies`。配置值依次取自进程、指定文件、预设或默认值。诊断不会下载模型或探测端点。缺依赖、缺模型、尚无场景记录时查看 warnings。无效预设或冲突配置会返回非零状态。
+- `--db-path` 只指定要检查的 SQLite 文件。缺库不创建，缺表不迁移。为避免生成 WAL 辅助文件，计数只读主文件的已检查点内容，活动 WAL 中的新记录可能尚未计入。PG 只报告是否配置 DSN。
+- 从 0.10.0 起，同步和异步 SDK 的 `recall_context` 省略 `token_budget` 或 `limit` 时，与直接调用 MCP 一样由服务端取值。空档为 1,800 token / 8 条，宽档弹性 L3 在有效预算至少 3,200 时可达 4,800 / 30。调用方仍可单独降低任一上限。Codex Hook 同源展开预设，按 Auto 预算装配。MCP 返回 `context_markdown` 和 `citations`，双粒度 Hook 会保留有内容的 `active_facts`、`observations` 和 `evidence`。
+
 ## 选择一档
 
 成本指记忆层的聊天模型调用。CPU 推理和磁盘仍会消耗本机资源。下表的延迟描述针对检索路径，应用最终生成回答的时间另计。
@@ -83,6 +96,10 @@ async def organize(memory, scope):
     reflection = await memory.reflector.consolidate(scope)
     return observations, reflection
 ```
+
+## V2 与 Compact 互切
+
+0.10.0 的 Observer 在原审计表中记录每个已提交片段的字符半开区间。切档只补未覆盖区间，锁内拒绝正长度重叠的并发提交。旧 `observer/v1` 仅记录起点，按每段 8,000 字符保守读取。旧 Compact 宽窗的实际终点无法从起点推断，升级后首次整理可能重复处理部分文本。无需迁表或清空历史。使用新游标后请避免与只能识别旧格式的整理进程混用。
 
 ## 覆盖参数和回退
 
