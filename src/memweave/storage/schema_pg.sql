@@ -320,3 +320,35 @@ CREATE TABLE IF NOT EXISTS session_scene_vectors (
     scene_id TEXT PRIMARY KEY REFERENCES session_scenes (scene_id) ON DELETE CASCADE,
     embedding vector NOT NULL
 );
+
+-- Event identity is shared across agents and sessions within one task.
+CREATE TABLE IF NOT EXISTS turn_provenance (
+    turn_id TEXT NOT NULL PRIMARY KEY REFERENCES turns (turn_id),
+    scope_key TEXT NOT NULL,
+    source_type TEXT NOT NULL CHECK (source_type IN
+        ('user_input', 'assistant_checkpoint', 'tool_output', 'human_confirmed', 'unknown')),
+    external_event_id TEXT CHECK (length(trim(external_event_id)) BETWEEN 1 AND 128),
+    event_time TIMESTAMPTZ,
+    recorded_by_agent TEXT NOT NULL,
+    meta_json JSONB
+);
+CREATE UNIQUE INDEX IF NOT EXISTS provenance_event ON turn_provenance (scope_key, external_event_id)
+    WHERE external_event_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS memory_code_anchors (
+    anchor_id TEXT NOT NULL PRIMARY KEY,
+    memory_id TEXT NOT NULL REFERENCES memories (memory_id) ON DELETE CASCADE,
+    scope_key TEXT NOT NULL,
+    repo TEXT,
+    branch TEXT,
+    commit_sha TEXT,
+    rel_path TEXT CHECK (length(rel_path) > 0 AND rel_path NOT LIKE '/%' AND rel_path NOT LIKE '%:%'
+        AND strpos(rel_path, chr(92)) = 0 AND ('/' || rel_path || '/') NOT LIKE '%/../%'),
+    snippet_hash TEXT,
+    test_summary TEXT,
+    CHECK (rel_path IS NOT NULL OR commit_sha IS NOT NULL),
+    CHECK (snippet_hash IS NULL OR rel_path IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS anchors_memory ON memory_code_anchors (memory_id);
+CREATE INDEX IF NOT EXISTS anchors_path ON memory_code_anchors (scope_key, rel_path);
+CREATE INDEX IF NOT EXISTS anchors_commit ON memory_code_anchors (scope_key, commit_sha);

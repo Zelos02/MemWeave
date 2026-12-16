@@ -897,10 +897,11 @@ class MemoryService:
         return result
 
     async def ingest_agent_event(
-        self, scope: Scope, draft: MemoryDraft, token_count: int,
+        self, scope: Scope, draft: MemoryDraft, token_count: int, *, details=None,
     ) -> tuple[Turn, MemoryWriteResult]:
-        turn, result = await asyncio.to_thread(self.repo.ingest_agent_event, scope, draft, token_count)
-        await self._index_write(scope, result, draft.content, source=turn)
+        turn, result = await asyncio.to_thread(self.repo.ingest_agent_event, scope, draft, token_count, details=details)
+        if not result.idempotent_replay:
+            await self._index_write(scope, result, draft.content, source=turn)
         return turn, result
 
     async def _scene_query_vectors(self, queries):

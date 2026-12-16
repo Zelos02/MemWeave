@@ -1,10 +1,14 @@
 """Domain models shared by the agent, API and storage adapters."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Literal, NamedTuple
 
-from pydantic import AliasChoices, BaseModel, Field, JsonValue, StringConstraints, computed_field, model_serializer
+from pydantic import (
+    AfterValidator, AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue,
+    StringConstraints, computed_field, model_serializer, model_validator,
+)
 
 Identifier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
 QueryMode = Literal["current", "as_of", "history"]
@@ -16,6 +20,70 @@ ChatStrategy = Literal["memweave", "recent_truncate"]
 TargetKind = Literal["memory", "turn"]
 SpanKind = Literal["recorded", "event"]
 TemporalGranularity = Literal["instant", "day", "week", "month", "season", "year", "range"]
+
+
+SourceType = Literal["user_input", "assistant_checkpoint", "tool_output", "human_confirmed", "unknown"]
+Commit = Annotated[str, StringConstraints(to_lower=True, pattern=r"^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$")]
+Digest = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_.:+-]{1,160}$")]
+
+
+def relative_code_path(value: str) -> str:
+    path = value.replace("\\", "/")
+    parts = path.split("/")
+    if (not 1 <= len(path) <= 512 or ":" in path or re.search(r"[\x00-\x1f\x7f]", path)
+            or any(not part or part in {".", ".."} or part.endswith((" ", "."))
+                   or part.lower() == ".git" or part.lower().startswith(".env") for part in parts)):
+        raise ValueError("Expected a safe repository-relative file path")
+    return path
+
+
+CodePath = Annotated[str, AfterValidator(relative_code_path)]
+
+
+class CodeAnchor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repo: Identifier | None = None
+    branch: Identifier | None = None
+    commit_sha: Commit | None = None
+    paths: list[CodePath] = Field(default_factory=list, max_length=64)
+    snippet_hash: Digest | None = None
+    test_summary: str | None = Field(default=None, max_length=512)
+
+    @model_validator(mode="after")
+    def validate_target(self):
+        if not self.paths and (not self.commit_sha or self.snippet_hash):
+            raise ValueError("Provide paths or a commit. A digest requires a path")
+        for label in (self.repo, self.branch, self.test_summary):
+            if label and re.search(r"(?i)[\x00-\x1f\x7f]|://|(?:^|\s)(?:/|\\|[a-z]:)|@|bearer\s|sk-|(?:token|password|api[_-]?key)\s*[:=]", label):
+                raise ValueError("Use plain labels without credentials or absolute paths")
+        return self
+
+
+class EventDetails(BaseModel):
+    source_type: SourceType = "unknown"
+    external_event_id: Identifier | None = None
+    event_time: AwareDatetime | None = None
+    code_anchors: CodeAnchor | list[CodeAnchor] | None = None
+
+    @model_validator(mode="after")
+    def validate_details(self):
+        if self.external_event_id and re.search(r"[\x00-\x1f\x7f]", self.external_event_id):
+            raise ValueError("Invalid event ID")
+        if sum(max(1, len(a.paths)) for a in self.anchors()) > 64:
+            raise ValueError("At most 64 anchors per event")
+        return self
+
+    def anchors(self):
+        return [self.code_anchors] if isinstance(self.code_anchors, CodeAnchor) else self.code_anchors or []
+
+
+class RepoState(BaseModel):
+    current_commit: Commit | None = None
+    changed_paths: list[CodePath] | None = Field(default=None, max_length=4096)
+    file_hashes: dict[CodePath, Digest | None] | None = Field(default=None, max_length=4096)
+    working_changes: list[CodePath] | None = Field(default=None, max_length=4096)
+    # Clients with several baselines can supply separate complete path sets.
+    changes_by_commit: dict[Commit, list[CodePath]] | None = Field(default=None, max_length=64)
 
 
 class Scope(BaseModel):
@@ -126,6 +194,7 @@ class AuditLog(BaseModel):
 
 
 class MemoryWriteResult(BaseModel):
+    idempotent_replay: bool = Field(default=False, exclude=True)
     memory: Memory | None
     old_memory: Memory | None = None
     core_block: CoreBlock | None = None

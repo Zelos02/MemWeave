@@ -20,6 +20,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 
 from memweave.storage.observer import ObserverStorage
+from memweave.storage.provenance import ProvenanceStorage
 from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
@@ -37,6 +38,7 @@ from memweave.schemas import (
     EpisodeVectorHit,
     GraphEdgeProjection,
     Memory,
+    EventDetails,
     MemoryDraft,
     MemoryGuard,
     MemoryWrite,
@@ -255,7 +257,7 @@ def _search_terms(text: str) -> str:
     return " | ".join(list(dict.fromkeys(expressions))[:128])
 
 
-class PostgresRepository(ObserverStorage):
+class PostgresRepository(ObserverStorage, ProvenanceStorage):
     _parameter = "%s"
     _observer_key = staticmethod(_scope_key)
     _observer_memory = staticmethod(_load_memory)
@@ -397,14 +399,18 @@ class PostgresRepository(ObserverStorage):
             return self._insert_turn(connection, scope, "user", content, token_count, _timestamp())
 
     def ingest_agent_event(
-        self, scope: Scope, draft: MemoryDraft, token_count: int,
+        self, scope: Scope, draft: MemoryDraft, token_count: int, *, details: EventDetails | None = None,
     ) -> tuple[Turn, MemoryWriteResult]:
         with self._connection(write=True) as connection:
             self._lock(connection, "memory", _scope_key(scope, draft.visibility))
+            if replay := self._replay_event(connection, scope, details):
+                return replay
             turn = self._insert_turn(connection, scope, "user", draft.content, token_count, _timestamp())
             change = draft.bind(turn)
             self._validate_write(change)
-            return turn, self._persist_change(connection, scope, change, "explicit_tool")
+            result = self._persist_change(connection, scope, change, "explicit_tool")
+            self._record_event(connection, scope, details, turn, result)
+            return turn, result
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,

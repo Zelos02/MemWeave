@@ -20,7 +20,7 @@ def provider_index(config, encoder):
 
 
 class SQLiteVecMemory(MemoryService):
-    async def ingest_agent_event(self, scope, draft, token_count):
+    async def ingest_agent_event(self, scope, draft, token_count, *, details=None):
         # No provider call while a SQLite writer is reserved. An accepted explicit
         # event stores exactly this content as both the raw turn and the fact.
         vector, = await self.embedding.embed([draft.content])
@@ -32,9 +32,10 @@ class SQLiteVecMemory(MemoryService):
 
         async with self.index_write:
             turn, result = await asyncio.to_thread(
-                self.repo.ingest_agent_event, scope, draft, token_count, index_source=commit,
+                self.repo.ingest_agent_event, scope, draft, token_count, details=details, index_source=commit,
             )
-        await self._index_write(scope, result, draft.content, source=turn, vectors_committed=True)
+        if not result.idempotent_replay:
+            await self._index_write(scope, result, draft.content, source=turn, vectors_committed=True)
         return turn, result
 
     async def sync_results(self, results):

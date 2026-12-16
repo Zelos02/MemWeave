@@ -11,13 +11,14 @@ from itertools import takewhile
 from operator import itemgetter
 from pathlib import Path
 from threading import Condition, local
-from time import perf_counter
+from time import perf_counter, sleep
 from uuid import uuid4
 from weakref import finalize
 
 from pydantic import JsonValue
 
 from memweave.storage.observer import ObserverStorage
+from memweave.storage.provenance import ProvenanceStorage
 from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
 from memweave.schemas import (
@@ -34,6 +35,7 @@ from memweave.schemas import (
     Episode,
     GraphEdgeProjection,
     Memory,
+    EventDetails,
     MemoryDraft,
     MemoryGuard,
     MemoryWrite,
@@ -245,7 +247,7 @@ def _close_read_connections(lock: Condition, connections: dict[sqlite3.Connectio
         connections.clear()
 
 
-class SQLiteRepository(ObserverStorage):
+class SQLiteRepository(ObserverStorage, ProvenanceStorage):
     _parameter = "?"
     _observer_ids_first = False
     _observer_key = staticmethod(_scope_key)
@@ -273,7 +275,16 @@ class SQLiteRepository(ObserverStorage):
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version > _SCHEMA_VERSION:
                 raise RuntimeError(f"Unsupported MemWeave database schema version: {version}")
-            journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+            # Two cold starters can both hold a read lock while upgrading to WAL.
+            deadline = perf_counter() + 10
+            while True:
+                try:
+                    journal_mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+                    break
+                except sqlite3.OperationalError as exc:
+                    if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY or perf_counter() >= deadline:
+                        raise
+                    sleep(0.02)
             if journal_mode.lower() != "wal":
                 raise RuntimeError("MemWeave requires SQLite WAL mode")
             schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
@@ -550,13 +561,16 @@ class SQLiteRepository(ObserverStorage):
 
     def ingest_agent_event(
         self, scope: Scope, draft: MemoryDraft, token_count: int,
-        *, index_source: Callable[[sqlite3.Connection, Turn, Memory], None] | None = None,
+        *, details: EventDetails | None = None, index_source: Callable[[sqlite3.Connection, Turn, Memory], None] | None = None,
     ) -> tuple[Turn, MemoryWriteResult]:
         with self._connection(write=True) as connection:
+            if replay := self._replay_event(connection, scope, details):
+                return replay
             turn = self._insert_turn(connection, scope, "user", draft.content, token_count, _timestamp())
             change = draft.bind(turn)
             self._validate_write(change)
             result = self._persist_change(connection, scope, change, "explicit_tool")
+            self._record_event(connection, scope, details, turn, result)
             if index_source and result.memory and result.audit.action in {"ADD", "UPDATE"}:
                 index_source(connection, turn, result.memory)
             return turn, result

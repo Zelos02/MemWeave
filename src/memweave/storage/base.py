@@ -26,6 +26,7 @@ from memweave.schemas import (
     EpisodeVectorHit,
     GraphEdgeProjection,
     Memory,
+    EventDetails,
     MemoryDraft,
     MemoryGuard,
     MemoryWrite,
@@ -245,10 +246,12 @@ class StorageRepository(Protocol):
     def append_user_turn(self, scope: Scope, content: str, token_count: int) -> Turn: ...
 
     def ingest_agent_event(
-        self, scope: Scope, draft: MemoryDraft, token_count: int,
+        self, scope: Scope, draft: MemoryDraft, token_count: int, *, details: EventDetails | None = None,
     ) -> tuple[Turn, MemoryWriteResult]:
         """Commit the source, optimistic decision, memory and audit atomically."""
         ...
+
+    def evidence_details(self, scope: Scope, turn_ids: Sequence[str], *, as_of=None, history=False): ...
 
     def finish_turn(
         self, scope: Scope, source_turn: Turn, content: str, token_count: int, *, enqueue: bool = True,
