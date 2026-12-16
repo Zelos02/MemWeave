@@ -34,12 +34,13 @@ from memweave.llm import (
     OpenAIChat, OpenAIConsolidation, OpenAIEmbedding, OpenAIReranker, ProviderMetrics, Reranker, json_text,
 )
 from memweave.profiles import Profile, ProfileCatalog, ProfileId
-from memweave.schemas import ChatStrategy, Identifier, MemoryWrite, QueryMode, Scope
+from memweave.schemas import ChatStrategy, Identifier, MemoryWrite, QueryMode, RepoState, Scope
 from memweave.storage.base import StorageRepository, VectorStore, validate_snapshot
 from memweave.storage.sqlite_store import SQLiteRepository
 from memweave.worker.consolidation import ConsolidationWorker
 
 from .demo import DemoScenario, run_demo
+from .provenance import describe
 from .mcp_server import ContextRelationsArguments, MAX_FRAME, MCPHandler, MemoryTools, error_frame
 
 logger = logging.getLogger(__name__)
@@ -148,7 +149,7 @@ class MemoryRequest(Scope, MemoryWrite):
     pass
 
 
-class SearchRequest(Scope):
+class SearchRequest(Scope, RepoState):
     query: str = Field(default="", max_length=100000)
     query_mode: QueryMode = "current"
     as_of: datetime | None = None
@@ -307,6 +308,10 @@ async def explicit_write(memory: MemoryService, scope: Scope, change: MemoryWrit
         raise HTTPException(422, str(exc)) from exc
     if result.audit.action == "REJECTED_STALE":
         raise HTTPException(409, jsonable_encoder(result))
+    if result.memory is not None:
+        # Match search metadata without changing the stored Memory or the audit record.
+        packet = await describe(memory.repo, scope, {"memories": [result.memory]}, mode="history")
+        return {**result.model_dump(mode="json"), "memory": packet["memories"][0]}
     return result
 
 
@@ -561,7 +566,9 @@ def create_app(
         candidates, memories = await request.app.state.memory.search(
             body, body.query, body.query_mode, body.as_of, body.slot_key, body.limit, use_rerank=True,
         )
-        return {"candidates": candidates, "memories": memories}
+        return await describe(request.app.state.memory.repo, body,
+                              {"candidates": candidates, "memories": memories}, body, mode=body.query_mode,
+                              as_of=body.as_of if body.query_mode == "as_of" else None)
 
     @app.post("/api/v1/context/relations")
     async def context_relations(body: ContextRelationsRequest, request: Request):
@@ -638,7 +645,8 @@ def create_app(
         turn = await asyncio.to_thread(repo.get_source_turn, scope, turn_id)
         if turn is None:
             raise HTTPException(404, "Source turn not found")
-        return turn
+        packet = await describe(repo, scope, {"turns": [turn]}, mode="history")
+        return packet["turns"][0]
 
     @app.get("/api/v1/sessions/summary")
     async def session_summary(scope: Annotated[Scope, Query()], request: Request):

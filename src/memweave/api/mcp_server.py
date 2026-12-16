@@ -1,5 +1,6 @@
 """Expose MemWeave tools through shared MCP dispatch for stdio and HTTP."""
 
+import argparse
 import asyncio
 import json
 import logging
@@ -16,6 +17,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
 from memweave.agent.chat import state_change
+from memweave.api.provenance import describe
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
 from memweave.core.citations import verify_clarification_sources
 from memweave.core.clarification import ClarificationEngine, build_version_chains
@@ -30,6 +32,8 @@ from memweave.profiles import Profile, ProfileCatalog, ProfileId
 from memweave.storage.base import validate_snapshot
 from memweave.schemas import (
     EntityDossier,
+    EventDetails,
+    RepoState,
     Evidence,
     EvidenceTrace,
     Identifier,
@@ -68,14 +72,14 @@ class TimedArguments(ScopedArguments):
         return self
 
 
-class SearchArguments(TimedArguments):
+class SearchArguments(TimedArguments, RepoState):
     query: str = Field(default="", max_length=100000)
     slot_key: Identifier | None = None
     limit: int = Field(default=5, ge=1, le=100, strict=True)
     joint: bool = False
 
 
-class TurnSearchArguments(TimedArguments):
+class TurnSearchArguments(TimedArguments, RepoState):
     query: str = Field(min_length=1, max_length=100000)
     limit: int = Field(default=5, ge=1, le=20, strict=True)
 
@@ -104,7 +108,7 @@ class SourceArguments(ScopedArguments):
     turn_id: Identifier
 
 
-class IngestArguments(ScopedArguments):
+class IngestArguments(ScopedArguments, EventDetails):
     agent_id: Identifier
     content: str = Field(min_length=1, max_length=50000)
     memory_type: Literal["fact", "decision", "task_state"] = "fact"
@@ -122,7 +126,7 @@ class IngestArguments(ScopedArguments):
         return self
 
 
-class RecallContextArguments(ScopedArguments):
+class RecallContextArguments(ScopedArguments, RepoState):
     query: str = Field(min_length=1, max_length=100000)
     query_mode: QueryMode | None = None
     as_of: datetime | None = None
@@ -279,7 +283,8 @@ class MemoryTools:
         candidates, memories = await self.memory.search(
             scope, args.query, args.query_mode, args.as_of, args.slot_key, args.limit,
         )
-        return {"candidates": candidates, "memories": memories}
+        return await describe(self.repo, scope, {"candidates": candidates, "memories": memories}, args,
+                              mode=args.query_mode, as_of=args.as_of if args.query_mode == "as_of" else None)
 
     async def _joint_search(self, scope: Scope, args: SearchArguments) -> dict:
         if not args.query.strip():
@@ -290,7 +295,8 @@ class MemoryTools:
             cutoff = args.as_of if args.query_mode == "as_of" else None
             sources = await asyncio.to_thread(self.repo.get_visible_turns, scope, ids, as_of=cutoff) if ids else []
             candidates = [memory_evidence(item, scope=scope) for item in selected]
-            return self._joint_result(scope, candidates, selected, {turn.turn_id: turn for turn in sources}, {})
+            packet = self._joint_result(scope, candidates, selected, {turn.turn_id: turn for turn in sources}, {})
+            return await describe(self.repo, scope, packet, args, mode=args.query_mode, as_of=cutoff)
 
         route = route_query(args.query, enable_temporal=self.memory.enable_temporal_index)
         if "query_mode" in args.model_fields_set:
@@ -312,7 +318,8 @@ class MemoryTools:
             matching = [eligible[item.memory_id] for item in candidates if item.memory_id in eligible]
             remaining = args.limit - min(len(matching), args.limit)
             selected = [*matching[:args.limit], *[item for item in selected if isinstance(item, (Turn, EpisodeMatch))][:remaining]]
-        return self._joint_result(scope, candidates, selected, source_turns, pairs)
+        packet = self._joint_result(scope, candidates, selected, source_turns, pairs)
+        return await describe(self.repo, scope, packet, args, mode=mode, as_of=as_of)
 
     @staticmethod
     def _joint_result(
@@ -336,6 +343,11 @@ class MemoryTools:
         return {"candidates": candidates, "memories": memories, "turns": list(turns.values())}
 
     async def search_turns(self, args: TurnSearchArguments) -> dict:
+        packet = await self._search_turns(args)
+        return await describe(self.repo, self._scope(args), packet, args, mode=args.query_mode,
+                              as_of=args.as_of if args.query_mode == "as_of" else None)
+
+    async def _search_turns(self, args: TurnSearchArguments) -> dict:
         scope = self._scope(args)
         if getattr(self.memory, "query_head_tail", False):
             from memweave.core.local_evidence import hook_query
@@ -440,7 +452,8 @@ class MemoryTools:
             profile=self._profile(args.profile_id),
         )
         result = await self.memory.write(scope, change, task_state=True, created_by="explicit_tool")
-        return self._verified_result(result)
+        packet = await describe(self.repo, scope, {"memories": [result.memory] if result.memory else []})
+        return self._verified_result(result, memory=packet["memories"][0] if result.memory else None)
 
     async def history(self, args: HistoryArguments) -> dict:
         logs = await asyncio.to_thread(self.repo.task_history, self._scope(args), args.slot_key)
@@ -451,7 +464,8 @@ class MemoryTools:
         turn = await asyncio.to_thread(self.repo.get_source_turn, scope, args.turn_id)
         if turn is None or not can_cite_source(turn, scope):
             raise ToolError("Source turn is not visible in this task.")
-        return turn.model_dump(mode="json")
+        packet = await describe(self.repo, scope, {"turns": [turn]}, mode="history")
+        return packet["turns"][0].model_dump(mode="json")
 
     async def ingest(self, args: IngestArguments) -> dict:
         scope = self._scope(args)
@@ -465,8 +479,14 @@ class MemoryTools:
             if "value" not in args.model_fields_set:
                 fields.pop("value")
         draft = MemoryDraft(content=args.content, expected_version=args.expected_version, **fields)
-        event, result = await self.memory.ingest_agent_event(scope, draft, self.count(args.content))
-        return self._verified_result(result, source_turn=event)
+        metadata = args.model_dump(include=set(EventDetails.model_fields), exclude_unset=True)
+        details = EventDetails.model_validate(metadata) if metadata else None
+        event, result = await self.memory.ingest_agent_event(scope, draft, self.count(args.content), details=details)
+        packet = await describe(self.repo, scope, {"turns": [event], "memories": [result.memory] if result.memory else []},
+                                mode="history")
+        return self._verified_result(result, source_turn=packet["turns"][0],
+                                     memory=packet["memories"][0] if result.memory else None,
+                                     **({"idempotent_replay": True} if result.idempotent_replay else {}))
 
     def _fit_text(self, text: str, max_tokens: int) -> str:
         if max_tokens <= 0 or not text:
@@ -956,7 +976,7 @@ class MemoryTools:
             for turn in sorted(packed_turns.values(), key=lambda t: t.turn_seq)
         ]
 
-        return {
+        return await describe(self.repo, scope, {
             "query_mode": mode,
             "as_of": as_of,
             "token_budget": budget,
@@ -970,7 +990,7 @@ class MemoryTools:
             "citations": citations,
             "obsolete_filtered_count": obsolete_filtered,
             **hop_info,
-        }
+        }, args, mode=mode, as_of=as_of, counter=self.count, fit=self._fit_text)
 
     async def analyze_context_relations(self, args: ContextRelationsArguments) -> dict:
         scope = self._scope(args)
@@ -1396,8 +1416,110 @@ async def run_stdio() -> None:
         await server.serve(sys.stdin.buffer, sys.stdout.buffer)
 
 
+async def run_project(args):
+    """Bind both stdio transports to the same project and client identity."""
+    from memweave.cli_decisions import project_state
+    from memweave.config import Settings
+    from memweave.project_runtime import (
+        discover_running_service, local_path, project_database, project_scope, runtime_directory,
+    )
+    from .app import create_app
+
+    root = local_path(args.project or ".")
+    if not root.is_dir():
+        raise ValueError("Project missing")
+    mode = args.mode
+    path = local_path(args.db_path) if args.db_path else project_database(root, mode)
+    if path.name.lower().startswith(".env"):
+        raise ValueError("Invalid database")
+    scope = Scope.model_validate(project_scope(root, agent_id=args.agent_id)).model_dump()
+    service = None if args.db_path else await asyncio.to_thread(discover_running_service, root, mode)
+
+    async def prepare(method, params):
+        if method != "tools/call" or not isinstance(params, dict):
+            return params
+        supplied = params.get("arguments", {})
+        if not isinstance(supplied, dict):
+            raise RPCError(-32602, "Tool arguments must be an object.")
+        if any(k != "session_id" and k in supplied and supplied[k] != v for k, v in scope.items()):
+            raise RPCError(-32602, "Project scope or client identity mismatch.")
+        arguments = {**scope, **supplied}
+        if (params.get("name") in ("memweave_recall_context", "memweave_search_memory", "memweave_search_turns")
+                and not RepoState.model_fields.keys() & arguments.keys()):
+            arguments.update(await asyncio.to_thread(project_state, root, path, arguments))
+        return {**params, "arguments": arguments}
+
+    def decorate(method, result):
+        if method == "server/discover":
+            result.update(ttlMs=0, cacheScope="private")
+        if method == "tools/list":
+            for tool in result.get("tools", []):
+                properties = tool["inputSchema"]["properties"]
+                for field, value in scope.items():
+                    if field in properties:
+                        properties[field]["default"] = value
+        return result
+
+    if service:
+        if mode == "local" and any(flag in service.retrieval for flag in (
+            "query_planner", "local_listwise", "adaptive_hop", "observer_", "reflector_",
+        )):
+            raise ValueError("Project daemon has provider features enabled")
+
+        class ProjectProxy(MCPHttpProxy):
+            async def forward(self, raw, client):
+                request_id, method, params = decode_frame(raw)
+                try:
+                    scoped = await prepare(method, params)
+                except RPCError as exc:
+                    return error_frame(request_id, exc.code, exc.message)
+                if scoped is not params:
+                    raw = json_text({**json.loads(raw), "params": scoped}).encode()
+                response = await super().forward(raw, client)
+                if response and isinstance(response.get("result"), dict):
+                    decorate(method, response["result"])
+                return response
+
+        async with httpx.AsyncClient(timeout=30, trust_env=False, follow_redirects=False) as client:
+            proxy = ProjectProxy(service.base_url, api_key=service.api_key, client=client)
+            await proxy.serve(sys.stdin.buffer, sys.stdout.buffer)
+        return
+
+    class ProjectStdio(MCPStdio):
+        async def dispatch(self, method, params):
+            result = await super().dispatch(method, await prepare(method, params))
+            return decorate(method, result)
+
+    values = {}
+    if mode == "openai":
+        values = {k: v for k, v in os.environ.items() if k.startswith(("CHAT_", "EMBEDDING_", "CONSOLIDATION_"))}
+    config = Settings.from_mapping({
+        **values, "MEMWEAVE_MODE": mode, "MEMWEAVE_SQLITE_PATH": str(path),
+        "QDRANT_PATH": str(runtime_directory(root) / mode / "vectors"),
+        "MEMWEAVE_ALLOWED_TENANTS": scope["tenant_id"],
+    })
+    app = create_app(config, start_worker=False)
+    async with app.router.lifespan_context(app):
+        tools = MemoryTools(app.state.memory, app.state.mcp.memory_tools.count, app.state.profiles,
+                            config.allowed_tenants, default_scope=scope,
+                            clarification_engine=app.state.clarification_engine)
+        await ProjectStdio(tools, app.version).serve(sys.stdin.buffer, sys.stdout.buffer)
+
+
 def main() -> None:
-    asyncio.run(run_stdio())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project")
+    parser.add_argument("--mode", choices=("local", "fake", "openai"), default="local")
+    parser.add_argument("--agent-id", default="mcp")
+    parser.add_argument("--db-path")
+    args = parser.parse_args()
+    if len(sys.argv) == 1:
+        asyncio.run(run_stdio())
+        return
+    try:
+        asyncio.run(run_project(args))
+    except Exception:
+        parser.exit(2, "Cannot open project memory. Check project, mode and database settings.\n")
 
 
 if __name__ == "__main__":
