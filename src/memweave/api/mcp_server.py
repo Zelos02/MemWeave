@@ -1419,12 +1419,13 @@ async def run_stdio() -> None:
 async def run_project(args):
     """Bind both stdio transports to the same project and client identity."""
     from memweave.cli_decisions import project_state
-    from memweave.config import Settings
+    from memweave import project_modes
     from memweave.project_runtime import (
         discover_running_service, local_path, project_database, project_scope, runtime_directory,
     )
     from .app import create_app
 
+    values = project_modes.environment(args.mode, args.preset)
     root = local_path(args.project or ".")
     if not root.is_dir():
         raise ValueError("Project missing")
@@ -1433,7 +1434,12 @@ async def run_project(args):
     if path.name.lower().startswith(".env"):
         raise ValueError("Invalid database")
     scope = Scope.model_validate(project_scope(root, agent_id=args.agent_id)).model_dump()
-    service = None if args.db_path else await asyncio.to_thread(discover_running_service, root, mode)
+    config = project_modes.settings({
+        **values, "MEMWEAVE_SQLITE_PATH": str(path),
+        "QDRANT_PATH": str(runtime_directory(root) / mode / "vectors"),
+        "MEMWEAVE_ALLOWED_TENANTS": scope["tenant_id"],
+    })
+    service = None if args.db_path else await asyncio.to_thread(discover_running_service, root, None)
 
     async def prepare(method, params):
         if method != "tools/call" or not isinstance(params, dict):
@@ -1461,10 +1467,8 @@ async def run_project(args):
         return result
 
     if service:
-        if mode == "local" and any(flag in service.retrieval for flag in (
-            "query_planner", "local_listwise", "adaptive_hop", "observer_", "reflector_",
-        )):
-            raise ValueError("Project daemon has provider features enabled")
+        if not await asyncio.to_thread(project_modes.compatible, service, config):
+            raise ValueError("Incompatible project daemon")
 
         class ProjectProxy(MCPHttpProxy):
             async def forward(self, raw, client):
@@ -1490,14 +1494,6 @@ async def run_project(args):
             result = await super().dispatch(method, await prepare(method, params))
             return decorate(method, result)
 
-    values = {}
-    if mode == "openai":
-        values = {k: v for k, v in os.environ.items() if k.startswith(("CHAT_", "EMBEDDING_", "CONSOLIDATION_"))}
-    config = Settings.from_mapping({
-        **values, "MEMWEAVE_MODE": mode, "MEMWEAVE_SQLITE_PATH": str(path),
-        "QDRANT_PATH": str(runtime_directory(root) / mode / "vectors"),
-        "MEMWEAVE_ALLOWED_TENANTS": scope["tenant_id"],
-    })
     app = create_app(config, start_worker=False)
     async with app.router.lifespan_context(app):
         tools = MemoryTools(app.state.memory, app.state.mcp.memory_tools.count, app.state.profiles,
@@ -1507,9 +1503,12 @@ async def run_project(args):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    from memweave.project_modes import PRESETS
+
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--project")
     parser.add_argument("--mode", choices=("local", "fake", "openai"), default="local")
+    parser.add_argument("--preset", choices=("", *PRESETS), default="")
     parser.add_argument("--agent-id", default="mcp")
     parser.add_argument("--db-path")
     args = parser.parse_args()
@@ -1519,7 +1518,8 @@ def main() -> None:
     try:
         asyncio.run(run_project(args))
     except Exception:
-        parser.exit(2, "Cannot open project memory. Check project, mode and database settings.\n")
+        parser.exit(2, "Cannot open project memory. Check mode, preset, provider environment, model cache "
+                       "and database fingerprint. Stop any incompatible project daemon first.\n")
 
 
 if __name__ == "__main__":

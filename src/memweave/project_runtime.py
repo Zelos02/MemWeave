@@ -16,7 +16,7 @@ MODES = ("fake", "openai", "local")
 
 def local_path(path) -> Path:
     raw = str(path)
-    if (not raw or raw.startswith(("\\\\", "//")) or re.match(r"^[a-zA-Z][\w+.-]+:", raw)
+    if (not raw or re.match(r"^[/\\]{2}|^[a-zA-Z][\w+.-]+:", raw)
             or any(ord(c) < 32 for c in raw)):
         raise ValueError("Use a local filesystem path")
     return Path(raw).expanduser().resolve()
@@ -85,14 +85,19 @@ def read_service(runtime: Path, expected_project: str) -> LocalService | None:
     return None
 
 
-def control(service: LocalService, method: str = "GET") -> bool:
+def control(service: LocalService, method: str = "GET", *, expected_profile=None) -> bool:
     connection = http.client.HTTPConnection("127.0.0.1", service.port, timeout=0.5)
     try:
         connection.request(method, CONTROL_PATH, headers={"Authorization": f"Bearer {service.api_key}"})
         with connection.getresponse() as response:
             if response.status != 200:
                 return False
-            data = json.loads(response.read(512))
+            data = json.loads(response.read(2048))
+            if expected_profile is not None:
+                return (isinstance(data, dict) and data.get("instance") == service.instance
+                        and data.get("mode") == service.mode and data.get("project_id") == service.project_id
+                        and data.get("offline_profile") == expected_profile
+                        and data.get("retrieval") == service.retrieval and data.get("hybrid") is service.hybrid)
             return (isinstance(data, dict) and data.get("instance") == service.instance
                     and data.get("mode", service.mode) == service.mode
                     and data.get("project_id", service.project_id) == service.project_id)
@@ -104,6 +109,6 @@ def control(service: LocalService, method: str = "GET") -> bool:
 
 def discover_running_service(project_root, expected_mode="local") -> LocalService | None:
     service = read_service(runtime_directory(project_root), project_id(project_root))
-    if service and service.mode == expected_mode and control(service):
+    if service and (expected_mode is None or service.mode == expected_mode) and control(service):
         return service
     return None

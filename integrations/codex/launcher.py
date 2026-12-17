@@ -270,10 +270,12 @@ def _serve(runtime: Path) -> None:
     from fastapi import Header, HTTPException
 
     from memweave.api.app import create_app
+    from memweave.project_modes import offline_profile
 
     token = secrets.token_hex(32)
     instance = secrets.token_hex(16)
     settings = _settings(runtime, token)
+    retrieval = _retrieval(_provider_environment())
     app = create_app(settings)
     server = uvicorn.Server(uvicorn.Config(app, access_log=False))
 
@@ -284,7 +286,8 @@ def _serve(runtime: Path) -> None:
     @app.get(CONTROL_PATH, include_in_schema=False)
     async def service_identity(authorization: str = Header(default="")):
         authenticate(authorization)
-        return {"instance": instance, "project_id": PROJECT_ID, "mode": settings.mode}
+        return {"instance": instance, "project_id": PROJECT_ID, "mode": settings.mode,
+                "offline_profile": offline_profile(settings), "hybrid": settings.local_embed, "retrieval": retrieval}
 
     @app.post(CONTROL_PATH, include_in_schema=False)
     async def shutdown_service(authorization: str = Header(default="")):
@@ -303,7 +306,7 @@ def _serve(runtime: Path) -> None:
                 "project_id": PROJECT_ID, "port": port, "instance": instance,
                 "mode": settings.mode, "key": token,
                 "hybrid": settings.local_embed,
-                "retrieval": _retrieval(_provider_environment()),
+                "retrieval": retrieval,
             }, output)
         try:
             temporary_state.replace(state)
