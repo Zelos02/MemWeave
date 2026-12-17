@@ -59,9 +59,26 @@ def _selection(args, interactive):
     return ("openai", "") if value == "openai" else ("local", value)
 
 
+def _uvx_on_path():
+    # Do not execute a candidate, search the working directory or resolve UNC paths.
+    for entry in os.get_exec_path():
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute() or str(folder).startswith(("\\\\", "//")):
+            continue
+        candidate = folder / ("uvx.exe" if os.name == "nt" else "uvx")
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return True
+    return False
+
+
 def _self_check(launch, mode="local", preset=""):
     command, prefix = launch
-    if command == "memweave-mcp":
+    uvx = command == "uvx"
+    if uvx:
+        if launch != cli_init._uvx(mode, preset):
+            raise ValueError("Invalid uvx registration")
+        command, prefix = sys.executable, ["-I", "-B", "-m", "memweave.api.mcp_server"]
+    elif command == "memweave-mcp":
         match = shutil.which(command)
         trusted, fallback = cli_init._launcher()
         if fallback or not match or Path(match).absolute() != Path(trusted):
@@ -100,8 +117,14 @@ def _self_check(launch, mode="local", preset=""):
         if config.local_embed and not all(doctor["dependencies"][key] for key in (
                 "model_cache_ready", "sqlite_vec", "onnxruntime", "tokenizers", "numpy")):
             raise ValueError("Incomplete offline model")
-        if cloud:
+        if cloud and not uvx:
             return {"offline_only": False, "mcp_initialize": False, "scope": "configuration-only"}
+        if cloud:
+            # Exercise a separate offline transport without passing provider credentials.
+            for key in values:
+                env.pop(key, None)
+            mode, preset = "local", "local-fast"
+            env.update(project_modes.environment(mode, preset, {}))
         hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-11-25", "capabilities": {},
             "clientInfo": {"name": "memweave-setup", "version": __version__}}}
@@ -112,6 +135,10 @@ def _self_check(launch, mode="local", preset=""):
                 or reply["result"]["protocolVersion"] != hello["params"]["protocolVersion"]
                 or reply["result"]["serverInfo"] != {"name": "memweave", "version": __version__}):
             raise ValueError("Unexpected MCP response")
+        if uvx:
+            return {"launcher": "uvx", "uvx_on_path": _uvx_on_path(), "uvx_executed": False,
+                    "offline_only": not cloud, "mcp_initialize": True,
+                    "scope": "configuration-and-local-fast-handshake" if cloud else "local-interpreter-handshake"}
         return {"offline_only": True, "mcp_initialize": True, "scope": "temporary-local-project"}
 
 
@@ -122,7 +149,7 @@ def run(args):
         project, clients = _questions(args.project, args.clients) if interactive else (args.project, args.clients)
         mode, preset = _selection(args, interactive)
         root, launch, plans, report = cli_init.prepare(project, clients, args.portable, mode=mode, preset=preset,
-                                                       replace=interactive or args.replace)
+                                                       replace=interactive or args.replace, launcher=args.launcher)
         if interactive:
             print("4. Review the registrations")
             cli_init.show(report, False)
@@ -141,6 +168,8 @@ def run(args):
             return cli_init.failure(args.as_json, "Local checks failed. Check provider variables, memweave model "
                                     "status, installation and portable PATH. No registrations written.")
         cli_init.publish(root, plans, report)
+    except cli_init.LauncherError as error:
+        return cli_init.failure(args.as_json, str(error))
     except (EOFError, KeyboardInterrupt):
         return cli_init.failure(args.as_json, "Cancelled. Review registrations before retrying.")
     except (ValueError, OSError, RuntimeError, TypeError):
@@ -153,6 +182,11 @@ def run(args):
     if not args.as_json:
         if report["self_check"]["mcp_initialize"]:
             print("Local doctor and MCP initialize passed in a temporary project.")
+            if report["launcher"] == "uvx":
+                print("Checked with the local interpreter. uvx was not run. Found on this PATH:",
+                      report["self_check"]["uvx_on_path"])
+                if not report["self_check"]["offline_only"]:
+                    print("Cloud configuration checked locally. Handshake used local-fast.")
         else:
             print("Configuration checked locally. No provider request or cloud handshake performed.")
         print(*steps, sep="\n")

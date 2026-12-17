@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 import json
 import re
 import os
+import posixpath
 import sys
 import tempfile
 import tomllib
@@ -21,6 +22,53 @@ _NOTICE = ("Local configuration contains machine-specific paths. Do not commit i
            "Consider .git/info/exclude for untracked files.")
 _ERROR = ("Check the project directory, clients and existing MCP registrations. "
           "Unsafe paths and conflicts are refused. Review files before retrying.")
+
+
+class LauncherError(ValueError):
+    """Only fixed messages without local paths may be shown to the user."""
+
+
+def _ephemeral(executable, prefix, cache_dir=""):
+    """Match uv cache layouts lexically, before any interpreter symlinks are followed."""
+    def normalize(value):
+        name = os.fspath(value).replace("\\", "/").removeprefix("//?/")
+        return posixpath.normpath(name).casefold() if re.match(r"^[A-Za-z]:/", name) else posixpath.normpath(name)
+
+    cache = normalize(cache_dir).rstrip("/") if cache_dir else ""
+    for path in (executable, prefix):
+        name = normalize(path)
+        if cache and name.startswith(cache + "/"):
+            return True
+        if re.search(r"/uv/(?:cache/)?(?:archive-v[0-9]+|environments-v[0-9]+|\.tmp[\w-]+)(?:/|$)", name):
+            return True
+        # uv --no-cache uses a transient cache root. A temp directory alone
+        # is insufficient evidence (including venv and pytest workspaces).
+        if re.search(r"/\.tmp[\w-]+/(?:archive-v[0-9]+|environments-v[0-9]+)(?:/|$)", name):
+            return True
+    return False
+
+
+def _uvx(mode, preset):
+    from .config import Settings
+
+    config = Settings.from_mapping(project_modes.environment(mode, preset, {}))
+    package = "memweave-ai[local-embed]" if config.local_embed else "memweave-ai"
+    return "uvx", ["--from", package, "memweave-mcp"]
+
+
+def _select(launcher, portable):
+    if portable and launcher not in ("auto", "portable"):
+        raise LauncherError("--portable conflicts with --launcher pinned or uvx.")
+    if portable or launcher == "portable":
+        return "portable"
+    if launcher == "uvx":
+        return "uvx"
+    if launcher not in ("auto", "pinned"):
+        raise LauncherError("Unknown --launcher.")
+    if _ephemeral(sys.executable, sys.prefix, os.environ.get("UV_CACHE_DIR", "")):
+        raise LauncherError('Cannot pin a temporary uv environment. Use uv tool install '
+                            '"memweave-ai[local-embed]" or specify --launcher uvx.')
+    return "pinned"
 
 
 def _launcher(portable=False):
@@ -49,7 +97,7 @@ def _config(name, root, launch, mode="local", preset=""):
         config["args"].extend(["--mode", mode])
     if preset:
         config["args"].extend(["--preset", preset])
-    if prefix:
+    if prefix == ["-m", "memweave.api.mcp_server"]:
         # Keep python -m from importing a project-local package ahead of the installation.
         config["env"] = {"PYTHONSAFEPATH": "1"}
     return config
@@ -267,13 +315,15 @@ def _write(root, name, plan):
             staged.replace(path)
 
 
-def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False):
+def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False, launcher="auto"):
+    launcher = _select(launcher, portable)
+    portable = launcher == "portable"
     egress = project_modes.egress(mode, preset)
     root = local_path(directory)
     names = list(dict.fromkeys(name.strip() for name in clients.split(",")))
     if not root.is_dir() or not set(names) <= _TARGETS.keys():
         raise ValueError("Invalid project or client")
-    launch = _launcher(portable)
+    launch = _uvx(mode, preset) if launcher == "uvx" else _launcher(portable)
     details = {name: {} for name in names}
     plans = {name: _plan(root, name, launch, mode=mode, preset=preset, replace=replace,
                          details=details[name]) for name in names}
@@ -282,12 +332,14 @@ def prepare(directory, clients, portable=False, *, mode="local", preset="", repl
             "<codex-home>" if os.environ.get("MEMWEAVE_CODEX_HOME") else "<local-data>/MemWeave/" + identity)
     report = {"project_id": identity, "database": f"{base}/{mode}/memweave.sqlite3",
               "mode": mode, "preset": preset, "replace": replace, "data_egress": egress,
-              "portable": portable, "apply": False, "notice": _NOTICE, "clients": {}}
+              "launcher": launcher, "portable": portable, "apply": False, "notice": _NOTICE, "clients": {}}
+    if launcher == "uvx":
+        report["notice"] += " The IDE needs uvx on PATH and may download packages at startup."
     if preset and preset != "local-fast":
         report["index_notice"] = ("Existing turns may need a manual vector rebuild. Use separate databases "
                                   "for E5 and BGE-M3. Stop incompatible daemons before switching.")
     command, prefix = launch
-    display = command if portable else "<python>" if prefix else "<memweave-mcp>"
+    display = command if launcher != "pinned" else "<python>" if prefix else "<memweave-mcp>"
     for name, (_, old, new) in plans.items():
         config = _config(name, "<project>", (display, prefix), mode, preset)
         snippet = _toml(config) if name == "codex" else {"mcpServers": {"memweave": config}}
@@ -308,6 +360,7 @@ def show(report, as_json):
     print("Applied." if report["apply"] else "Preview only. Use --apply to write changes.")
     print(report["project_id"], report["database"])
     print("Mode", report["mode"], "preset", report["preset"] or "(default)")
+    print("Launcher", report["launcher"])
     print("Data egress", json.dumps(report["data_egress"]))
     if not report["data_egress"]["offline_only"]:
         print("Cloud features can send authorized data. Set provider variables in the IDE process only.")
@@ -328,9 +381,11 @@ def failure(as_json, message=_ERROR):
 def run(args):
     try:
         root, _, plans, report = prepare(args.directory, args.clients, args.portable,
-                                         mode=args.mode, preset=args.preset, replace=args.replace)
+                                         mode=args.mode, preset=args.preset, replace=args.replace, launcher=args.launcher)
         if args.apply:
             publish(root, plans, report)
+    except LauncherError as error:
+        return failure(args.as_json, str(error))
     except (ValueError, OSError, RuntimeError, TypeError):
         return failure(args.as_json)
     show(report, args.as_json)

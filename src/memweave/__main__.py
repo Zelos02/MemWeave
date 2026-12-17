@@ -30,6 +30,8 @@ def main():
                              default="" if command is init else None)
         command.add_argument("--replace", action="store_true", help="Replace only an existing MemWeave registration")
         command.add_argument("--clients", default="codex,antigravity", help="Comma-separated codex,antigravity,cursor,generic")
+        command.add_argument("--launcher", choices=("auto", "pinned", "portable", "uvx"), default="auto",
+                             help="Pin this install (auto/pinned) or use memweave-mcp (portable) or uvx on PATH")
         command.add_argument("--portable", action="store_true", help="Use memweave-mcp on PATH instead of an absolute command")
         command.add_argument("--apply", action="store_true", help="Write the selected registrations")
         command.add_argument("--json", action="store_true", dest="as_json", help="Print a redacted JSON report")
