@@ -2,9 +2,9 @@
 
 # MemWeave
 
-### Local-First Decision History & Verbatim Provenance for Coding Agents
+### A Reliable Local Hard Drive for AI: Never Drift on Code Decisions, Never Hallucinate Long Chats
 
-**Share project decisions across clients · Flag stale code anchors (`NEEDS_REVERIFY`) · Revisit history via `as_of` & `[turn:<uuid>]`**
+**Share project decisions across IDEs · Flag stale code anchors (`NEEDS_REVERIFY`) · Trace every claim to `[turn:<uuid>]` · Time-travel with `as_of`**
 
 [简体中文](README.md) · **English**
 
@@ -15,38 +15,46 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
 [![MCP · 11 Tools · HTTP & stdio](https://img.shields.io/badge/MCP-11%20Tools%20%C2%B7%20HTTP%20%26%20stdio-a34b15.svg)](src/memweave/api/mcp_server.py)
 
-[Why MemWeave](#why-memweave) · [3-Minute Zero-Key Start](#three-minutes-zero-api-keys) · [Architecture & Egress](#architecture-and-retrieval-paths) · [Agent Integrations](#connect-your-coding-agents) · [Benchmarks & Cost](#historical-benchmarks-and-real-cost) · [Performance & Limits](#local-performance-and-deployment-boundaries)
+[What It Fixes](#two-frustrations-one-engine) · [Track A: Coding Agents](#track-a--project-memory-for-coding-agents) · [Track B: Chat & Custom Agents](#track-b--long-conversation-memory-for-chatbots-and-agents) · [Modes & Privacy](#architecture-and-privacy-boundaries) · [Integrations](#supported-coding-agents-and-mcp-tools) · [Benchmarks & Real Cost](#historical-benchmarks-and-real-cost)
 
 </div>
 
-> Yesterday in Antigravity you switched the build target from **`Coral`** to **`Jade`** and anchored it to `src/build.py`. Opening Codex today, your agent retrieves only **`Jade`** (and flags `NEEDS_REVERIFY` if `src/build.py` later changed). Need to audit last week's choice? `as_of` restores only **`Coral`**, with both answers tracing straight back to verbatim turns.
+> **Tired of both of these?**
+>
+> 1. **While coding**: Yesterday you switched the build target from **`Coral`** to **`Jade`** in Antigravity. Today you open a fresh session—or jump into Codex—and the agent pulls back the obsolete plan or codes against an outdated assumption even though `src/build.py` already changed.
+> 2. **In long conversations**: Fifty or a hundred turns into a chat with a personal assistant or custom agent, it either forgets earlier context or invents details from a blurry summary—and you have no way to verify where that claim came from.
+>
+> **MemWeave puts both tracks on one local-first authoritative store (single-file SQLite, plus PostgreSQL 16 + `pgvector` for shared deployments)**: versioned slot chains for active decisions, append-only verbatim turns for proof, **¥0** API fees and **zero outbound data** once your local model is cached.
+
+| Which track are you here for? | What you get out of the box | Jump straight in |
+| :--- | :--- | :--- |
+| **Track A · Coding Agents**<br>Codex · Antigravity · Cursor · Claude Code | Shared project memory across IDEs; superseded decisions stay hidden; code edits trigger `NEEDS_REVERIFY` | **[Connect my coding agent ↓](#track-a--project-memory-for-coding-agents)** |
+| **Track B · Chatbots & Custom Agents**<br>Long-horizon chat · Python SDK · Browser Studio | Append-only verbatim turns; offline entity dossiers & topic scenes; `[turn:<uuid>]` citations and `as_of` time travel | **[Connect my chat app or agent ↓](#track-b--long-conversation-memory-for-chatbots-and-agents)** |
 
 ![Coral to Jade decision correction, concurrency guard and as_of audit](docs/assets/workflow_correction_en.png)
 
 ---
 
-## Why MemWeave
+## Two Frustrations, One Engine
 
-Generic chat summaries and plain vector RAG break down in real software maintenance. MemWeave turns four recurring failure modes into verifiable database primitives:
+Plain chat summaries and naive vector RAG look fine in 5-turn demos, then quietly break when plans change or conversations grow long. MemWeave replaces guesswork with verifiable database primitives:
 
-| Engineering Failure Mode | Typical Memory / RAG Breakdown | MemWeave's Verifiable Mechanism |
+| Everyday Failure | Without MemWeave (Summaries / Plain RAG) | With MemWeave (Verifiable Guarantees) |
 | :--- | :--- | :--- |
-| **Stale decisions pollute new sessions** | Semantic search surfaces superseded plans; the agent codes against obsolete rules | Versioned slot chains (`ADD / UPDATE / RETRACT`) + obsolete-source guard; `current` returns active state and flags superseded assertions by slot |
-| **Code changes outdate old memories** | Decisions drift after refactoring while the agent treats outdated assumptions as truth | Decisions anchor to `commit_sha` and relative paths; changed files deterministically surface `NEEDS_REVERIFY` without running server-side Git |
-| **No proof of who decided what & when** | Compressed summaries lose exact wording, source identity and effective timestamps | Append-only `turns` table separates `human_confirmed` vs `assistant_checkpoint` provenance with `[turn:<uuid>]` rechecks and hard `as_of` boundaries |
-| **Silent overwrites and unclear privacy** | Parallel agents overwrite newer choices or send code to a provider unexpectedly | `expected_version` locks and transactional `external_event_id` idempotency protect updates. The wizard recommends offline retrieval and the preview lists possible transfers in `data_egress`. |
+| **You changed your mind, the AI didn't** | Semantic search resurfaces superseded choices and pollutes new sessions | Explicit slot version chains (`ADD / UPDATE / RETRACT`) + obsolete-source guard; `current` returns only active state and flags partial assertion conflicts by slot |
+| **Code moved on, memory stayed stale** | Decisions drift after refactoring while the agent treats old notes as gospel | Decisions anchor to `commit_sha` and relative paths; file edits deterministically surface `NEEDS_REVERIFY` with zero server-side Git subprocesses |
+| **Turn 80 hallucinations with no receipt** | Lossy summaries drop exact wording, speaker identity and timestamps | Append-only `turns` table separates `human_confirmed` vs `assistant_checkpoint`; every `[turn:<uuid>]` resolves verbatim and `as_of` replays any point in time |
+| **Parallel overwrites & mystery cloud calls** | Concurrent agents clobber updates, or you never know what left your laptop | `expected_version` optimistic locks + transactional `external_event_id` idempotency; offline by default and `data_egress` disclosed before any cloud opt-in |
 
 ---
 
-## Three Minutes, Zero API Keys
+## Track A · Project Memory for Coding Agents
 
-> **First-time users only need Options 0, 1, and 2**: your IDE starts project memory in **`local`** mode, and the guided installer recommends **`local-hybrid`** (SQLite BM25 + local CPU E5 semantic search—**¥0** API fees and **zero outbound project data** once cached). Want a zero-model exact-lookup install for paths, commands, and ticket IDs? Choose **`local-fast`**. You can switch anytime under [Switch Project Modes and Presets](#switch-project-modes-and-presets).
->
-> Install via **Option 0** or **Option 1**, then test immediately with **Option 2**.
+> **New here? Only read Options 0, 1, and 2**: no repo clone, no API keys, no background server terminal to manage. The wizard sets up offline **`local-hybrid`** (SQLite BM25 + local CPU E5—**¥0** API cost, **zero outbound data** once cached), or choose zero-model **`local-fast`** anytime.
 
-### Option 0 · Zero-Effort Setup: Ask Your AI Assistant to Install MemWeave
+### Option 0 · Easiest: Ask Your AI Assistant to Set It Up
 
-Open your **target project** in Codex, Antigravity or Cursor, click the **Copy** button in the top-right corner below, and paste this message to your assistant:
+Open your **target project** in Codex, Antigravity or Cursor and paste this prompt:
 
 ```text
 Set up MemWeave for this project:
@@ -57,9 +65,9 @@ Set up MemWeave for this project:
 5. In a clean temporary directory with the same local mode and preset, run memweave doctor --json and verify data_egress.offline_only is true. Explain how to reload the editor and try the three prompts. Keep machine-specific settings out of Git.
 ```
 
-### Option 1 · Connect a project in three commands without cloning
+### Option 1 · Do It Yourself: Three Commands, Zero Clone
 
-Use Python 3.11+ and uv. Run these commands in **the project you want to connect** once `memweave-ai` is available on PyPI. Before publication or for offline use, follow the source instructions below.
+With **Python 3.11+** and `uv`, run these three commands in **your target project** (available as soon as `memweave-ai` is live on PyPI; for offline or source installs, expand the panel below):
 
 ```sh
 uv tool install "memweave-ai[local-embed]"
@@ -67,16 +75,16 @@ memweave model download e5
 memweave setup --project .
 ```
 
-1. **Install the tool.** uv isolates the CLI from your project. If the command is missing, run `uv tool update-shell` and reopen your terminal. With pip, replace the first line with `pip install "memweave-ai[local-embed]"` in a dedicated virtual environment. Check the distribution name carefully. Install `memweave-ai` and use `memweave` for the command and Python import.
-2. **Choose whether to download E5.** The second command asks before downloading about 135 MB in a terminal and verifies SHA-256. You can skip it. Setup recommends `local-hybrid` when the model and dependencies are ready and uses `local-fast` otherwise. Add `--preset local-fast` for BM25 even if E5 is cached.
-3. **Review the preview.** The third command only previews changes. Check `data_egress` and the target files, then run `memweave setup --project . --apply` to connect Codex ↔ Antigravity. For Cursor alone, add `--clients cursor` to both commands. Reload your IDE and enable MemWeave.
+1. **Install the CLI**: The PyPI package is **`memweave-ai`** (the CLI command and Python import remain `memweave`). Using pip instead? Run `pip install "memweave-ai[local-embed]"` inside a dedicated virtual environment. If your shell cannot find `memweave`, run `uv tool update-shell` and reopen the terminal.
+2. **Optionally prepare E5**: Line 2 asks before downloading about **135 MB** and verifies SHA-256 checksums. Skip it for pure keyword search (`--preset local-fast`).
+3. **Preview, then apply**: Line 3 only previews changes. After checking `data_egress` and target files, run `memweave setup --project . --apply` to connect **Codex ↔ Antigravity** (add `--clients cursor` to both lines for **Cursor** alone). Reload your IDE and enable MemWeave.
 
-**One-off MCP sessions.** Have your client launch `uvx --from memweave-ai memweave-mcp --project .` from the project for BM25. With E5 cached, use `uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid`. The first launch may download packages.
+> **Prefer a one-off `uvx` launch without installing?** Point your MCP client at `uvx --from memweave-ai memweave-mcp --project .` (BM25), or `uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid` once E5 is cached (requires `uvx` on your IDE's `PATH`).
 
 <details>
-<summary>Offline installation or source development (PowerShell / Shell)</summary>
+<summary><strong>Expand: Offline installation or source checkout installer (PowerShell / Shell)</strong></summary>
 
-Make sure **Python 3.11+** is installed, open a terminal in the **MemWeave checkout**, and run one line for your OS:
+From a **MemWeave checkout**, run one line for your OS:
 
 **Windows PowerShell**
 
@@ -90,64 +98,49 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 bash scripts/install.sh
 ```
 
-The script creates or reuses an isolated `.venv` and installs `.[local-embed]` by default. Keep the checkout and environment in place. For offline installation, prepare `wheelhouse/` as described in [Contributing](CONTRIBUTING.md) and point `-ModelDir` or `--model-dir` at a local model folder.
-
-1. **Prepare the model.** A verified cache is reused. If E5 is missing, the installer prompts in a terminal before downloading about 135 MB. It tries GitHub `models-v1` first, then Hugging Face, and checks each file against its pinned SHA-256. If you decline, the download fails or optional dependencies are missing, it falls back to `local-fast`. Add `-FastOnly` or `--fast-only` to skip both the extra and the model.
-2. **Connect the project.** In `memweave setup` enter your project directory. Choose `1` for Codex ↔ Antigravity, `4` for Cursor or `5` for all three. If prompted for a preset, press Enter to accept the recommendation.
-3. **Review and confirm.** Check the project, preset and files, then enter `y`. Offline presets run diagnostics and a real MCP handshake in a temporary directory. The generated files pin the executable, so the IDE needs no `PATH` changes or separate server terminal.
-
-Non-interactive installs preview by default. The installer's `-Yes` / `--yes` authorizes the model download only. Add `-Apply` / `--apply` separately to write registrations.
+The installer manages an isolated `.venv` in the checkout and installs `.[local-embed]` by default; add `-FastOnly` or `--fast-only` to skip vector extras and model download. When E5 is missing, it prompts before fetching from GitHub `models-v1` → Hugging Face with pinned SHA-256 verification, falling back to `local-fast` if declined or unavailable. For air-gapped installs, prepare `wheelhouse/` per [Contributing](CONTRIBUTING.md) and pass `-ModelDir` / `--model-dir`. In non-interactive runs, `-Yes` / `--yes` authorizes model download only; add `-Apply` / `--apply` separately to write registrations.
 
 </details>
 
 > [!TIP]
-> Reload your editor and enable MemWeave (if using Antigravity, import `.antigravity/mcp.json` into [Antigravity MCP settings](integrations/antigravity-plugin/README.md) as needed). Then run the 3 prompts below to verify your editor is connected to your project store.
+> Reload your editor and enable MemWeave (in Antigravity, import `.antigravity/mcp.json` via [Antigravity MCP settings](integrations/antigravity-plugin/README.md) if needed), then run the 3 prompts below to see it work live.
 
-### Option 2 · Try These 3 Prompts Right Away
+### Option 2 · Try These 3 Prompts Right Away (30-Second Proof)
 
-Send these three prompts in order inside the same project (**note the timestamp returned by #1, and start a brand-new conversation for #3**—or switch to another connected assistant to test cross-client sharing):
+Send these three prompts in order inside the same project (**note the timestamp from #1, and open a brand-new conversation for #3**—or switch to another connected IDE to verify cross-client sharing):
 
 1. “Use MemWeave to remember that the demo project's build target is Coral. Tell me when that decision took effect.” *(Session 1 · write v1)*
 2. “Correct that same build target to Jade and keep the old version.” *(Session 1 · update to v2)*
 3. “Look up the current build target in MemWeave. Then use `as_of` at the first version's start time. What were the two values? Quote the original messages.” *(New Session 2 · verify)*
 
-**Expected result**: **`Jade`** as the current target and **`Coral`** at the first timestamp, both citing the original turns. If the assistant cannot see MemWeave tools, verify that it opened the same project folder and that MemWeave is enabled in MCP settings.
+**What you will see**: **`Jade`** as the active target, **`Coral`** at the earlier timestamp, and verbatim source turns on both.
 
----
+### Switch Presets, Audit Decisions, or Check Privacy Anytime
 
-### Switch Project Modes and Presets
-
-Run these commands in the target project. For pip or source installations, activate the environment containing MemWeave first. By default setup updates Codex and Antigravity. Add `--clients cursor` for Cursor alone.
+Run any of these from your target project root (activate your virtual environment first if installed with pip or from source; add `--clients cursor` for Cursor alone):
 
 | Goal | Command |
-| --- | --- |
-| Inspect dependencies and cached files | `memweave model status` |
-| Prepare E5, about 135 MB | `memweave model download e5` |
-| Switch to offline semantic search | `memweave setup --project . --preset local-hybrid --replace --apply` |
-| Switch back to BM25 | `memweave setup --project . --preset local-fast --replace --apply` |
-| Preview cloud-assisted selection | `memweave init . --preset query-pro --replace --json` |
-| Explicitly switch to cloud providers | `memweave setup --project . --mode openai --replace --apply` |
-| Prepare BGE-M3, about 585 MB | `memweave model download bge` |
+| :--- | :--- |
+| Inspect active decisions & stale code anchors | `memweave decisions --project . --verify` |
+| Read-only pre-flight audit of settings & egress | `memweave doctor` |
+| Check local model cache & dependencies | `memweave model status` |
+| Download offline E5 semantic model (~135 MB) | `memweave model download e5` |
+| Switch to offline hybrid search (BM25 + E5) | `memweave setup --project . --preset local-hybrid --replace --apply` |
+| Switch back to zero-model BM25 | `memweave setup --project . --preset local-fast --replace --apply` |
+| Preview cloud-assisted query selection | `memweave init . --preset query-pro --replace --json` |
+| Explicitly switch to cloud providers (`openai`) | `memweave setup --project . --mode openai --replace --apply` |
+| Download larger BGE-M3 model (~585 MB) | `memweave model download bge` |
 
-- **Preview before replacing**: omit `--apply` to inspect `data_egress` and target files first. Conflicting entries are refused by default; `--replace` replaces only the selected clients' `memweave` entry (including its custom args/env) while keeping unrelated MCP servers intact. Reload your IDE after applying, and stop any incompatible project daemon first. Upgrading from a `--fast-only` install? Run `python -m pip install -e ".[local-embed]"` in the same checkout `.venv` first.
-- **Zero keys on disk**: project MCP reads only the required variables from the launching process and **ignores the project's `.env`**. Query and cognitive presets require `CHAT_*`; `openai` mode also requires `EMBEDDING_*` and `CONSOLIDATION_*`. Supply keys through the process environment—never write them into registration files (cloud self-checks validate local settings only).
-- **Separate databases**: switching between `local` and `openai` selects separate databases without migrating history; E5 (384-dim) and BGE-M3 (1,024-dim) require separate vector databases. See the [preset guide](docs/LOCAL_PRESETS.md) and [model sources and checksums](docs/THIRD_PARTY_MODEL_NOTICES.md).
+> **Verification statuses at a glance**: `OK` (anchor checks passed) · `NEEDS_REVERIFY` (exact reasons like `path_changed`, `file_missing`, `commit_moved`) · `UNKNOWN` (insufficient Git/hash evidence—never reported as `OK`).
 
-**Choose a launcher.** Both `--launcher auto` and `--launcher pinned` pin the current executable. uvx can evict temporary environments, so setup refuses to pin those paths. Preview a switch with `memweave setup --project . --launcher uvx --replace` and add `--apply` after review. The IDE needs uvx on PATH. Setup uses the current Python for its temporary handshake. uvx may fetch dependencies when the IDE starts it. For a persistent command on PATH, `--launcher portable` is equivalent to `--portable`.
+<details>
+<summary><strong>Expand: Launchers (<code>--launcher</code>), upgrades, manual 5-line JSON snippet &amp; safety rules</strong></summary>
 
-**Upgrade with your installer.** Run `uv tool upgrade memweave-ai` or use `pip install -U "memweave-ai[local-embed]"` in the original virtual environment. When moving from a legacy checkout, start in a separate environment to avoid conflicting entry points. Preview and replace registrations if the executable path changes.
-
-### Advanced · Manual CLI Registration & Portable Config
-
-For a first manual registration, preview with the first line and apply with the second. Without a preset, `memweave init` and `memweave-mcp --project .` retain the original BM25 path even if a model is cached.
-
-```sh
-memweave init .
-memweave init . --apply
-```
-
-- **Targeting & automation**: Add `--clients cursor` for Cursor alone; for scripts or agent automation, preview with `memweave setup --project . --clients codex,antigravity,cursor --json`, then pass `--apply` or `--yes` (non-interactive runs default to preview, keep unrelated MCP servers intact, and reject conflicting registrations; keep machine-specific files out of Git via `.git/info/exclude`).
-- **Portable command & 5-line snippet**: Pass `--portable` if your IDE can already find a global `memweave-mcp` on `PATH`; if your client also starts in the project root, paste these 5 lines to run `memweave-mcp --project . --agent-id antigravity` over stdio (swap `antigravity` for `codex` or `cursor` on the other host):
+- **Zero-server sharing**: Clients pointed at the same resolved project directory share one isolated SQLite store. `memweave-mcp --project .` reuses a verified local project daemon if active, or opens the WAL database directly. Windows users can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for Codex.
+- **Choosing a launcher**: `--launcher auto` and `--launcher pinned` pin the current executable path; setup refuses to pin ephemeral `uvx` cache paths that can be evicted. Use `memweave setup --project . --launcher uvx --replace` to preview a portable `uvx` registration, then add `--apply` (self-check still runs offline via the local interpreter; your IDE needs `uvx` on `PATH`). If `memweave-mcp` is permanently on `PATH`, `--launcher portable` equals `--portable`.
+- **Preview before replacing & zero keys on disk**: Omit `--apply` to inspect `data_egress` and target files first; conflicting registrations are refused by default, and `--replace` updates only the `memweave` entry while keeping other MCP servers untouched. Project MCP reads required env vars only from the launching process and **ignores the project's `.env`**. `local` vs `openai` and E5 (384-dim) vs BGE-M3 (1,024-dim) use separate databases—see the [preset guide](docs/LOCAL_PRESETS.md) and [third-party model notices](docs/THIRD_PARTY_MODEL_NOTICES.md).
+- **Upgrading**: Run `uv tool upgrade memweave-ai`, or `pip install -U "memweave-ai[local-embed]"` in your virtual environment. When moving from an old source checkout, use a clean environment and preview/replace registrations if the executable path changes.
+- **Manual registration & 5-line portable template**: `memweave init .` / `memweave init . --apply` without a preset keeps the default BM25 path. If your client starts in the project root with `memweave-mcp` on `PATH`, paste these 5 lines to run `memweave-mcp --project . --agent-id antigravity` (swap `antigravity` for `codex` or `cursor` on the other host):
 
 ```json
 {
@@ -157,14 +150,26 @@ memweave init . --apply
 }
 ```
 
-> [!NOTE]
-> **How zero-server sharing works**: Pointing both clients at the same resolved project directory shares one isolated SQLite store. `memweave-mcp --project .` reuses a verified local project daemon if running, or opens the SQLite WAL database directly—no separate terminal required. On Windows, you can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
+</details>
 
-### Advanced · Embed Local Memory in Three Lines (No HTTP Port)
+---
 
-Install the SDK with `pip install "memweave-ai[local-embed]"` in the Python environment that runs your script. A uv tool installation keeps the CLI in its own environment.
+## Track B · Long-Conversation Memory for Chatbots and Agents
 
-Building your own Python agent or script? No need to run a separate FastAPI server—run the first 3 lines in an empty directory to query a local store, or run the full example below (executed verbatim offline in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)) to trace **Coral → Jade corrections, idempotent retries, `needs_reverify` on `src/build.py` changes, `get_source_turn` rechecks and `as_of` snapshots**:
+Building a **conversational assistant, personal agent, or Python workflow**—or just want to test long-horizon memory visually before touching an IDE? Start directly on Track B:
+
+### 1. Try It Visually in Your Browser: MemWeave Studio
+
+Run `memweave` in any clean folder and open [MemWeave Studio](http://127.0.0.1:8000/) (starts in zero-config `fake` demo mode without touching project databases). With zero API keys, you can watch:
+- Multi-turn conversations appended verbatim to `turns`;
+- Corrections creating new slot versions while stale concurrent writes are blocked with `REJECTED_STALE`;
+- Entity dossiers, cross-session scenes, and `as_of` point-in-time history working side by side.
+
+### 2. Embed Local Memory in 3 Lines of Python (No HTTP Port)
+
+Install the SDK into the virtual environment that runs your script: `pip install "memweave-ai[local-embed]"` (note: `uv tool install` isolates the CLI and does not add the SDK to your project interpreter).
+
+No separate FastAPI terminal needed—run the first 3 lines in an empty folder to query a local SQLite store, or run the full snippet below (verified verbatim offline in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)) to trace **Coral → Jade corrections, idempotent retries, `needs_reverify` on `src/build.py`, `get_source_turn` rechecks, and `as_of` snapshots**:
 
 ```python
 from memweave import MemWeaveClient
@@ -201,42 +206,16 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
     print(history)
 ```
 
-> Exiting `with` cleanly closes the local database without opening an HTTP port. `source_type` records the caller-declared provenance—always verify critical decisions against their cited turns.
+> Exiting `with` releases the SQLite connection cleanly with no open HTTP port. `source_type` records caller-declared provenance—verify critical facts against their cited turns anytime.
 
-### Advanced · Review Project Decisions and Egress from the Terminal
+### 3. Shared HTTP Server, Streaming Chat & 30-Second Offline Verification
 
-Run two strictly read-only commands from your project root anytime to audit active decisions, stale code anchors and outbound data scopes:
-
-```sh
-memweave decisions --project . --verify
-memweave doctor
-```
-
-- **Verification statuses**: `OK` (all available anchor checks passed) · `NEEDS_REVERIFY` (lists exact reasons such as `path_changed`, `file_missing` or `commit_moved`) · `UNKNOWN` (insufficient Git/hash evidence—never reported as `OK`). Filter with `--slot pearl_build` or add `--json` for scripts.
-- **Pre-flight audit & 30-second smoke test**: `memweave doctor --json` inspects 15 setting sources, local caches and `data_egress`; from the MemWeave checkout, run `python -B scripts/smoke_local.py --summary` for a 30-second offline end-to-end check.
+Need a multi-process loopback HTTP server, streaming `/chat` with offline Observer/Reflector consolidation (Entity Dossiers & MemScenes), or **PostgreSQL 16 + `pgvector`**? Expand below:
 
 <details>
-<summary><strong>Preview six-step output from <code>smoke_local.py --summary</code> (0 network, temporary DB)</strong></summary>
+<summary><strong>Expand: Standalone HTTP server commands &amp; 30-second six-step offline check (<code>smoke_local.py --summary</code>)</strong></summary>
 
-```text
-Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
-Step 2  REJECTED_STALE, 4 concurrent writers, race_winners=1, stale_rejections=4
-Step 3  Stop and restart the service, cold_restart=true
-Step 4  New session: Jade only, no Coral or cross-task data. Verbatim [turn:<uuid>] checks=2, source_errors=0
-Step 5  Initial snapshot: Coral only, no Jade, as_of=true
-Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_constructors=0, lock_files=0, qdrant_files=0
-```
-
-</details>
-
-### Advanced · Explore MemWeave Studio in the Browser
-
-Run `memweave` in a clean directory and open [MemWeave Studio](http://127.0.0.1:8000/) for a zero-config interactive demo (defaults to `fake` demo mode without touching project stores).
-
-<details>
-<summary><strong>Advanced: Share a standalone loopback HTTP server across processes</strong></summary>
-
-Start a loopback-only local server in a clean directory:
+**Run a shared loopback HTTP server**
 
 ```sh
 # Bash / zsh
@@ -250,48 +229,52 @@ $env:MEMWEAVE_SQLITE_PATH = "pearl-demo.sqlite3"
 memweave --host 127.0.0.1 --port 8000
 ```
 
-Connect from other processes with `MemWeaveClient("http://127.0.0.1:8000")`. In `local` mode your application generates answers—chat and consolidation endpoints return `503 local_mode_unsupported`. See the [preset guide](docs/LOCAL_PRESETS.md) for supported modes.
+Connect from other processes with `MemWeaveClient("http://127.0.0.1:8000")`. In `local` mode your app generates answers—built-in chat and consolidation endpoints return `503 local_mode_unsupported`. For hosted chat and PostgreSQL 16 + `pgvector`, explicitly enable `openai` mode (see the [preset guide](docs/LOCAL_PRESETS.md)).
+
+**30-second offline end-to-end verification (from a checkout: `python -B scripts/smoke_local.py --summary`, 0 network, temporary DB)**
+
+```text
+Step 1  pearl_build: Coral (v1) -> Jade (v2), expected_version=1
+Step 2  REJECTED_STALE, 4 concurrent writers, race_winners=1, stale_rejections=4
+Step 3  Stop and restart the service, cold_restart=true
+Step 4  New session: Jade only, no Coral or cross-task data. Verbatim [turn:<uuid>] checks=2, source_errors=0
+Step 5  Initial snapshot: Coral only, no Jade, as_of=true
+Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_constructors=0, lock_files=0, qdrant_files=0
+```
 
 </details>
 
 ---
 
-## Architecture and Retrieval Paths
+## Architecture and Privacy Boundaries
 
-### Single Authoritative Store · Progressive Retrieval · Hard Guards
+MemWeave keeps **immutable turns, FTS5 lexical indexes, and optional `sqlite-vec` vectors** inside a single SQLite transaction so indexes never drift from truth. Every recall packet passes tenant/task isolation, obsolete-source filtering, hard `as_of` boundaries, and bounded token packing before delivery.
 
-MemWeave keeps **immutable turns, FTS5 lexical indexes and optional `sqlite-vec` vectors** inside a single SQLite transaction, eliminating cross-store drift. Every candidate passes tenant/task scope isolation, obsolete-source filtering, hard `as_of` boundaries and bounded token packing before delivery.
+![MemWeave local-first bi-temporal auditable architecture](docs/assets/architecture_en.png)
 
-![MemWeave v0.10.0 local-first bi-temporal auditable architecture](docs/assets/architecture_en.png)
+### Three Modes & Seven Presets in One Glance
 
-### Three Runtime Modes and Seven Local Presets
+Choose a runtime mode first, then pick a `local` preset if needed (inspect `data_egress` anytime with `memweave doctor --json`):
 
-MemWeave offers three runtime modes—**`local`**, **`fake`**, and **`openai`**—with seven optional presets scoped exclusively to `local` + SQLite:
-
-| Mode | Entry point | Data and cost |
+| Mode | Where you use it | Data egress & cost |
 | --- | --- | --- |
-| `local` | Project MCP in your IDE (default SQLite engine) | Empty and offline presets incur no model API charges; explicit query or cognitive presets can send data to a provider |
-| `fake` | Run `memweave` without configuration in a clean directory for Studio | Simulated providers and a zero-config demo store separate from your IDE project |
-| `openai` | Explicitly selected OpenAI-compatible providers | Chat, embeddings and consolidation send data to configured services and incur fees; cannot be combined with local presets |
+| `local` | IDE project MCP or embedded SQLite | Empty & offline presets are **0 egress, ¥0 API fees**; explicit query/cognitive presets send only authorized snippets to your configured provider |
+| `fake` | Run `memweave` in a clean folder for Studio | Zero-config simulated demo isolated from real project stores |
+| `openai` | Explicitly configured OpenAI-compatible provider | Chat, embeddings, and consolidation call your configured service (supports PG16 + `pgvector`; does not combine with local presets) |
 
-All seven presets require `local` mode and SQLite: pass `--preset` for project stdio or `MEMWEAVE_LOCAL_PRESET` for a standalone HTTP server. Clients inherit server limits when budgets are omitted.
-
-| What You Need | `MEMWEAVE_LOCAL_PRESET` | Local Model Size | Data Egress & Cost |
+| What you need | `MEMWEAVE_LOCAL_PRESET` | Local model size | Privacy & cost in one line |
 | :--- | :--- | :---: | :--- |
-| **Exact lookup for paths, commands, ticket IDs** | Empty or `local-fast` | `0 MB` | **100% offline** (SQLite FTS5 BM25, ¥0 model cost) |
-| **Match rephrased engineering descriptions** | `local-hybrid` | `~135 MB` (E5) | **100% offline once cached** (calibrated lexical + CPU vector fusion) |
-| **Synthesize clues across long multi-session threads** | `query-pro*` / `cognitive-*` | `135 MB` / `585 MB` | **Explicit opt-in**: planner sends queries, selection sends candidate excerpts, consolidation sends authorized windows & prior facts |
-
-> [!TIP]
-> Query presets can send the question and authorized candidate excerpts. Cognitive consolidation may send turn windows and prior facts. In `cognitive-offline`, only retrieval is offline. Preview project registrations as shown above. Use `memweave doctor --json` for the standalone server's own settings.
+| **Exact lookup for paths, commands, ticket IDs** | Empty or `local-fast` | `0 MB` | **100% offline** (SQLite FTS5 BM25, ¥0) |
+| **Match rephrased history & engineering context** | `local-hybrid` | `~135 MB` (E5) | **100% offline once cached** (lexical + CPU vector fusion, ¥0) |
+| **Multi-session synthesis or offline dossiers** | `query-pro*` / `cognitive-*` | `135 MB` / `585 MB` | **Explicit opt-in**: sends only queries, candidate snippets, or authorized consolidation windows (`cognitive-offline` retrieves offline) |
 
 ![Preset data-egress privacy matrix and unified three-surface contract](docs/assets/presets_egress_en.png)
 
 ---
 
-## Connect Your Coding Agents
+## Supported Coding Agents and MCP Tools
 
-Attach MemWeave to your existing agent via MCP or project hooks without switching editors or runtimes:
+Attach MemWeave to the editor you already love via standard MCP (`POST /mcp` and `memweave-mcp` stdio share **11 tools**) or project hooks:
 
 | Client / Surface | Integration | Guide |
 | :--- | :--- | :--- |
@@ -301,7 +284,7 @@ Attach MemWeave to your existing agent via MCP or project hooks without switchin
 | **Antigravity** | Plugin `v0.12.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
-The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white-box console), [OpenAPI docs](http://127.0.0.1:8000/docs) and `POST /mcp`; run `memweave-mcp` for stdio transport. Both transports share **11 tools** and support MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
+The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI docs](http://127.0.0.1:8000/docs), supporting MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`.
 
 <details>
 <summary><strong>Expand all 11 MCP tools grouped by responsibility</strong></summary>
@@ -326,25 +309,25 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 
 ## Historical Benchmarks and Real Cost
 
-> The blind evaluations below are frozen `v0.9` results. Versions `v0.10.0` through `v0.12.0` did not rerun cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
+> No cherry-picking, no hidden bills. All blind evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.12.0` focused on local hardening and packaging without rerunning cloud QA). Each experiment used the same reader and judge across arms—see the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals, joint verdicts, and known limits.
 
-### 1. LongMemEval-S · 50 Unseen Questions (100k-Token History)
+### 1. LongMemEval-S · 50 Unseen Questions (100k-Token Conversations)
 
 | Base BM25 (Default) | Offline (¥0 Query LLM) | Full (E5 Dual Cognitive) | QueryOnly-4800 (¥0 Write) |
 | :---: | :---: | :---: | :---: |
 | `15/50` (30%) | `41/50` (82%) | `43/50` (86%) | **`44/50` (88%)** |
 
-- `QueryOnly-4800` delivered all labeled turn-level evidence on **41/43** annotated questions (evidence coverage and answer accuracy are tracked separately; see [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md) for joint-run verdicts, citation counts and time-boundary audits).
+- `QueryOnly-4800` retrieved all labeled turn-level evidence on **41/43** annotated questions (evidence coverage and answer accuracy are tracked separately; full joint verdicts, citation audits, and time-boundary checks live in [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md)).
 
-### 2. LoCoMo `conv-50` · 100 New Questions & Prefix-Cache Cost Reversal
+### 2. LoCoMo `conv-50` · 100 New Questions: 79% Fewer Tokens, Yet Sometimes a Higher Bill?
 
 | Strict Metric | T0 Full Text (23.6k tok) | T1 Early Query | T4 Full-E5 | T5 BGE (¥0 Write) |
 | :--- | :---: | :---: | :---: | :---: |
 | **Strict Correct / 100** | `79` | `68` | `72` | **`74`** |
 | **Reader Input vs Full Text** | Baseline | `−94.86%` | `−78.53%` | **`−78.98%`** |
 
-- Paired difference for `T5` vs `T0`: **`−5 [−13, +3] pp`** (95% CI). One conversation does not establish cross-project equivalence.
-- **Caching can reverse the cost ranking**: On Bailian, prefix cache hits covered **98.87%** of full-text reader input. At observed usage, retrieval + answering per 100 questions cost an estimated **`¥0.885`** for `T5` vs **`¥0.233`** for `T0` (**`3.80×`**)—driven by the `Listwise Selector` taking **94.2%** of retrieval LLM spend with 0 cache hits. Conversely, holding outputs fixed and pricing all inputs as cache misses (low reuse or shifting prefixes), the `T5` upper bound (**`¥1.398`**) drops below the `T0` input-only floor (**`¥2.358`**). **Reader input savings alone do not guarantee a smaller bill.**
+- Paired difference for `T5` vs `T0`: **`−5 [−13, +3] pp`** (95% CI; one conversation does not prove universal equivalence).
+- **The honest cost lesson: prefix caching flips the bill**. On Bailian, **98.87%** of full-text reader input hit prefix cache, leaving `T0` at an estimated **`¥0.233`** per 100 questions vs **`¥0.885`** for `T5` (**`3.80×`**—because the `Listwise Selector` accounted for **94.2%** of retrieval LLM spend with 0 cache hits). Flip the workload to low cache reuse or shifting prefixes (all inputs uncached), and `T5`'s upper bound (**`¥1.398`**) drops well below `T0`'s input-only floor (**`¥2.358`**). **Cutting reader tokens does not automatically cut your bill**—which is why MemWeave defaults to ¥0 offline retrieval first.
 
 ![Separate accuracy results, joint verdict and cost reversal with cache reuse](docs/assets/benchmarks_en.png)
 
@@ -354,12 +337,12 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 
 ![Local SQLite engine benchmarks, 19.9 s zero-key onboarding breakdown and backend boundaries](docs/assets/performance_en.png)
 
-| Area | Measured Results & Explicit Boundaries |
+| Area | Measured Numbers & Honest Boundaries |
 | :--- | :--- |
-| **Single-Host Warm Latency** | CPU E5 hybrid + offline cognitive retrieval on 10k turns: Auto **`52.2 ms`**, MCP **`84.6 ms`** P95 (10 warm-ups, 80 runs each). A separate synthetic SQLite benchmark (3,600 active slots, 2,100 historical versions) measured **`43.8 ms`** P95 for prior-slot selection (8 warm-ups, 60 runs). Single-host measurements only—**not a concurrent QPS SLA**. |
-| **Zero-Key Onboarding Timing** | `v0.10.0` measurement in an isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live server SDK round-trip completed in **`19.934 s`** (≤ 180 s gate, 0 egress). |
-| **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Designed primarily for a trusted local machine with an isolated project DB—keep unauthenticated ports private, and bind identities to scopes with retention/erasure policies before shared multi-user deployment (see [SECURITY.md](SECURITY.md)). |
-| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license and version checks, and Docker PostgreSQL 16 with `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests, including 61 explicit `postgres` cases. All `648/648` default BM25 outputs matched the baseline byte for byte. |
+| **Single-Host Warm Latency** | CPU E5 hybrid + offline cognitive retrieval on 10k turns: Auto **`52.2 ms`**, MCP **`84.6 ms`** P95 (10 warm-ups, 80 runs). A separate synthetic SQLite benchmark (3,600 active slots, 2,100 historical versions) hit **`43.8 ms`** P95 for prior-slot selection (8 warm-ups, 60 runs). Single-host figures only—**not a concurrent QPS SLA**. |
+| **Zero-Key Onboarding Timing** | `v0.10.0` measurement in an isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live SDK round-trip took **`19.934 s`** (well under the 180 s gate, 0 egress). |
+| **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Built first for a trusted local machine with an isolated project DB—keep unauthenticated ports private, and bind identities to scopes with retention/erasure policies before shared multi-user deployment (see [SECURITY.md](SECURITY.md)). |
+| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license/version checks, and Docker PostgreSQL 16 + `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests (61 explicit `postgres` cases), and all `648/648` default BM25 outputs matched byte for byte. |
 
 ---
 

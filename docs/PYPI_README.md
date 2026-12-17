@@ -1,48 +1,54 @@
 # MemWeave
 
-MemWeave keeps project decisions across coding agents and traces long conversations back to the original words. Ask why a choice changed, find the source turn, or check what was true at a particular time. Start with SQLite on one machine. PostgreSQL 16 with pgvector is available for shared storage.
+**A local-first memory engine for both coding agents and long-horizon conversations.**
 
-![How a correction travels from an agent to a later conversation](https://raw.githubusercontent.com/Zelos02/MemWeave/main/docs/assets/workflow_correction_en.png)
+Tired of coding agents reverting to superseded plans after you open a new session—or chatbots hallucinating details 80 turns into a conversation with no proof? MemWeave keeps **versioned decision chains** and **append-only verbatim turns** in one local SQLite transaction (with PostgreSQL 16 + pgvector available for shared deployments). Trace any claim back to its source turn, time-travel with `as_of`, and flag stale code decisions automatically when anchored files change.
 
-## Connect a project
+![Coral to Jade decision correction, concurrency guard and as_of audit](https://raw.githubusercontent.com/Zelos02/MemWeave/main/docs/assets/workflow_correction_en.png)
 
-Use Python 3.11 or newer. Once the distribution is available, choose one installation method. The command is `memweave` and the Python import is `memweave`. The package to install is **memweave-ai**.
+## Why Developers Pick MemWeave
+
+- **Coding agents stay aligned across IDEs**: Share one isolated project store across Codex, Antigravity, Cursor, and Claude Code. Superseded choices stay hidden in `current` view, and changed files surface `NEEDS_REVERIFY`.
+- **Long conversations stay verifiable**: Every turn is stored verbatim. Jump from any recalled fact straight back to the original wording or replay any earlier point in time with `as_of`.
+- **Offline by default, transparent on egress**: Run local BM25 or local CPU E5 semantic search at zero API cost. Inspect `data_egress` before enabling any cloud preset.
+
+## Track A: Connect a Coding Agent in 3 Commands
+
+Requires Python 3.11+. Install the **`memweave-ai`** package (the CLI command and Python import remain `memweave`):
 
 ```sh
 uv tool install "memweave-ai[local-embed]"
+memweave model download e5
+memweave setup --project .
 ```
 
-Or install in a dedicated virtual environment, especially for the Python SDK.
+Using pip instead? Install inside a dedicated virtual environment with:
 
 ```sh
 pip install "memweave-ai[local-embed]"
 ```
 
-In your project, prepare the optional E5 model (about 135 MB, SHA-256 checked) and preview the setup.
+1. **Optional E5 download**: `memweave model download e5` asks before fetching about 135 MB with SHA-256 verification. Skip it and pass `--preset local-fast` for zero-model keyword search.
+2. **Preview, then apply**: `memweave setup --project .` previews `data_egress` and target files without writing. Review the plan, then run `memweave setup --project . --apply` and reload your IDE. Setup selects offline `local-hybrid` when E5 and its dependencies are ready, otherwise `local-fast`. Verify settings anytime with `memweave doctor --json`.
 
-```sh
-memweave model download e5
-memweave setup --project .
-```
-
-Review `data_egress` and the project files before running `memweave setup --project . --apply`. Reload your IDE. Setup picks offline `local-hybrid` when E5 and its dependencies are ready, otherwise `local-fast`. Skip the download and select `--preset local-fast` for keyword search only. Check local settings with `memweave doctor --json`.
-
-For one-off stdio use, point an MCP client at the project with either command. The second needs a prepared E5 cache.
+**Prefer a one-off `uvx` launch?** Point your MCP client at the project with either command (the second requires a cached E5 model):
 
 ```sh
 uvx --from memweave-ai memweave-mcp --project .
 uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid
 ```
 
-To generate a portable uvx registration, preview `memweave setup --project . --launcher uvx` and add `--apply` after review. The IDE needs uvx on PATH. It may fetch packages on launch. Setup checks the installed local interpreter without running uvx.
+To generate a portable `uvx` registration, preview `memweave setup --project . --launcher uvx` and add `--apply` after review (your IDE needs `uvx` on PATH; setup validates locally without running `uvx`).
 
-## Try three prompts
+### Verify in 30 Seconds (3 Prompts)
 
 1. Remember the project's color is Coral. Show me the timestamp.
 2. Correct that decision to Jade and keep the old version.
 3. In a new conversation, tell me the current color. Use `as_of` at the first timestamp to show the old color and its source.
 
-## Embed in Python
+## Track B: Embed in Chatbots & Python Agents (3 Lines)
+
+No separate HTTP server required. Install `pip install "memweave-ai[local-embed]"` in your script's environment, or run `memweave` in a clean folder to explore **MemWeave Studio** in your browser:
 
 ```python
 from memweave import MemWeaveClient
@@ -50,13 +56,12 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
     print(client.recall_context(client.default_scope, "pearlmarker")["context_markdown"])
 ```
 
-An empty database has no memories yet. The [full example](https://github.com/Zelos02/MemWeave/blob/main/README_EN.md) writes a decision and reads its history.
+See the [full end-to-end Python example and bilingual docs](https://github.com/Zelos02/MemWeave/blob/main/README_EN.md) for writing versioned decisions, checking `needs_reverify`, and tracing source turns.
 
-## Where data goes
+## Seven Presets & Data Egress
 
-- `local-fast` and `local-hybrid` run offline. Runtime model loading uses only verified cached files.
-- `query-pro` and `query-pro-bge` can send queries and candidate evidence to the configured chat provider.
-- `cognitive-offline` retrieves locally but can send conversation content for consolidation.
-- `cognitive-full` and `cognitive-compact` can use the provider for both retrieval and consolidation.
+- **100% offline**: `local-fast` (SQLite FTS5 BM25) and `local-hybrid` (BM25 + local CPU E5; runtime loads verified local cache only).
+- **Cloud-assisted query selection**: `query-pro` and `query-pro-bge` send queries and authorized candidate excerpts to your configured chat provider.
+- **Cognitive consolidation**: `cognitive-offline` retrieves locally and sends consolidation windows to your provider; `cognitive-full` and `cognitive-compact` use your provider for both retrieval and consolidation.
 
-Review the [preset guide](https://github.com/Zelos02/MemWeave/blob/main/docs/LOCAL_PRESETS.md) and [third-party model notices](https://github.com/Zelos02/MemWeave/blob/main/docs/THIRD_PARTY_MODEL_NOTICES.md) before switching. MemWeave is licensed under [Apache-2.0](https://github.com/Zelos02/MemWeave/blob/main/LICENSE).
+Review the [preset guide](https://github.com/Zelos02/MemWeave/blob/main/docs/LOCAL_PRESETS.md) and [third-party model notices](https://github.com/Zelos02/MemWeave/blob/main/docs/THIRD_PARTY_MODEL_NOTICES.md) before opting into cloud presets. MemWeave is licensed under [Apache-2.0](https://github.com/Zelos02/MemWeave/blob/main/LICENSE).
