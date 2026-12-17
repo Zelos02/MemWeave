@@ -1,13 +1,25 @@
 [build-system]
 requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+build-backend = "build_backend"
+backend-path = ["."]
 
 [project]
-name = "memweave"
-version = "0.11.2"
+name = "memweave-ai"
+version = "0.12.0"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-description = "Cross-session task memory and source auditing"
+description = "Local-first memory for coding agent decisions and long conversations with source provenance on SQLite or PostgreSQL 16"
+readme = {file = "docs/PYPI_README.md", content-type = "text/markdown"}
+authors = [{name = "Zelos02"}]
+keywords = ["ai", "agent", "memory", "mcp", "coding-agent", "sqlite", "pgvector", "local-first", "provenance", "rag"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1",
@@ -20,19 +32,32 @@ dependencies = [
     "uvicorn>=0.34,<1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Zelos02/MemWeave"
+Repository = "https://github.com/Zelos02/MemWeave"
+Issues = "https://github.com/Zelos02/MemWeave/issues"
+Changelog = "https://github.com/Zelos02/MemWeave/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Zelos02/MemWeave/blob/main/README_EN.md"
+
 [project.optional-dependencies]
 sqlite-vec = ["sqlite-vec>=0.1.9,<0.2"]
 local-embed = ["sqlite-vec>=0.1.9,<0.2", "onnxruntime>=1.20,<2", "tokenizers>=0.21,<1", "numpy>=1.26,<3"]
-dev = ["pytest>=8.3,<10"]
+dev = ["pytest>=8.3,<10", "PyYAML>=6,<7", "packaging>=24.2", "setuptools>=77"]
 local-eval = ["torch>=2.8,<3", "transformers>=4.57,<5", "sentencepiece>=0.2,<1", "numpy>=1.26,<3"]
 postgres = ["psycopg[binary]>=3.2,<4"]
 
 [project.scripts]
 memweave = "memweave.__main__:main"
+memweave-ai = "memweave.__main__:main"
 memweave-mcp = "memweave.api.mcp_server:main"
+
+[tool.setuptools]
+include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["memweave", "memweave.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 memweave = ["storage/*.sql", "web/*.html", "web/*.css", "web/*.js", "profiles/*.json"]

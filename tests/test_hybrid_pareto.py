@@ -55,7 +55,7 @@ def test_provider_missing_wheel(monkeypatch, tmp_path, mode):
 
     async def run():
         app = create_app(cfg, start_worker=False)
-        with pytest.raises(RuntimeError, match="memweave\\[sqlite-vec\\]"):
+        with pytest.raises(RuntimeError, match=r"^Install memweave-ai\[sqlite-vec\] or memweave-ai\[local-embed\] "):
             async with app.router.lifespan_context(app):
                 pytest.fail("Unexpected startup")
 

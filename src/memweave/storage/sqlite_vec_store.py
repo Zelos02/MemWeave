@@ -21,7 +21,7 @@ def _load(db):
         finally:
             db.enable_load_extension(False)
     except (ImportError, OSError, AttributeError, sqlite3.Error) as exc:
-        raise RuntimeError("Install memweave[sqlite-vec] or memweave[local-embed] and use SQLite with loadable extensions.") from exc
+        raise RuntimeError("Install memweave-ai[sqlite-vec] or memweave-ai[local-embed] and use SQLite with loadable extensions.") from exc
 
 
 def _key(*parts):

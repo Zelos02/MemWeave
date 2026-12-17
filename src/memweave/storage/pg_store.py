@@ -278,7 +278,7 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
             from psycopg.rows import dict_row, tuple_row
             from psycopg.types.json import Jsonb
         except ImportError as exc:
-            raise RuntimeError("Install memweave[postgres] to use PostgreSQL storage") from exc
+            raise RuntimeError("Install memweave-ai[postgres] to use PostgreSQL storage") from exc
         self.dsn, self.schema = dsn, schema
         self._psycopg, self._sql, self._dict_row = psycopg, sql, dict_row
         self._tuple_row = tuple_row

@@ -172,7 +172,7 @@ def inspect_settings(env_file=None, db_path=None):
     deps["model_cache_ready"] = None
     if cfg.local_embed:
         if not all(deps[k] for k in ("sqlite_vec", "onnxruntime", "tokenizers", "numpy")):
-            warnings.append("Missing optional dependencies. Install memweave[local-embed].")
+            warnings.append("Missing optional dependencies. Install memweave-ai[local-embed].")
         deps["model_cache_ready"] = _cache_ready(cfg.local_embed_cache_dir, cfg.local_embed_model)
         if not deps["model_cache_ready"]:
             warnings.append("Embedding cache missing or invalid. Prepare local model files first.")
@@ -181,7 +181,7 @@ def inspect_settings(env_file=None, db_path=None):
         if not deps["reranker_cache_ready"]:
             warnings.append("Reranker cache missing or invalid.")
     if cfg.postgres_dsn and not deps["psycopg"]:
-        warnings.append("PostgreSQL requires memweave[postgres].")
+        warnings.append("PostgreSQL requires memweave-ai[postgres].")
     storage = _storage(cfg, db_path, env, warnings)
     egress = _egress(cfg)
     if not egress["offline_only"] and not all((cfg.chat.model, cfg.chat.base_url, cfg.chat.api_key)):

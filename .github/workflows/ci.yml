@@ -41,7 +41,8 @@ jobs:
           assert "Apache License" in Path("LICENSE").read_text(encoding="utf-8")
           pyproject_ver = project["version"]
           runtime_ver = memweave.__version__
-          meta_ver = importlib.metadata.version("memweave")
+          assert project["name"] == "memweave-ai"
+          meta_ver = importlib.metadata.version("memweave-ai")
           plugin_ver = json.loads(Path("integrations/antigravity-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
           assert len({pyproject_ver, runtime_ver, meta_ver, plugin_ver}) == 1, (
               f"Version mismatch: pyproject={pyproject_ver}, runtime={runtime_ver}, meta={meta_ver}, plugin={plugin_ver}"
