@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.11.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.11.1-2055a0.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -39,29 +39,69 @@ Generic chat summaries and plain vector RAG break down in real software maintena
 
 ## Three Minutes, Zero API Keys
 
-Activate a **Python 3.11+** virtual environment in the MemWeave checkout and run `python -m pip install -e .` (CPU + SQLite only; see [Contributing](CONTRIBUTING.md) for air-gapped wheelhouse installs).
+> **New here? You only need Options 0–2 below**: zero integration code, no manual server terminal, and no `PATH` tweaks. Scroll to **Advanced** only if you want embedded Python or CLI inspection.
 
-**Pick the workflow that matches how you work (the first three require zero integration code):**
+### Option 0 · Zero-Effort Setup: Ask Your AI Assistant to Install MemWeave
 
-| Your Goal | Recommended Path | Manual Server Needed? |
-| :--- | :--- | :---: |
-| **Give Codex / Antigravity / Cursor shared project memory** | [1. Zero-server MCP & `memweave init`](#1-share-a-project-between-codex--antigravity-no-manual-server) | **No** |
-| **Embed local memory directly in your Python agent or script** | [2. Three-line embedded `MemWeaveClient.local`](#2-embed-local-memory-in-three-lines-no-http-port) | **No** |
-| **Audit recorded decisions and stale code anchors from CLI** | [3. `memweave decisions` & `doctor` checks](#3-review-project-decisions-and-egress-from-the-terminal) | **No** |
-| **Explore recall, versioning and conflicts in a web UI** | [4. MemWeave Studio console](#4-explore-memweave-studio-in-the-browser) | Single `memweave` |
+Open your **target project** in Codex, Antigravity or Cursor, click the **Copy** button in the top-right corner below, and paste this message to your assistant:
 
-### 1. Share a Project Between Codex ↔ Antigravity (No Manual Server)
+```text
+Set up MemWeave for this project:
+1. First ask which assistants I use (Codex / Antigravity / Cursor).
+2. Install from a trusted MemWeave checkout into an isolated Python 3.11+ virtual environment. Leave my project dependencies unchanged, do not read or write `.env`, and do not configure cloud keys.
+3. Back in my project, preview `memweave init .` with the selected `--clients`, show me which files will change, and wait for my approval before adding `--apply`. Stop on any conflicting registration.
+4. In a clean temporary directory in local mode, run `memweave doctor --json` and verify that `data_egress.offline_only` is `true`.
+5. Finally tell me how to reload my assistant and try the three prompts below, keeping machine-specific settings out of Git.
+```
 
-1. Change into your **target project root** (make sure `memweave-mcp` is on `PATH` for both clients).
-2. Preview the isolated database and client registrations first, then apply:
+### Option 1 · Do It Yourself: One Command for the Guided Wizard
+
+Make sure **Python 3.11+** is installed, open a terminal in the **MemWeave checkout**, and run one line for your OS:
+
+**Windows PowerShell**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install.ps1
+```
+
+**macOS / Linux**
+
+```sh
+bash scripts/install.sh
+```
+
+The script creates or reuses an isolated `.venv`, installs MemWeave and launches the interactive **`memweave setup`** wizard (for offline installs, prepare `wheelhouse/` per [Contributing](CONTRIBUTING.md); keep the checkout and `.venv` in place):
+
+1. **Choose your project**: Enter the project directory whose decisions you want to remember (press Enter for the current folder).
+2. **Choose assistants**: Enter `1` for **Codex ↔ Antigravity** sharing, `4` for **Cursor** alone, or `5` for all three.
+3. **Preview & self-check**: Review the file list and enter `y` to confirm. The wizard verifies offline settings and live MCP startup in a temporary directory before writing absolute executable paths—**no `PATH` edits and no separate server terminal needed**.
+
+> [!TIP]
+> Reload your editor and enable MemWeave (if using Antigravity, import `.antigravity/mcp.json` into [Antigravity MCP settings](integrations/antigravity-plugin/README.md) as needed). Then run the 3 prompts below to verify your editor is connected to your project store.
+
+### Option 2 · Try These 3 Prompts Right Away
+
+Send these three prompts in order inside the same project (**note the timestamp returned by #1, and start a brand-new conversation for #3**—or switch to another connected assistant to test cross-client sharing):
+
+1. “Use MemWeave to remember that the demo project's build target is Coral. Tell me when that decision took effect.” *(Session 1 · write v1)*
+2. “Correct that same build target to Jade and keep the old version.” *(Session 1 · update to v2)*
+3. “Look up the current build target in MemWeave. Then use `as_of` at the first version's start time. What were the two values? Quote the original messages.” *(New Session 2 · verify)*
+
+**Expected result**: **`Jade`** as the current target and **`Coral`** at the first timestamp, both citing the original turns. If the assistant cannot see MemWeave tools, verify that it opened the same project folder and that MemWeave is enabled in MCP settings.
+
+---
+
+### Advanced · Manual CLI Registration & Portable Config
+
+If you prefer manual commands, activate MemWeave's `.venv` and switch to your project root (line 1 previews; line 2 applies after review):
 
 ```sh
 memweave init .
 memweave init . --apply
 ```
 
-- `--apply` safely merges `.codex/config.toml` and `.antigravity/mcp.json` (preserving unrelated MCP servers and rejecting conflicting registrations). Import the JSON into your [Antigravity MCP settings](integrations/antigravity-plugin/README.md) if required and reload both clients; keep machine-specific paths local.
-- For hosts that start in the project root, paste this 5-line snippet to run `memweave-mcp --project . --agent-id antigravity` over stdio (swap `antigravity` for `codex` or `cursor` on the other host):
+- **Targeting & automation**: Add `--clients cursor` for Cursor alone; for scripts or agent automation, preview with `memweave setup --project . --clients codex,antigravity,cursor --json`, then pass `--apply` or `--yes` (non-interactive runs default to preview, keep unrelated MCP servers intact, and reject conflicting registrations; keep machine-specific files out of Git via `.git/info/exclude`).
+- **Portable command & 5-line snippet**: Pass `--portable` if your IDE can already find a global `memweave-mcp` on `PATH`; if your client also starts in the project root, paste these 5 lines to run `memweave-mcp --project . --agent-id antigravity` over stdio (swap `antigravity` for `codex` or `cursor` on the other host):
 
 ```json
 {
@@ -74,7 +114,7 @@ memweave init . --apply
 > [!NOTE]
 > **How zero-server sharing works**: Pointing both clients at the same resolved project directory shares one isolated SQLite store. `memweave-mcp --project .` reuses a verified local project daemon if running, or opens the SQLite WAL database directly—no separate terminal required. On Windows, you can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
 
-### 2. Embed Local Memory in Three Lines (No HTTP Port)
+### Advanced · Embed Local Memory in Three Lines (No HTTP Port)
 
 Building your own Python agent or script? No need to run a separate FastAPI server—run the first 3 lines in an empty directory to query a local store, or run the full example below (executed verbatim offline in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)) to trace **Coral → Jade corrections, idempotent retries, `needs_reverify` on `src/build.py` changes, `get_source_turn` rechecks and `as_of` snapshots**:
 
@@ -115,7 +155,7 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
 
 > Exiting `with` cleanly closes the local database without opening an HTTP port. `source_type` records the caller-declared provenance—always verify critical decisions against their cited turns.
 
-### 3. Review Project Decisions and Egress from the Terminal
+### Advanced · Review Project Decisions and Egress from the Terminal
 
 Run two strictly read-only commands from your project root anytime to audit active decisions, stale code anchors and outbound data scopes:
 
@@ -141,7 +181,7 @@ Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_co
 
 </details>
 
-### 4. Explore MemWeave Studio in the Browser
+### Advanced · Explore MemWeave Studio in the Browser
 
 Run `memweave` in a clean directory and open [MemWeave Studio](http://127.0.0.1:8000/) for a zero-config interactive demo (defaults to `fake` demo mode without touching project stores).
 
@@ -202,7 +242,7 @@ Attach MemWeave to your existing agent via MCP or project hooks without switchin
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated project DB + resilient Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.11.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.11.1` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white-box console), [OpenAPI docs](http://127.0.0.1:8000/docs) and `POST /mcp`; run `memweave-mcp` for stdio transport. Both transports share **11 tools** and support MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
@@ -230,7 +270,7 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 
 ## Historical Benchmarks and Real Cost
 
-> The blind evaluations below are frozen `v0.9` results. Neither `v0.10.0` nor `v0.11.0` reran cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
+> The blind evaluations below are frozen `v0.9` results. Versions `v0.10.0` through `v0.11.1` did not rerun cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
 
 ### 1. LongMemEval-S · 50 Unseen Questions (100k-Token History)
 

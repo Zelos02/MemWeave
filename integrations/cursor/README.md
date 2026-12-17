@@ -1,36 +1,22 @@
 # MemWeave for Cursor
 
-Drop-in MCP v2 config and always-on Cursor rule for grounded cross-session memory.
+From a trusted [MemWeave checkout](../../README_EN.md), run the installer for your platform and choose **4** in `memweave setup`. Select the project you open in Cursor.
 
-## Quickstart
+## Connect an existing installation
 
-1. Start the persistent local MemWeave server (keeps background consolidation active and avoids multi-window file locks):
+Activate the MemWeave environment. In the target project's root, review the preview and run the second command when ready.
 
-```bash
-MEMWEAVE_DEFAULT_TENANT_ID=default \
-MEMWEAVE_DEFAULT_USER_ID=developer \
-MEMWEAVE_DEFAULT_PROJECT_ID=my-repo \
-MEMWEAVE_DEFAULT_TASK_ID=main \
-MEMWEAVE_DEFAULT_SESSION_ID=cursor \
-memweave
+```sh
+memweave init . --clients cursor
+memweave init . --clients cursor --apply
 ```
 
-2. Copy `.cursor/mcp.json` and `.cursor/rules/memweave.mdc` into your workspace's `.cursor/` folder.
-3. Reload Cursor MCP servers. All 10 MemWeave tools (including `memweave_recall_context`, `memweave_get_entity_dossiers`, and `memweave_search_scenes`) will be available immediately.
+Reload the workspace and enable MemWeave in the MCP settings. Cursor starts the local stdio server on demand. The generated `.cursor/mcp.json` pins the executable and project, so you can open Cursor from your desktop. Keep the checkout and virtual environment in place and the generated file out of Git.
 
-### Stdio Proxy Fallback (Optional)
+To share the same local history with Codex and Antigravity, use `--clients codex,antigravity,cursor` in both commands. Other servers are preserved. If a registration conflicts, review the existing MemWeave entry before replacing it. Use `--portable` only when the editor can find `memweave-mcp` on its own PATH.
 
-If your Cursor setup prefers stdio transport, point `.cursor/mcp.json` at the lock-free HTTP proxy:
+## Check recall
 
-```json
-{
-  "mcpServers": {
-    "memweave": {
-      "command": "memweave-mcp",
-      "env": {
-        "MEMWEAVE_SERVER_URL": "http://127.0.0.1:8000"
-      }
-    }
-  }
-}
-```
+Ask Cursor to save the demo build target as Coral, then correct it to Jade. In a new conversation in the same project, ask for the current target and its source. Expect Jade. Ask for an `as_of` lookup at the first decision's timestamp to see Coral.
+
+You can also run `memweave decisions --project . --verify` or review the optional [Cursor rule](.cursor/rules/memweave.mdc) before adding it to your workspace.

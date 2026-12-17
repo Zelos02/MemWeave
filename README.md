@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.11.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.11.1-2055a0.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -39,29 +39,69 @@
 
 ## 3 分钟零 Key 起步
 
-在 MemWeave 仓库激活 **Python 3.11+** 虚拟环境，执行 `python -m pip install -e .` 即可完成基础安装（仅需 CPU 与 SQLite，离线安装见 [贡献指南](CONTRIBUTING.md)）。
+> **第一次用只看前 3 节（方式 0 / 1 / 2）就够了**：完全不用写代码、不用手动启服务、也不用折腾环境变量 `PATH`。想用 Python 嵌入或终端巡检再往下看「进阶」。
 
-**按你的使用场景直接选一条路线（前 3 种均无需自己写集成代码）：**
+### 方式 0 · 最懒安装法：把这句话复制发给你的 AI 帮你装
 
-| 你的目标 | 推荐路线 | 是否需要手动起服务 |
-| :--- | :--- | :---: |
-| **给 Codex / Antigravity / Cursor 插上共享项目记忆** | [方式 1 · 零配置 MCP 与 `memweave init`](#1-让-codex--antigravity-共享项目记忆无需手动启服务) | **不需要** |
-| **把本地记忆直接嵌进自己的 Python Agent / 脚本** | [方式 2 · 三行嵌入式 `MemWeaveClient.local`](#2-三行嵌入式-python-本地记忆零-http-端口) | **不需要** |
-| **在终端巡检 AI 记了什么、哪些决策因改代码失鲜** | [方式 3 · `memweave decisions` 与 `doctor` 巡检](#3-在终端核对项目决策与配置安全) | **不需要** |
-| **打开浏览器直观体验召回、版本与冲突演示** | [方式 4 · MemWeave Studio 控制台](#4-在浏览器里体验-memweave-studio) | 一条 `memweave` |
+在你要接入记忆的**项目文件夹**里打开 Codex、Antigravity 或 Cursor，点击下方代码块右上角 **复制**，直接发给 AI 即可全自动完成安装与校验：
 
-### 1. 让 Codex ↔ Antigravity 共享项目记忆（无需手动启服务）
+```text
+请帮我给当前项目接入本地离线记忆引擎 MemWeave：
+1. 先问我平时用哪些助手（Codex / Antigravity / Cursor）。
+2. 在可信的 MemWeave 源码目录用独立的 Python 3.11+ 虚拟环境安装，不改当前项目依赖，不读写 `.env`，不配置云端密钥。
+3. 回到当前项目，用刚装的 `memweave init .` 加上选定的 `--clients` 预览，告诉我会写哪些文件，等我确认后再加 `--apply`；遇到同名冲突请停下。
+4. 用干净临时目录和 local 模式运行 `memweave doctor --json`，确认 `data_egress.offline_only` 为 `true`。
+5. 最后告诉我如何重载助手、试用下面三句话，且不要把含本机路径的配置提交到 Git。
+```
 
-1. 切换到你的**业务项目根目录**（确保两端都能在 `PATH` 中找到 `memweave-mcp`）。
-2. 先预览项目隔离库与配置，确认无误再写入：
+### 方式 1 · 自己动手：一行命令启动 1-2-3 傻瓜向导
+
+准备好 **Python 3.11+**，在下载/克隆的 **MemWeave 源码目录**打开终端，按系统复制一行运行：
+
+**Windows PowerShell**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install.ps1
+```
+
+**macOS / Linux**
+
+```sh
+bash scripts/install.sh
+```
+
+脚本会自动创建或复用独立的 `.venv`、装好包并直接启动交互式向导 **`memweave setup`**（离线安装先按 [贡献指南](CONTRIBUTING.md) 备好 `wheelhouse/`；装完后请保留该源码目录与 `.venv`）：
+
+1. **选项目目录**：输入要记住决策的业务项目路径（直接回车默认当前目录）。
+2. **选 AI 助手**：输 `1` 接入 **Codex ↔ Antigravity** 双端共享，`4` 仅接入 **Cursor**，`5` 三端全接。
+3. **预览并自动验货**：核对文件清单后输入 `y` 确认。向导会先在临时目录验证离线配置与真实 MCP 启动，再写入本机绝对可执行路径——**IDE 无需配置 `PATH`，也无需另开终端启服务**。
+
+> [!TIP]
+> 写入完成后重载你的编辑器并启用 MemWeave（若使用 Antigravity，按需将 `.antigravity/mcp.json` 导入 [Antigravity MCP 设置](integrations/antigravity-plugin/README.md)）。接着直接用下面的 3 句人话验证是否已连上你的项目库。
+
+### 方式 2 · 装完立刻试这 3 句人话（亲眼看效果）
+
+打开接入好的 AI 助手，在同一项目里按顺序发这 3 句话（**记下第 1 句返回的生效时间，第 3 句请新开一个会话**，或切到另一个已接入的助手测试跨端共享）：
+
+1. “请用 MemWeave 记住，演示项目的构建目标是 Coral。把这条决定的生效时间告诉我。” *(会话 1 · 写入 v1)*
+2. “把刚才那条构建目标更正为 Jade，保留旧版本。” *(会话 1 · 更正为 v2)*
+3. “用 MemWeave 查现在的构建目标，再用 `as_of` 回到第一版生效时。两次分别是什么？请附上原话。” *(新开会话 2 · 跨会话核验)*
+
+**预期结果**：当前值返回 **`Jade`**，历史时点还原 **`Coral`**，且两边都能附上原始发言记录。如果助手提示找不到工具，先确认它打开的是同一个项目目录，并检查 MCP 设置里 MemWeave 已开启。
+
+---
+
+### 进阶 · 手动命令行接入与便携配置
+
+如果你更习惯手工敲命令，先激活 MemWeave 的 `.venv` 并切到业务项目根目录（第一行只预览，确认无误再执行第二行）：
 
 ```sh
 memweave init .
 memweave init . --apply
 ```
 
-- `--apply` 会安全合并 `.codex/config.toml` 与 `.antigravity/mcp.json`（保留你原有的其他 MCP 配置，遇同名冲突直接拒绝写入，绝不静默覆盖）。按需导入 [Antigravity MCP 设置](integrations/antigravity-plugin/README.md) 后重载两端即可；生成的配置含本机路径，请留在本地勿提交。
-- 如果客户端直接从项目根目录启动，也可以直接粘贴下面这段 5 行配置，让客户端以 stdio 运行 `memweave-mcp --project . --agent-id antigravity`（另一端把 `antigravity` 换成 `codex` 或 `cursor`）：
+- **按需指定客户端与自动化**：单接 Cursor 加 `--clients cursor`；脚本或 AI 自动化可先运行 `memweave setup --project . --clients codex,antigravity,cursor --json` 预览，确认后加 `--apply` 或 `--yes`（非交互输入默认只预览，保留已有其他 MCP 服务，遇同名冲突拒绝覆盖；含本机路径的配置勿提交 Git，可加进 `.git/info/exclude`）。
+- **便携模式与 5 行模板**：若你的 IDE 已能在全局 `PATH` 中找到 `memweave-mcp`，可加 `--portable` 保留裸命令名；若客户端从项目根目录启动，也可直接粘贴下面 5 行配置运行 `memweave-mcp --project . --agent-id antigravity`（另一端换成 `codex` 或 `cursor`）：
 
 ```json
 {
@@ -74,7 +114,7 @@ memweave init . --apply
 > [!NOTE]
 > **零手动启服务原理**：只要两端指向同一个实际项目目录，就自动共享同一份隔离项目库。`memweave-mcp --project .` 会优先复用该项目已验证的本地守护服务，否则直接以 SQLite WAL 模式打开同一数据库，随客户端启停。Windows 用户也可直接双击 [Start MemWeave.cmd](<Start MemWeave.cmd>) 启动 Codex 集成。
 
-### 2. 三行嵌入式 Python 本地记忆（零 HTTP 端口）
+### 进阶 · 三行嵌入式 Python 本地记忆（零 HTTP 端口）
 
 开发自己的 Agent 或自动化脚本时，无需另开终端起 FastAPI 服务——在空目录运行前 3 行即可直接查询本地库；运行下面这段完整示例（已在 [契约测试](tests/test_readme_examples_contract.py) 中断网实跑），即可一次体验 **Coral → Jade 更正、事件幂等重放、`src/build.py` 改动触发 `needs_reverify`、`get_source_turn` 原话核对与 `as_of` 历史还原**：
 
@@ -115,7 +155,7 @@ with MemWeaveClient.local("pearl-demo.sqlite3") as client:
 
 > 离开 `with` 语句块会自动释放本地连接，全程不监听 HTTP 端口。`source_type` 记录调用方声明的来源角色，采纳决策前可随时沿引用核对原始发言。
 
-### 3. 在终端核对项目决策与配置安全
+### 进阶 · 在终端核对项目决策与配置安全
 
 随时在项目根目录运行两条纯只读命令，一眼看清 AI 记了什么、哪些因代码改动需要重验、以及当前是否会有数据外发：
 
@@ -141,7 +181,7 @@ Step 6  Offline isolation: external_requests=0, guard_violations=0, forbidden_co
 
 </details>
 
-### 4. 在浏览器里体验 MemWeave Studio
+### 进阶 · 在浏览器里体验 MemWeave Studio
 
 在干净目录运行 `memweave` 并打开 [MemWeave Studio](http://127.0.0.1:8000/) 即可零配置可视化试玩（默认进入 `fake` 演示模式，与你的项目隔离库互不干扰）。
 
@@ -202,7 +242,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.11.0` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.11.1` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/)（离线白盒演示台）、[OpenAPI 文档](http://127.0.0.1:8000/docs) 与 `POST /mcp`；命令行 `memweave-mcp` 提供 stdio 传输。两条传输共享 **11 个工具**，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -230,7 +270,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 
 ## 历史基准与真实成本账
 
-> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 和 `v0.11.0` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
+> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 至 `v0.11.1` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
 
 ### 1. LongMemEval-S 未见 50 题（10 万 Token 长历史）
 
