@@ -182,7 +182,9 @@ def test_init_preview_apply_conflict(tmp_path, monkeypatch):
     assert tomllib.loads(cfg.read_text("utf8"))["ui"]["color"] == "blue"
     assert json.loads(generic.read_bytes())["mcpServers"]["other"]["command"] == "keep"
     anti = json.loads((root / ".antigravity/mcp.json").read_bytes())["mcpServers"]["memweave"]
-    assert anti["args"] == ["--project", str(root), "--agent-id", "antigravity"]
+    assert Path(anti["command"]).is_absolute()
+    assert anti["args"][:-4] in ([], ["-m", "memweave.api.mcp_server"])
+    assert anti["args"][-4:] == ["--project", str(root), "--agent-id", "antigravity"]
     snapshot = cfg.read_bytes()
     cli(*args, "--apply")
     assert snapshot == cfg.read_bytes()

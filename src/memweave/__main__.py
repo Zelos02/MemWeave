@@ -15,11 +15,16 @@ def main():
     doctor.add_argument("--json", action="store_true", dest="as_json")
     doctor.add_argument("--env-file", type=Path)
     doctor.add_argument("--db-path", type=Path)
-    init = commands.add_parser("init", help="Preview or add project MCP registrations")
+    init = commands.add_parser("init", allow_abbrev=False, help="Preview or add project MCP registrations")
     init.add_argument("directory", nargs="?", default=".")
-    init.add_argument("--clients", default="codex,antigravity")
-    init.add_argument("--apply", action="store_true")
-    init.add_argument("--json", action="store_true", dest="as_json")
+    setup = commands.add_parser("setup", allow_abbrev=False, help="Connect a project and test local MCP startup")
+    setup.add_argument("--project", default=".", help="Existing local project directory")
+    setup.add_argument("--yes", action="store_true", help="Confirm writing without a prompt (same as --apply)")
+    for command in (init, setup):
+        command.add_argument("--clients", default="codex,antigravity", help="Comma-separated codex,antigravity,cursor,generic")
+        command.add_argument("--portable", action="store_true", help="Use memweave-mcp on PATH instead of an absolute command")
+        command.add_argument("--apply", action="store_true", help="Write the selected registrations")
+        command.add_argument("--json", action="store_true", dest="as_json", help="Print a redacted JSON report")
     decisions = commands.add_parser("decisions", help="Read active decisions without starting a service")
     source = decisions.add_mutually_exclusive_group()
     source.add_argument("--project")
@@ -28,6 +33,10 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.command == "setup":
+        from .cli_setup import run
+
+        return run(args)
     if args.command == "init":
         from .cli_init import run
 
