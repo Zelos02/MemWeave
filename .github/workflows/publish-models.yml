@@ -1,0 +1,125 @@
+name: Publish Verified Local Models (models-v1)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror-models:
+    name: Fetch, verify SHA-256 and publish models-v1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download pinned artifacts and verify SHA-256 against runtime manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import shutil
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "src")
+          from memweave import local_embed as le
+
+          stage = Path("models-v1-stage")
+          if stage.exists():
+              shutil.rmtree(stage)
+          stage.mkdir()
+
+          specs = [
+              (
+                  f"https://huggingface.co/{le.DEFAULT_MODEL}/resolve/{le.REVISION}/onnx/{le.WEIGHTS}",
+                  f"e5-small-{le.WEIGHTS}",
+                  le.SHA256[le.WEIGHTS],
+              ),
+              (
+                  f"https://huggingface.co/{le.DEFAULT_MODEL}/resolve/{le.REVISION}/tokenizer.json",
+                  "e5-small-tokenizer.json",
+                  le.SHA256["tokenizer.json"],
+              ),
+              (
+                  f"https://huggingface.co/Xenova/bge-m3/resolve/{le.BGE_REVISION}/onnx/{le.BGE_WEIGHTS}",
+                  f"bge-m3-{le.BGE_WEIGHTS}",
+                  le.BGE_SHA256[le.BGE_WEIGHTS],
+              ),
+              (
+                  f"https://huggingface.co/Xenova/bge-m3/resolve/{le.BGE_REVISION}/tokenizer.json",
+                  "bge-m3-tokenizer.json",
+                  le.BGE_SHA256["tokenizer.json"],
+              ),
+          ]
+
+          sums = []
+          for url, filename, expected in specs:
+              dest = stage / filename
+              print(f"Fetching {filename} from {url}", flush=True)
+              subprocess.run(
+                  [
+                      "curl", "--fail", "--silent", "--show-error", "--location",
+                      "--retry", "3", "--proto", "=https", "--tlsv1.2",
+                      "-o", str(dest), url,
+                  ],
+                  check=True,
+              )
+              with dest.open("rb") as f:
+                  digest = hashlib.file_digest(f, "sha256").hexdigest()
+              assert digest == expected, f"SHA-256 mismatch for {filename}: {digest} != {expected}"
+              print(f"VERIFIED {filename}: {dest.stat().st_size} bytes, sha256={digest}", flush=True)
+              sums.append(f"{digest}  {filename}")
+
+          notice = Path("docs/THIRD_PARTY_MODEL_NOTICES.md")
+          notice_text = notice.read_text(encoding="utf-8")
+          for _, filename, expected in specs:
+              assert filename in notice_text and expected in notice_text, f"Notice missing {filename}"
+          shutil.copy2(notice, stage / "THIRD_PARTY_MODEL_NOTICES.md")
+          (stage / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+          PY
+
+      - name: Publish models-v1 GitHub Release (not latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat <<'EOF' > models-v1-stage/RELEASE_NOTES.md
+          # MemWeave Optional Local Embedding Models (`models-v1`)
+
+          Permanent artifact mirror for MemWeave's optional local CPU ONNX embedding models (`memweave model download e5` / `memweave model download bge`).
+
+          - These weights are **optional** and distributed separately from MemWeave's Apache-2.0 source tree.
+          - Both models are redistributed under their upstream **MIT License** with full attribution in `THIRD_PARTY_MODEL_NOTICES.md`.
+          - Every artifact was verified byte-for-byte against the pinned SHA-256 digests in `src/memweave/local_embed.py` before publication.
+
+          ## Assets & Pinned SHA-256
+
+          | Model | Release Asset | Upstream & Pinned Commit | License | SHA-256 |
+          | :--- | :--- | :--- | :---: | :--- |
+          | E5 small (384-dim, ~135 MB) | `e5-small-model_qint8_avx512_vnni.onnx` | `intfloat/multilingual-e5-small` @ `614241f622f53c4eeff9890bdc4f31cfecc418b3` | MIT | `dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88` |
+          | E5 small tokenizer | `e5-small-tokenizer.json` | `intfloat/multilingual-e5-small` @ `614241f622f53c4eeff9890bdc4f31cfecc418b3` | MIT | `0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39` |
+          | BGE-M3 (1,024-dim, ~585 MB) | `bge-m3-model_int8.onnx` | `BAAI/bge-m3` (Xenova ONNX export) @ `4de13258303883538bd53b696b452bf8099f0858` | MIT | `a206e10e995aa2a833924bcd725ba5dd6c3425cd34bac3cf2b5677cd2a1c51d6` |
+          | BGE-M3 tokenizer | `bge-m3-tokenizer.json` | `BAAI/bge-m3` (Xenova ONNX export) @ `4de13258303883538bd53b696b452bf8099f0858` | MIT | `6710678b12670bc442b99edc952c4d996ae309a7020c1fa0096dd245c2faf790` |
+          EOF
+
+          # Remove any stale incomplete draft before atomic creation
+          gh release delete models-v1 --repo "${{ github.repository }}" --yes --cleanup-tag || true
+
+          gh release create models-v1 \
+            --repo "${{ github.repository }}" \
+            --target main \
+            --latest=false \
+            --title "MemWeave Local Model Artifacts (models-v1)" \
+            --notes-file models-v1-stage/RELEASE_NOTES.md \
+            models-v1-stage/e5-small-model_qint8_avx512_vnni.onnx \
+            models-v1-stage/e5-small-tokenizer.json \
+            models-v1-stage/bge-m3-model_int8.onnx \
+            models-v1-stage/bge-m3-tokenizer.json \
+            models-v1-stage/THIRD_PARTY_MODEL_NOTICES.md \
+            models-v1-stage/SHA256SUMS.txt
+
+          gh release view models-v1 --repo "${{ github.repository }}" --json tagName,url,isDraft,assets
