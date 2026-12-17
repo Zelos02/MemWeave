@@ -8,7 +8,8 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.11.2-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.12.0-2055a0.svg)](pyproject.toml)
+[![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -50,13 +51,30 @@ Open your **target project** in Codex, Antigravity or Cursor, click the **Copy**
 ```text
 Set up MemWeave for this project:
 1. First ask which assistants I use (Codex / Antigravity / Cursor).
-2. Install .[local-embed] from a trusted MemWeave checkout into an isolated Python 3.11+ virtual environment. Leave my project dependencies unchanged, do not read or write .env, and do not configure cloud keys.
+2. Check the distribution name memweave-ai. With Python 3.11+, prefer uv tool install "memweave-ai[local-embed]" or use pip install "memweave-ai[local-embed]" in an isolated virtual environment. Leave my project dependencies unchanged, do not read or write .env, and do not configure cloud keys. If the package is unavailable, ask before using a checkout.
 3. Check E5 with memweave model status. Ask before downloading about 135 MB. Choose local-hybrid if verified and ready, otherwise use local-fast.
 4. Back in my project, preview memweave init . with the selected --clients and --preset. Explain data_egress and the files to be changed. Wait for my approval before adding --apply. Stop on a conflicting registration.
 5. In a clean temporary directory with the same local mode and preset, run memweave doctor --json and verify data_egress.offline_only is true. Explain how to reload the editor and try the three prompts. Keep machine-specific settings out of Git.
 ```
 
-### Option 1 · Do It Yourself: One Command for the Guided Wizard
+### Option 1 · Connect a project in three commands without cloning
+
+Use Python 3.11+ and uv. Run these commands in **the project you want to connect** once `memweave-ai` is available on PyPI. Before publication or for offline use, follow the source instructions below.
+
+```sh
+uv tool install "memweave-ai[local-embed]"
+memweave model download e5
+memweave setup --project .
+```
+
+1. **Install the tool.** uv isolates the CLI from your project. If the command is missing, run `uv tool update-shell` and reopen your terminal. With pip, replace the first line with `pip install "memweave-ai[local-embed]"` in a dedicated virtual environment. Check the distribution name carefully. Install `memweave-ai` and use `memweave` for the command and Python import.
+2. **Choose whether to download E5.** The second command asks before downloading about 135 MB in a terminal and verifies SHA-256. You can skip it. Setup recommends `local-hybrid` when the model and dependencies are ready and uses `local-fast` otherwise. Add `--preset local-fast` for BM25 even if E5 is cached.
+3. **Review the preview.** The third command only previews changes. Check `data_egress` and the target files, then run `memweave setup --project . --apply` to connect Codex ↔ Antigravity. For Cursor alone, add `--clients cursor` to both commands. Reload your IDE and enable MemWeave.
+
+**One-off MCP sessions.** Have your client launch `uvx --from memweave-ai memweave-mcp --project .` from the project for BM25. With E5 cached, use `uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid`. The first launch may download packages.
+
+<details>
+<summary>Offline installation or source development (PowerShell / Shell)</summary>
 
 Make sure **Python 3.11+** is installed, open a terminal in the **MemWeave checkout**, and run one line for your OS:
 
@@ -80,6 +98,8 @@ The script creates or reuses an isolated `.venv` and installs `.[local-embed]` b
 
 Non-interactive installs preview by default. The installer's `-Yes` / `--yes` authorizes the model download only. Add `-Apply` / `--apply` separately to write registrations.
 
+</details>
+
 > [!TIP]
 > Reload your editor and enable MemWeave (if using Antigravity, import `.antigravity/mcp.json` into [Antigravity MCP settings](integrations/antigravity-plugin/README.md) as needed). Then run the 3 prompts below to verify your editor is connected to your project store.
 
@@ -97,7 +117,7 @@ Send these three prompts in order inside the same project (**note the timestamp 
 
 ### Switch Project Modes and Presets
 
-Switch retrieval presets or runtime modes anytime. Activate MemWeave's `.venv`, move to your target project root, and run one command below (updates Codex and Antigravity by default; add `--clients cursor` for Cursor alone):
+Run these commands in the target project. For pip or source installations, activate the environment containing MemWeave first. By default setup updates Codex and Antigravity. Add `--clients cursor` for Cursor alone.
 
 | Goal | Command |
 | --- | --- |
@@ -112,6 +132,10 @@ Switch retrieval presets or runtime modes anytime. Activate MemWeave's `.venv`, 
 - **Preview before replacing**: omit `--apply` to inspect `data_egress` and target files first. Conflicting entries are refused by default; `--replace` replaces only the selected clients' `memweave` entry (including its custom args/env) while keeping unrelated MCP servers intact. Reload your IDE after applying, and stop any incompatible project daemon first. Upgrading from a `--fast-only` install? Run `python -m pip install -e ".[local-embed]"` in the same checkout `.venv` first.
 - **Zero keys on disk**: project MCP reads only the required variables from the launching process and **ignores the project's `.env`**. Query and cognitive presets require `CHAT_*`; `openai` mode also requires `EMBEDDING_*` and `CONSOLIDATION_*`. Supply keys through the process environment—never write them into registration files (cloud self-checks validate local settings only).
 - **Separate databases**: switching between `local` and `openai` selects separate databases without migrating history; E5 (384-dim) and BGE-M3 (1,024-dim) require separate vector databases. See the [preset guide](docs/LOCAL_PRESETS.md) and [model sources and checksums](docs/THIRD_PARTY_MODEL_NOTICES.md).
+
+**Choose a launcher.** Both `--launcher auto` and `--launcher pinned` pin the current executable. uvx can evict temporary environments, so setup refuses to pin those paths. Preview a switch with `memweave setup --project . --launcher uvx --replace` and add `--apply` after review. The IDE needs uvx on PATH. Setup uses the current Python for its temporary handshake. uvx may fetch dependencies when the IDE starts it. For a persistent command on PATH, `--launcher portable` is equivalent to `--portable`.
+
+**Upgrade with your installer.** Run `uv tool upgrade memweave-ai` or use `pip install -U "memweave-ai[local-embed]"` in the original virtual environment. When moving from a legacy checkout, start in a separate environment to avoid conflicting entry points. Preview and replace registrations if the executable path changes.
 
 ### Advanced · Manual CLI Registration & Portable Config
 
@@ -137,6 +161,8 @@ memweave init . --apply
 > **How zero-server sharing works**: Pointing both clients at the same resolved project directory shares one isolated SQLite store. `memweave-mcp --project .` reuses a verified local project daemon if running, or opens the SQLite WAL database directly—no separate terminal required. On Windows, you can also double-click [Start MemWeave.cmd](<Start MemWeave.cmd>) for the Codex launcher.
 
 ### Advanced · Embed Local Memory in Three Lines (No HTTP Port)
+
+Install the SDK with `pip install "memweave-ai[local-embed]"` in the Python environment that runs your script. A uv tool installation keeps the CLI in its own environment.
 
 Building your own Python agent or script? No need to run a separate FastAPI server—run the first 3 lines in an empty directory to query a local store, or run the full example below (executed verbatim offline in [test_readme_examples_contract.py](tests/test_readme_examples_contract.py)) to trace **Coral → Jade corrections, idempotent retries, `needs_reverify` on `src/build.py` changes, `get_source_turn` rechecks and `as_of` snapshots**:
 
@@ -272,7 +298,7 @@ Attach MemWeave to your existing agent via MCP or project hooks without switchin
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated project DB + resilient Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.11.2` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.12.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white-box console), [OpenAPI docs](http://127.0.0.1:8000/docs) and `POST /mcp`; run `memweave-mcp` for stdio transport. Both transports share **11 tools** and support MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`.
@@ -300,7 +326,7 @@ The server also exposes [MemWeave Studio](http://127.0.0.1:8000/) (offline white
 
 ## Historical Benchmarks and Real Cost
 
-> The blind evaluations below are frozen `v0.9` results. Versions `v0.10.0` through `v0.11.2` did not rerun cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
+> The blind evaluations below are frozen `v0.9` results. Versions `v0.10.0` through `v0.12.0` did not rerun cloud question answering. Each experiment used the same reader and judge across arms. Historical settings differ from current presets. See the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals and limitations.
 
 ### 1. LongMemEval-S · 50 Unseen Questions (100k-Token History)
 

@@ -4,6 +4,8 @@ Save a decision in one client and check its source in the other. Each host start
 
 ## Connect a project
 
+Once the PyPI package is available, use `uv tool install "memweave-ai[local-embed]"` or run `pip install "memweave-ai[local-embed]"` in a dedicated environment. In the project, optionally prepare E5 with `memweave model download e5`. Preview `memweave setup --project .`, review `data_egress` and add `--apply` to connect both clients. To generate a uvx registration, add `--launcher uvx` to both commands. Both IDEs must find uvx on PATH and uvx may download packages on launch.
+
 1. [Install MemWeave](../../README_EN.md#three-minutes-zero-api-keys) and select Codex and Antigravity. The wizard recommends offline E5 retrieval when ready and falls back to BM25. If it already wrote your registrations, skip step 2.
 2. From the project root, run `memweave init .` to preview the project ID and files. Run `memweave init . --apply` to add the missing entries. It preserves unrelated registrations and rejects conflicting MemWeave entries.
 3. Use `.codex/config.toml` in Codex. Import the `memweave` entry from `.antigravity/mcp.json` into Antigravity's MCP settings if the host requires it. The generated files pin the local project path. Keep them private and reload the clients.

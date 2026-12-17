@@ -1,5 +1,12 @@
 # 更新记录
 
+## [0.12.0] - 2026-12-17
+
+- 分发名改为 `memweave-ai`，保留 Python 导入名 `memweave` 和原有两个命令，新增 `memweave-ai` 命令别名。提供 [PyPI 说明页](docs/PYPI_README.md)、免克隆安装和升级指引。旧源码环境迁移建议使用独立环境，确认新入口后再替换项目注册。
+- `init` 和 `setup` 支持 `--launcher auto|pinned|portable|uvx`。默认拒绝固定易失缓存路径，保留 `--portable`。uvx 配置按预设选择依赖，向导在本机解释器中进行自检，不启动 uvx 下载软件包。
+- 发布构建从逐文件清单隔离取材，校验 sdist、wheel、运行时资源、元数据与仓外安装。新增支持 TestPyPI 和 PyPI 独立环境的 OIDC 工作流，实际发布需维护者授权。
+- 本版验证分发和启动流程。盲测数据归属 `v0.9`，`19.934 s` 安装计时归属 `v0.10.0`，`v0.11.x` 各轮验收数字沿用原版本记录。
+
 ## [0.11.2] - 2026-12-17
 
 - 安装向导默认安装 `.[local-embed]`，经确认准备约 135 MB 的 E5，优先推荐离线 `local-hybrid`。拒绝、准备失败或扩展缺失时回退 `local-fast`。支持 `-FastOnly` / `--fast-only` 与本机目录导入。

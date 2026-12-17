@@ -1,6 +1,8 @@
 # MemWeave for Cursor
 
-From a trusted [MemWeave checkout](../../README_EN.md), run the installer for your platform and choose **4** in `memweave setup`. Select the project you open in Cursor.
+Once available on PyPI, install with `uv tool install "memweave-ai[local-embed]"` or run `pip install "memweave-ai[local-embed]"` in a dedicated environment. Prepare E5 with `memweave model download e5` if desired. In your project preview `memweave setup --project . --clients cursor`, review `data_egress` and add `--apply` when ready.
+
+For source and offline installation, follow the [setup guide](../../README_EN.md#three-minutes-zero-api-keys) and choose **4** in the interactive wizard. Select the project you open in Cursor.
 
 ## Connect an existing installation
 
@@ -11,7 +13,7 @@ memweave init . --clients cursor
 memweave init . --clients cursor --apply
 ```
 
-Reload the workspace and enable MemWeave in the MCP settings. Cursor starts the local stdio server on demand. The generated `.cursor/mcp.json` pins the executable and project, so you can open Cursor from your desktop. Keep the checkout and virtual environment in place and the generated file out of Git.
+Reload the workspace and enable MemWeave in the MCP settings. Cursor starts the local stdio server on demand. The generated `.cursor/mcp.json` pins the executable and project, so you can open Cursor from your desktop. Keep the installation in place and the generated file out of Git. If you choose `--launcher uvx`, Cursor needs uvx on PATH and uvx may download packages on startup.
 
 To share the same local history with Codex and Antigravity, use `--clients codex,antigravity,cursor` in both commands. Other servers are preserved. If a registration conflicts, review the existing MemWeave entry before replacing it. Use `--portable` only when the editor can find `memweave-mcp` on its own PATH.
 

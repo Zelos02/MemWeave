@@ -8,7 +8,8 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.11.2-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.12.0-2055a0.svg)](pyproject.toml)
+[![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -50,13 +51,30 @@
 ```text
 请帮我给当前项目接入本地离线记忆引擎 MemWeave：
 1. 先问我平时用哪些助手（Codex / Antigravity / Cursor）。
-2. 在可信的 MemWeave 源码目录用独立的 Python 3.11+ 虚拟环境安装 .[local-embed]，不改当前项目依赖，不读写 .env，不配置云端密钥。
+2. 请先核对分发名 memweave-ai。使用 Python 3.11+，优先用 uv tool install "memweave-ai[local-embed]"，或在独立虚拟环境中用 pip install "memweave-ai[local-embed]"。无需克隆，不改当前项目依赖，不读写 .env，不配置云端密钥。若包尚不可用，停下来和我确认源码安装方案。
 3. 先用 memweave model status 检查 E5。缺少模型时，先征求我对约 135 MB 下载的许可。校验通过选 local-hybrid，否则选 local-fast。
 4. 回到当前项目，用 memweave init . 加上选定的 --clients 和 --preset 预览，解释 data_egress 和要写的文件。等我确认后才加 --apply，同名冲突时停下。
 5. 在干净临时目录用相同的 local 模式和预设运行 memweave doctor --json，确认 data_egress.offline_only 为 true。告诉我如何重载助手和验证三句提示词，含本机路径的配置不要提交到 Git。
 ```
 
-### 方式 1 · 一行命令启动安装向导
+### 方式 1 · 三条命令，免克隆接入项目
+
+准备好 Python 3.11+ 和 uv，在**要使用记忆的项目目录**运行。以下命令适用于 `memweave-ai` 上架后，发布前或离线环境请使用下方源码安装方式。
+
+```sh
+uv tool install "memweave-ai[local-embed]"
+memweave model download e5
+memweave setup --project .
+```
+
+1. **安装工具。** uv 将命令放在独立环境里。如终端找不到命令，运行 `uv tool update-shell` 并重新打开终端。使用 pip 时，在独立虚拟环境里用 `pip install "memweave-ai[local-embed]"` 替代第一行。请核对包名 `memweave-ai`，命令和 Python 导入名仍是 `memweave`。
+2. **选择是否下载。** 第二行在终端征求同意后下载约 135 MB 的 E5，并校验 SHA-256。跳过这行也能用。向导在模型与依赖就绪时推荐 `local-hybrid`，否则使用 `local-fast`。始终只用 BM25 可显式加 `--preset local-fast`。
+3. **确认接入。** 第三行只预览。核对 `data_egress` 与目标文件后运行 `memweave setup --project . --apply`，默认接入 Codex ↔ Antigravity。只用 Cursor 时，给预览和应用命令都加 `--clients cursor`。重载 IDE 并启用 MemWeave。
+
+**仅临时运行 MCP。** 让客户端从项目目录启动 `uvx --from memweave-ai memweave-mcp --project .` 使用 BM25。已备好 E5 时可改用 `uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid`。首次启动可能下载软件包。
+
+<details>
+<summary>离线安装或从源码开发（PowerShell / Shell）</summary>
 
 准备好 **Python 3.11+**，在下载/克隆的 **MemWeave 源码目录**打开终端，按系统复制一行运行：
 
@@ -80,6 +98,8 @@ bash scripts/install.sh
 
 非交互安装默认仅预览。安装脚本的 `-Yes` / `--yes` 只授权模型下载，写配置需另加 `-Apply` / `--apply`。
 
+</details>
+
 > [!TIP]
 > 写入完成后重载你的编辑器并启用 MemWeave（若使用 Antigravity，按需将 `.antigravity/mcp.json` 导入 [Antigravity MCP 设置](integrations/antigravity-plugin/README.md)）。接着直接用下面的 3 句人话验证是否已连上你的项目库。
 
@@ -97,7 +117,7 @@ bash scripts/install.sh
 
 ### 切换项目模式与预设
 
-装完随时可切换检索档位或运行模式。激活 MemWeave 的 `.venv` 并切到业务项目根目录，按需执行下面任意一行（默认同步更新 Codex 与 Antigravity；单改 Cursor 加 `--clients cursor`）：
+在目标项目根目录运行以下命令。使用 pip 或源码安装时，先激活安装 MemWeave 的虚拟环境。默认更新 Codex 与 Antigravity，仅更新 Cursor 可加 `--clients cursor`。
 
 | 目的 | 命令 |
 | --- | --- |
@@ -112,6 +132,10 @@ bash scripts/install.sh
 - **先预览再替换**：去掉 `--apply` 即可先核对 `data_egress` 与将改动的文件；已有不同注册默认拒写，加 `--replace` 仅替换选中客户端的 `memweave` 项（含其原有参数与环境），不动同文件其他 MCP 服务。应用后重载 IDE；若旧守护进程档位不匹配，先停止它。之前用 `--fast-only` 装完想升档，先在源码目录的同一 `.venv` 运行 `python -m pip install -e ".[local-embed]"`。
 - **密钥绝不落盘**：项目 MCP 只从启动进程读取所选档位需要的变量，**不读项目 `.env`**。查询与认知档需要 `CHAT_*`，`openai` 还需 `EMBEDDING_*` 和 `CONSOLIDATION_*`——请通过安全的进程环境提供，切勿写入注册文件（云端自检仅校验本机配置，不发外网请求）。
 - **独立库边界**：`local` 与 `openai` 使用独立数据库目录，切换不迁移旧数据；E5（384 维）与 BGE-M3（1,024 维）须使用独立向量库，详见 [七档预设指南](docs/LOCAL_PRESETS.md) 与 [模型来源与校验表](docs/THIRD_PARTY_MODEL_NOTICES.md)。
+
+**选择启动器。** `--launcher auto` 默认与 `--launcher pinned` 一样，固定当前安装的可执行路径。uvx 临时缓存会被回收，向导拒绝把这类路径写死。可用 `memweave setup --project . --launcher uvx --replace` 预览切换，确认后加 `--apply`。IDE 的 PATH 必须能找到 uvx。自检只用当前 Python 在临时目录握手，实际启动时 uvx 可能联网获取依赖。已有持久命令可用 `--launcher portable`，与 `--portable` 等价。
+
+**按安装方式升级。** uv 用户运行 `uv tool upgrade memweave-ai`，pip 用户在原虚拟环境运行 `pip install -U "memweave-ai[local-embed]"`。从旧源码环境迁移时请新建独立环境，避免入口冲突。更换安装路径后重新预览注册并确认替换。
 
 ### 进阶 · 手动命令行接入与便携配置
 
@@ -137,6 +161,8 @@ memweave init . --apply
 > **零手动启服务原理**：只要两端指向同一个实际项目目录，就自动共享同一份隔离项目库。`memweave-mcp --project .` 会优先复用该项目已验证的本地守护服务，否则直接以 SQLite WAL 模式打开同一数据库，随客户端启停。Windows 用户也可直接双击 [Start MemWeave.cmd](<Start MemWeave.cmd>) 启动 Codex 集成。
 
 ### 进阶 · 三行嵌入式 Python 本地记忆（零 HTTP 端口）
+
+在运行脚本的 Python 虚拟环境中安装 `pip install "memweave-ai[local-embed]"`。`uv tool install` 为 CLI 单独创建环境，不会给项目解释器安装 SDK。
 
 开发自己的 Agent 或自动化脚本时，无需另开终端起 FastAPI 服务——在空目录运行前 3 行即可直接查询本地库；运行下面这段完整示例（已在 [契约测试](tests/test_readme_examples_contract.py) 中断网实跑），即可一次体验 **Coral → Jade 更正、事件幂等重放、`src/build.py` 改动触发 `needs_reverify`、`get_source_turn` 原话核对与 `as_of` 历史还原**：
 
@@ -272,7 +298,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.11.2` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.12.0` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/)（离线白盒演示台）、[OpenAPI 文档](http://127.0.0.1:8000/docs) 与 `POST /mcp`；命令行 `memweave-mcp` 提供 stdio 传输。两条传输共享 **11 个工具**，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -300,7 +326,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 
 ## 历史基准与真实成本账
 
-> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 至 `v0.11.2` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
+> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 至 `v0.12.0` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
 
 ### 1. LongMemEval-S 未见 50 题（10 万 Token 长历史）
 

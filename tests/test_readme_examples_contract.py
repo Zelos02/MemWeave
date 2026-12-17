@@ -116,7 +116,7 @@ def test_onboarding_and_portable_stdio(filename, tmp_path):
     prompts = re.findall(r"^\d\. “([^”]+)”", demo.split("### ")[0], re.M)
     assert len(prompts) == 3
     assert all(word in item for word, item in zip(("Coral", "Jade", "as_of"), prompts))
-    assert all(x in md for x in ("--portable", "version-0.11.2-", "`v0.11.2` ·", "`v0.9`",
+    assert all(x in md for x in ("--portable", "version-0.12.0-", "`v0.12.0` ·", "`v0.9`",
                                   "`v0.10.0`", "19.934 s", "`v0.11.0` M1", "1,234/1,234"))
     cursor = (ROOT / "integrations/cursor/README.md").read_text("utf8")
     assert "memweave init . --clients cursor --apply" in cursor
@@ -185,3 +185,93 @@ def test_model_notice_matches_runtime():
         for name, digest in model.hashes.items():
             row, = [line for line in notice.splitlines() if f"`{model.prefix}-{name}`" in line]
             assert digest in row
+
+
+@pytest.mark.parametrize("filename", ["README.md", "README_EN.md", "docs/PYPI_README.md"])
+def test_zero_clone_contract(filename, tmp_path, monkeypatch):
+    body = (ROOT / filename).read_text("utf8")
+    for command in ('uv tool install "memweave-ai[local-embed]"',
+                    'pip install "memweave-ai[local-embed]"', 'memweave model download e5',
+                    'memweave setup --project .', 'memweave setup --project . --apply',
+                    'uvx --from memweave-ai memweave-mcp --project .',
+                    'uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid',
+                    '--launcher uvx', 'data_egress'):
+        assert command in body
+    assert "[!WARNING]" not in body
+    if not filename.startswith("docs/"):
+        assert "https://pypi.org/project/memweave-ai/" in body
+        assert "https://img.shields.io/pypi/v/memweave-ai" in body
+        assert 'pip install -U "memweave-ai[local-embed]"' in body and "uv tool upgrade memweave-ai" in body
+        assert "uv tool install" in body.partition("scripts/install.ps1")[0]
+        assert "--launcher portable" in body and "--launcher pinned" in body
+        return
+
+    from memweave.project_modes import PRESETS
+    assert all(f"`{preset}`" in body for preset in PRESETS)
+    assert "[!" not in body and "<" not in body
+    links = re.findall(r"(!?)\[[^\]\n]+\]\(([^)]+)\)", body)
+    assert len(links) == body.count("](") and 1 <= sum(bool(i) for i, _ in links) <= 2
+    for image, target in links:
+        prefix = ("https://raw.githubusercontent.com/Zelos02/MemWeave/main/" if image
+                  else "https://github.com/Zelos02/MemWeave/blob/main/")
+        assert target.startswith(prefix)
+        path = (ROOT / target.removeprefix(prefix)).resolve()
+        assert path.is_relative_to(ROOT) and path.is_file()
+        if image:
+            assert path.parent == ROOT / "docs/assets" and path.name.endswith("_en.png")
+    code, = re.findall(r"```python\n(.*?)\n```", body, re.S)
+    assert len(code.splitlines()) == 3
+    for doc in ("README.md", "README_EN.md"):
+        assert "```python\n" + code + "\n" in (ROOT / doc).read_text("utf8")
+    monkeypatch.chdir(tmp_path)
+    _isolate_network(monkeypatch)
+    exec(compile(code, filename, "exec"), {})
+    (tmp_path / "pearl-demo.sqlite3").rename(tmp_path / "released.sqlite3")
+
+
+def test_installed_wheel_offline(tmp_path):
+    """Exercise the wheel from a second venv, sharing only preinstalled dependency files."""
+    import tomllib
+    import venv
+    import zipfile
+
+    assert not tmp_path.resolve().is_relative_to(ROOT)
+    env = {k: v for k, v in os.environ.items() if k in (
+        "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PATH", "TEMP", "TMP", "TMPDIR", "PYTHONPATH")}
+    env.update(PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_CONFIG_FILE=os.devnull,
+               PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUTF8="1", UV_OFFLINE="1",
+               HOME=str(tmp_path), USERPROFILE=str(tmp_path), LOCALAPPDATA=str(tmp_path))
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf8"))["project"]["version"]
+    if package := os.environ.get("MEMWEAVE_TEST_WHEEL"):
+        wheel = Path(package).resolve()
+    else:
+        subprocess.run([sys.executable, "-B", "-c",
+                        "import build_backend,sys; build_backend.build_wheel(sys.argv[1])", str(tmp_path)],
+                       cwd=ROOT, env=env, check=True, timeout=120)
+        wheel, = tmp_path.glob("*.whl")
+    assert wheel.name == f"memweave_ai-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(wheel) as archive:
+        payload = {n[12:] for n in (ROOT / "MANIFEST.in").read_text("utf8").splitlines()
+                   if n.startswith("include src/memweave/")}
+        info = f"memweave_ai-{version}.dist-info/"
+        files = payload | {info + n for n in ("METADATA", "RECORD", "entry_points.txt", "top_level.txt",
+                                              "WHEEL", "licenses/LICENSE")}
+        assert len(files) == len(archive.namelist()) and files == set(archive.namelist())
+        assert all(archive.read(n) == (ROOT / "src" / n).read_bytes() for n in payload)
+        assert b"memweave-ai = memweave.__main__:main" in archive.read(info + "entry_points.txt")
+
+    fresh = tmp_path / "clean"
+    venv.EnvBuilder(with_pip=True).create(fresh)
+    exe = fresh / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    def run(*args):
+        return subprocess.check_output([exe, "-I", "-B", *args], cwd=tmp_path, env=env, timeout=180)
+
+    run("-m", "pip", "install", "--no-index", "--no-deps", "--no-cache-dir", str(wheel))
+    lib = Path(run("-c", 'import sysconfig,sys;sys.stdout.buffer.write(sysconfig.get_path("purelib").encode())').decode().strip())
+    assert lib.is_relative_to(fresh)
+    # Add site directories as plain paths. Do not evaluate the parent's editable .pth files.
+    deps = dict.fromkeys(sysconfig.get_path(name) for name in ("purelib", "platlib"))
+    (lib / "dependencies.pth").write_text("".join(p + "\n" for p in deps), encoding="utf8")
+    checks = json.loads(run(str(ROOT / "scripts/smoke_distribution.py"), version))
+    assert len(checks) == 18
+    assert {"memweave-ai --help", "MCP initialize", "read-only doctor", "SDK write", "SDK recall"} <= set(checks)
