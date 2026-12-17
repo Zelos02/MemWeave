@@ -21,13 +21,14 @@ jobs:
         run: |
           python3 - <<'PY'
           import hashlib
+          import importlib.util
           import shutil
           import subprocess
-          import sys
           from pathlib import Path
 
-          sys.path.insert(0, "src")
-          from memweave import local_embed as le
+          spec = importlib.util.spec_from_file_location("local_embed", "src/memweave/local_embed.py")
+          le = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(le)
 
           stage = Path("models-v1-stage")
           if stage.exists():
