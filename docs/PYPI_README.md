@@ -18,14 +18,19 @@ Requires Python 3.11+. Install the **`memweave-ai`** package (the CLI command an
 
 ```sh
 uv tool install "memweave-ai[local-embed]"
-memweave model download e5
-memweave setup --project .
 ```
 
 Using pip instead? Install inside a dedicated virtual environment with:
 
 ```sh
 pip install "memweave-ai[local-embed]"
+```
+
+Then in your target project, prepare the optional E5 model and preview the setup:
+
+```sh
+memweave model download e5
+memweave setup --project .
 ```
 
 1. **Optional E5 download**: `memweave model download e5` asks before fetching about 135 MB with SHA-256 verification. Skip it and pass `--preset local-fast` for zero-model keyword search.
