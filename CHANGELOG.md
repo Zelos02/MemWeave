@@ -1,5 +1,11 @@
 # 更新记录
 
+## [0.11.2] - 2026-12-17
+
+- 安装向导默认安装 `.[local-embed]`，经确认准备约 135 MB 的 E5，优先推荐离线 `local-hybrid`。拒绝、准备失败或扩展缺失时回退 `local-fast`。支持 `-FastOnly` / `--fast-only` 与本机目录导入。
+- 项目 MCP、`init` 和 `setup` 支持显式模式与七档预设。`--replace` 精准更新选中的 MemWeave 注册，预览列出数据外发范围。项目进程按档位读取必要变量，拒绝复用不兼容的守护进程。空预设沿用 SQLite BM25。
+- 新增 `memweave model status` 和 `memweave model download e5|bge`，通过固定 SHA-256 校验后写入缓存。运行时只读取本机文件。见[模型来源与校验表](docs/THIRD_PARTY_MODEL_NOTICES.md)。
+
 ## [0.11.1] - 2026-12-16
 
 - `memweave init` 默认固定当前 Python 环境的可执行文件和项目路径，支持 Cursor。使用 `--portable` 可保留裸命令。预览与应用回执均隐藏本机路径，同名配置冲突时拒绝覆盖。

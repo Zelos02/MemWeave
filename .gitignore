@@ -48,4 +48,5 @@ docs/*
 !docs/assets/
 !docs/assets/**
 !docs/LOCAL_PRESETS.md
+!docs/THIRD_PARTY_MODEL_NOTICES.md
 !docs/BENCHMARKS_V09.md
