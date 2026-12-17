@@ -1,5 +1,11 @@
 # 更新记录
 
+## [0.11.1] - 2026-12-16
+
+- `memweave init` 默认固定当前 Python 环境的可执行文件和项目路径，支持 Cursor。使用 `--portable` 可保留裸命令。预览与应用回执均隐藏本机路径，同名配置冲突时拒绝覆盖。
+- 新增 `memweave setup`，支持交互选择和非交互 JSON 预览。确认后先在临时项目中运行只读诊断与 MCP 握手，再逐文件写入。自检不向业务库写入示例记录。
+- PowerShell 和 Shell 安装脚本在源码目录管理独立虚拟环境，支持本地 wheelhouse。双语上手指南新增代装提示、单行安装与跨会话更正示例，保留手动接线、Python、CLI 和 Studio 路线。
+
 ## [0.11.0] - 2026-12-16
 
 - **决策溯源**。SQLite 和 PostgreSQL 16 新增 `turn_provenance`、`memory_code_anchors` 两张附表及索引，保留原表结构。`source_type` 标明来源，存量记录缺少来源时返回 `unknown`，Codex 检查点标为 `assistant_checkpoint`。可选的 `event_time` 记录事件发生时间。同一任务内重复提交相同 `external_event_id` 时，事务内复用首次写入结果。原话中只有部分断言过期时，按槽位标注冲突。
