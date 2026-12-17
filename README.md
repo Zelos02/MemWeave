@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.11.1-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.11.2-2055a0.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-2055a0.svg)](pyproject.toml)
@@ -33,28 +33,30 @@
 | **旧决定污染新会话** | 语义检索把已废弃方案一并召回，助手照着过期约束改代码 | 显式槽位版本链（`ADD / UPDATE / RETRACT`）+ 淘汰源自动屏蔽，`current` 只交付当前有效值；部分断言过期时按槽位标出冲突 |
 | **代码改了，记忆却过时** | 决策与代码脱节，旧约束在文件重构后仍被当成真理 | 决策可锚定 `commit_sha` 与相对路径，文件变更时确定性标出 `NEEDS_REVERIFY` 并保留原话可查（服务端 0 子进程） |
 | **无法追溯“当时谁这么定”** | 压缩摘要丢掉原话、来源身份与生效边界，改错后无从复盘 | 原话表 `turns` 只追加不改写，区分 `human_confirmed` / `assistant_checkpoint` 等来源，`[turn:<uuid>]` 支持 `get_source_turn` 与 `as_of` 回查 |
-| **并发覆盖与隐私黑盒** | 多代理并发写互相覆盖，或装完暗中传数据、烧 LLM 账单 | `expected_version` 乐观锁 + `external_event_id` 事务幂等；默认 100% 离线 SQLite BM25，用 `memweave doctor --json` 先查外发再授权 |
+| **并发覆盖与隐私黑盒** | 多代理并发写互相覆盖，或不清楚哪一步会发出项目数据 | `expected_version` 乐观锁和 `external_event_id` 事务幂等。安装向导推荐离线检索，项目预览用 `data_egress` 列出可能外发的数据 |
 
 ---
 
 ## 3 分钟零 Key 起步
 
-> **第一次用只看前 3 节（方式 0 / 1 / 2）就够了**：完全不用写代码、不用手动启服务、也不用折腾环境变量 `PATH`。想用 Python 嵌入或终端巡检再往下看「进阶」。
+> **第一次用只看「方式 0 / 1 / 2」就够了**：IDE 默认以 **`local`** 模式启动项目记忆，一键安装向导优先为你配齐 **`local-hybrid`**（SQLite BM25 + 本地 CPU E5 语义检索，模型就绪后 API 费用 **¥0**、项目数据 **0 外发**）。只想零模型极速查文件名/命令/工单号，选 **`local-fast`** 即可；装完随时可按下方「[切换项目模式与预设](#切换项目模式与预设)」一键改档。
+>
+> 任选 **方式 0** 或 **方式 1** 安装，再用 **方式 2** 的 3 句人话立刻验效。
 
 ### 方式 0 · 最懒安装法：把这句话复制发给你的 AI 帮你装
 
-在你要接入记忆的**项目文件夹**里打开 Codex、Antigravity 或 Cursor，点击下方代码块右上角 **复制**，直接发给 AI 即可全自动完成安装与校验：
+在要接入记忆的**项目文件夹**里打开 Codex、Antigravity 或 Cursor，复制下面的要求给助手。
 
 ```text
 请帮我给当前项目接入本地离线记忆引擎 MemWeave：
 1. 先问我平时用哪些助手（Codex / Antigravity / Cursor）。
-2. 在可信的 MemWeave 源码目录用独立的 Python 3.11+ 虚拟环境安装，不改当前项目依赖，不读写 `.env`，不配置云端密钥。
-3. 回到当前项目，用刚装的 `memweave init .` 加上选定的 `--clients` 预览，告诉我会写哪些文件，等我确认后再加 `--apply`；遇到同名冲突请停下。
-4. 用干净临时目录和 local 模式运行 `memweave doctor --json`，确认 `data_egress.offline_only` 为 `true`。
-5. 最后告诉我如何重载助手、试用下面三句话，且不要把含本机路径的配置提交到 Git。
+2. 在可信的 MemWeave 源码目录用独立的 Python 3.11+ 虚拟环境安装 .[local-embed]，不改当前项目依赖，不读写 .env，不配置云端密钥。
+3. 先用 memweave model status 检查 E5。缺少模型时，先征求我对约 135 MB 下载的许可。校验通过选 local-hybrid，否则选 local-fast。
+4. 回到当前项目，用 memweave init . 加上选定的 --clients 和 --preset 预览，解释 data_egress 和要写的文件。等我确认后才加 --apply，同名冲突时停下。
+5. 在干净临时目录用相同的 local 模式和预设运行 memweave doctor --json，确认 data_egress.offline_only 为 true。告诉我如何重载助手和验证三句提示词，含本机路径的配置不要提交到 Git。
 ```
 
-### 方式 1 · 自己动手：一行命令启动 1-2-3 傻瓜向导
+### 方式 1 · 一行命令启动安装向导
 
 准备好 **Python 3.11+**，在下载/克隆的 **MemWeave 源码目录**打开终端，按系统复制一行运行：
 
@@ -70,11 +72,13 @@ powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 bash scripts/install.sh
 ```
 
-脚本会自动创建或复用独立的 `.venv`、装好包并直接启动交互式向导 **`memweave setup`**（离线安装先按 [贡献指南](CONTRIBUTING.md) 备好 `wheelhouse/`；装完后请保留该源码目录与 `.venv`）：
+脚本在源码目录创建或复用独立的 `.venv`，默认安装 `.[local-embed]`。请保留该目录和虚拟环境。离线安装可按[贡献指南](CONTRIBUTING.md)准备 `wheelhouse/`，再用 `-ModelDir` 或 `--model-dir` 指向本机模型文件夹。
 
-1. **选项目目录**：输入要记住决策的业务项目路径（直接回车默认当前目录）。
-2. **选 AI 助手**：输 `1` 接入 **Codex ↔ Antigravity** 双端共享，`4` 仅接入 **Cursor**，`5` 三端全接。
-3. **预览并自动验货**：核对文件清单后输入 `y` 确认。向导会先在临时目录验证离线配置与真实 MCP 启动，再写入本机绝对可执行路径——**IDE 无需配置 `PATH`，也无需另开终端启服务**。
+1. **准备模型。** 有效缓存直接复用。缺少 E5 时，脚本会在终端询问是否下载约 135 MB，先试 GitHub `models-v1`，再试 Hugging Face，逐文件校验 SHA-256。拒绝、失败或缺少可选依赖时改用 `local-fast`。想跳过模型和扩展，给上面的命令加 `-FastOnly` 或 `--fast-only`。
+2. **接入项目。** 在 `memweave setup` 中输入业务项目目录，选 `1` 接入 Codex ↔ Antigravity、`4` 仅接入 Cursor、`5` 三端全接。出现档位选择时回车接受推荐。
+3. **确认写入。** 核对项目、档位和文件，输入 `y`。离线档先在临时目录验证配置与真实 MCP 握手。生成的配置固定本机可执行路径，IDE 无需手动调整 `PATH` 或另开服务终端。
+
+非交互安装默认仅预览。安装脚本的 `-Yes` / `--yes` 只授权模型下载，写配置需另加 `-Apply` / `--apply`。
 
 > [!TIP]
 > 写入完成后重载你的编辑器并启用 MemWeave（若使用 Antigravity，按需将 `.antigravity/mcp.json` 导入 [Antigravity MCP 设置](integrations/antigravity-plugin/README.md)）。接着直接用下面的 3 句人话验证是否已连上你的项目库。
@@ -91,9 +95,27 @@ bash scripts/install.sh
 
 ---
 
+### 切换项目模式与预设
+
+装完随时可切换检索档位或运行模式。激活 MemWeave 的 `.venv` 并切到业务项目根目录，按需执行下面任意一行（默认同步更新 Codex 与 Antigravity；单改 Cursor 加 `--clients cursor`）：
+
+| 目的 | 命令 |
+| --- | --- |
+| 查看当前缓存和依赖 | `memweave model status` |
+| 准备 E5，约 135 MB | `memweave model download e5` |
+| 切到离线语义检索 | `memweave setup --project . --preset local-hybrid --replace --apply` |
+| 切回纯 BM25 | `memweave setup --project . --preset local-fast --replace --apply` |
+| 预览带云端精选的查询 | `memweave init . --preset query-pro --replace --json` |
+| 显式切换到云端提供方 | `memweave setup --project . --mode openai --replace --apply` |
+| 准备 BGE-M3，约 585 MB | `memweave model download bge` |
+
+- **先预览再替换**：去掉 `--apply` 即可先核对 `data_egress` 与将改动的文件；已有不同注册默认拒写，加 `--replace` 仅替换选中客户端的 `memweave` 项（含其原有参数与环境），不动同文件其他 MCP 服务。应用后重载 IDE；若旧守护进程档位不匹配，先停止它。之前用 `--fast-only` 装完想升档，先在源码目录的同一 `.venv` 运行 `python -m pip install -e ".[local-embed]"`。
+- **密钥绝不落盘**：项目 MCP 只从启动进程读取所选档位需要的变量，**不读项目 `.env`**。查询与认知档需要 `CHAT_*`，`openai` 还需 `EMBEDDING_*` 和 `CONSOLIDATION_*`——请通过安全的进程环境提供，切勿写入注册文件（云端自检仅校验本机配置，不发外网请求）。
+- **独立库边界**：`local` 与 `openai` 使用独立数据库目录，切换不迁移旧数据；E5（384 维）与 BGE-M3（1,024 维）须使用独立向量库，详见 [七档预设指南](docs/LOCAL_PRESETS.md) 与 [模型来源与校验表](docs/THIRD_PARTY_MODEL_NOTICES.md)。
+
 ### 进阶 · 手动命令行接入与便携配置
 
-如果你更习惯手工敲命令，先激活 MemWeave 的 `.venv` 并切到业务项目根目录（第一行只预览，确认无误再执行第二行）：
+以下命令适合首次手动接入。省略预设的 `memweave init` 和 `memweave-mcp --project .` 始终走原有 BM25 空档，即使机器已缓存模型。第一行预览，第二行写入。
 
 ```sh
 memweave init .
@@ -216,9 +238,17 @@ MemWeave 将**不可变原话、FTS5 词法索引与可选 `sqlite-vec` 向量**
 
 ![MemWeave v0.10.0 本地优先双时态可审计记忆引擎架构](docs/assets/architecture_zh.png)
 
-### 按需求与隐私边界选择检索路径
+### 三种运行模式与七档本地预设
 
-所有本地增强档位默认关闭（显式 opt-in），且均限定 `MEMWEAVE_MODE=local` + SQLite。从 `v0.10.0` 起，**MCP 服务端、Python 同步/异步 SDK 与 Codex Hook 同源展开 `MEMWEAVE_LOCAL_PRESET`**，省略参数即继承服务端预设上限：
+MemWeave 有 **`local` / `fake` / `openai`** 三种运行模式——先选模式，再在 `local` 模式下按需选择七档预设：
+
+| 模式 | 从哪里进入 | 数据与费用 |
+| --- | --- | --- |
+| `local` | IDE 的项目 MCP（默认 SQLite 本地引擎） | 空档和两种离线档没有模型 API 费；显式选择查询或认知档时，相关数据可能外发 |
+| `fake` | 在干净目录无配置运行 `memweave` 打开 Studio | 使用模拟提供方零配置演示，独立于 IDE 的项目库 |
+| `openai` | 显式选择兼容 OpenAI 的云端提供方 | 对话、嵌入和整理向配置的服务发送数据并产生费用，不能叠加本地预设 |
+
+七档预设均限定 `local` + SQLite：项目 stdio 用 `--preset` 选档，独立 HTTP 服务用 `MEMWEAVE_LOCAL_PRESET`；客户端省略预算时继承服务端上限。
 
 | 你的真实需求 | `MEMWEAVE_LOCAL_PRESET` | 本地模型体积 | 数据外发与费用 |
 | :--- | :--- | :---: | :--- |
@@ -227,7 +257,7 @@ MemWeave 将**不可变原话、FTS5 词法索引与可选 `sqlite-vec` 向量**
 | **长跨度多会话综合线索 / 双层认知** | `query-pro*` / `cognitive-*` | `135 MB` / `585 MB` | **显式授权启用**：规划发问题、精选发候选片段、整理发授权窗口与旧事实 |
 
 > [!TIP]
-> **务实选型建议**：如果项目资料能直接放进上下文且前缀稳定可复用缓存，优先把全文作为同场基线；当上下文超窗、需要跨会话精准隔离旧决定或频繁改写前缀时，先从免费离线的空预设 / `local-hybrid` 起步，开启 `query-pro*` / `cognitive-*` 前先跑一次 `memweave doctor --json` 核对 `data_egress`。完整 7 档名称、离线模型缓存与 `V2 ↔ Compact` 区间游标说明见 [七档预设指南](docs/LOCAL_PRESETS.md)（`cognitive-offline` 仅在查询阶段离线）。
+> 查询档会发送问题和授权候选片段，认知档整理时可能发送原话窗口与历史事实。`cognitive-offline` 仅查询阶段离线。项目接入请看上面的预览，单独启动的服务可用 `memweave doctor --json` 查看自身配置。
 
 ![七档预设数据外发边界与三端契约统一矩阵](docs/assets/presets_egress_zh.png)
 
@@ -242,7 +272,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.11.1` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.11.2` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/)（离线白盒演示台）、[OpenAPI 文档](http://127.0.0.1:8000/docs) 与 `POST /mcp`；命令行 `memweave-mcp` 提供 stdio 传输。两条传输共享 **11 个工具**，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -270,7 +300,7 @@ MemWeave 通过统一 MCP 协议与专用 Hook 附加到你现有的编程工作
 
 ## 历史基准与真实成本账
 
-> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 至 `v0.11.1` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
+> 以下盲测数据来自 `v0.9` 系列冻结实验。`v0.10.0` 至 `v0.11.2` 均未重跑云端问答。各实验组内采用同一阅读器与裁判，历史配置与当前预设有差异。完整方法、统计区间与已知局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
 
 ### 1. LongMemEval-S 未见 50 题（10 万 Token 长历史）
 

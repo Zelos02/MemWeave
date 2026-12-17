@@ -4,9 +4,11 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import socket
 import subprocess
+import sys
 import sysconfig
 import threading
 
@@ -114,7 +116,7 @@ def test_onboarding_and_portable_stdio(filename, tmp_path):
     prompts = re.findall(r"^\d\. “([^”]+)”", demo.split("### ")[0], re.M)
     assert len(prompts) == 3
     assert all(word in item for word, item in zip(("Coral", "Jade", "as_of"), prompts))
-    assert all(x in md for x in ("--portable", "version-0.11.1-", "`v0.11.1` ·", "`v0.9`",
+    assert all(x in md for x in ("--portable", "version-0.11.2-", "`v0.11.2` ·", "`v0.9`",
                                   "`v0.10.0`", "19.934 s", "`v0.11.0` M1", "1,234/1,234"))
     cursor = (ROOT / "integrations/cursor/README.md").read_text("utf8")
     assert "memweave init . --clients cursor --apply" in cursor
@@ -135,3 +137,51 @@ def test_onboarding_and_portable_stdio(filename, tmp_path):
                              input=(json.dumps(hello) + "\n").encode(), capture_output=True, timeout=45)
     result = json.loads(process.stdout)["result"]
     assert result["serverInfo"]["name"] == "memweave" and result["protocolVersion"] == "2025-11-25"
+
+
+@pytest.mark.parametrize("filename", ["README.md", "README_EN.md"])
+def test_mode_switch_previews(filename, tmp_path, monkeypatch, capsys):
+    from memweave.__main__ import main
+
+    md = (ROOT / filename).read_text("utf8")
+    assert all(f"| `{mode}` |" in md for mode in ("local", "fake", "openai"))
+    assert all(t in md for t in ("-FastOnly", "--fast-only", "135 MB", "585 MB", "models-v1",
+                                "docs/THIRD_PARTY_MODEL_NOTICES.md", "data_egress", "cognitive-offline"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MEMWEAVE_LOCAL_EMBED_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("MEMWEAVE_PROJECT_HOME", str(tmp_path / "home"))
+    _isolate_network(monkeypatch)
+    for snippet, expected in (
+        ("memweave setup --project . --preset local-hybrid --replace --apply", "local-hybrid"),
+        ("memweave setup --project . --preset local-fast --replace --apply", "local-fast"),
+        ("memweave init . --preset query-pro --replace --json", "query-pro"),
+        ("memweave setup --project . --mode openai --replace --apply", "openai"),
+        ("memweave model download e5", "e5"),
+        ("memweave model download bge", "bge"),
+    ):
+        assert f"`{snippet}`" in md
+        args = shlex.split(snippet.replace("--apply", "--json"))
+        if "--json" not in args:
+            args.append("--json")
+        monkeypatch.setattr(sys, "argv", args)
+        assert main() == 0
+        result = json.loads(capsys.readouterr().out)
+        if args[1] == "model":
+            assert result["model"] == expected and not result["cached"] and "--yes" in result["plan"]
+        else:
+            assert result["replace"] and not result["apply"]
+            assert (result["preset"] or result["mode"]) == expected
+            assert result["data_egress"]["offline_only"] == expected.startswith("local-")
+        assert not list(tmp_path.iterdir())
+
+
+def test_model_notice_matches_runtime():
+    from memweave.cli_model import MODELS
+
+    notice = (ROOT / "docs/THIRD_PARTY_MODEL_NOTICES.md").read_text("utf8")
+    assert "MIT License" in notice and "Xenova/bge-m3" in notice
+    for model in MODELS.values():
+        assert model.revision in notice and model.folder in notice
+        for name, digest in model.hashes.items():
+            row, = [line for line in notice.splitlines() if f"`{model.prefix}-{name}`" in line]
+            assert digest in row

@@ -4,7 +4,23 @@
 
 在 `MEMWEAVE_MODE=local` 下，留空 `MEMWEAVE_LOCAL_PRESET` 会沿用原版 SQLite FTS5 BM25。只需要精确查找文件名、工单号或命令时，从这里开始。想召回不同说法的同一件事，再考虑本地向量。需要处理跨会话的版本变化时，可在获得授权后启用整理。
 
-## 先检查生效配置
+## IDE 项目接入与切换
+
+安装脚本优先安装 `.[local-embed]`，在模型校验通过后推荐 `local-hybrid`。缺少 E5 时交互询问下载许可。未获许可、下载失败或扩展不可用时，默认安装退回 `local-fast`。Windows 可用 `-FastOnly`，Shell 可用 `--fast-only`。独立向导根据本机依赖与缓存推荐档位。`memweave init .` 和 `memweave-mcp --project .` 省略预设时仍用 BM25。
+
+激活虚拟环境后进入目标项目。以下两行预览和应用同一项切换，按需加 `--clients cursor` 或 `--clients codex,antigravity,cursor`。
+
+```sh
+memweave setup --project . --preset local-hybrid --replace --json
+memweave setup --project . --preset local-hybrid --replace --apply
+```
+
+- 默认拒绝冲突。`--replace` 更新指定客户端的整个 `memweave` 项，保留其他 MCP 服务。应用前回读配置，逐文件原子写入，跨文件不保证整体回滚。重载所有客户端，发现不兼容的旧服务时先将其停止。回退时把预设换为 `local-fast`。
+- 项目 MCP 按启动参数选档，不加载项目 `.env`。空档和两个离线档不读取 `CHAT_*`。另外五档只从启动进程获取所需的聊天提供方设置。预览 `data_egress` 时可检查 `modules`、`data` 和 `required_env`。配置文件中不要保存密钥。
+- 显式切换云端可预览 `memweave setup --project . --mode openai --replace --json`。配置 `CHAT`、`EMBEDDING`、`CONSOLIDATION` 各组的 `_BASE_URL`、`_MODEL`、`_API_KEY` 后，确认外发授权再加 `--apply`。向导只做本机配置检查，无法证明远端可用。`openai` 与 `local` 分库，不自动迁移。`fake` 用于无配置的 Studio 演示。
+- 原有 BM25 记录不会因切档自动补齐向量。项目模式切换 E5 和 BGE-M3 时，在启动客户端的环境中为每个项目和模型选择单独的 `MEMWEAVE_PROJECT_HOME`，同项目的客户端使用同一目录。保留原库，按授权范围重建。
+
+## 独立服务的生效配置
 
 在启动服务所用的环境和目录运行 `memweave doctor`。未配置模式时为 `fake`，要使用本地引擎请显式设置 `MEMWEAVE_MODE=local`。七档均限定 SQLite。PostgreSQL + pgvector 用服务端模式。
 
@@ -51,6 +67,17 @@ MEMWEAVE_LOCAL_PRESET=local-fast
 用 `python -m memweave --host 127.0.0.1 --port 8000` 启动服务。Codex 用户可参阅 [Windows 启动和项目接入](../integrations/codex/README.md)。预设仅适用于 local 模式。在 fake 或 openai 模式，请留空该项。
 
 ## 准备离线缓存
+
+`memweave model status --json` 检查本地依赖和文件摘要。以下准备命令按需选一条。终端下载会请求确认，非交互下载须显式加 `--yes`。`--model-dir` 只从本机导入，支持下方目录树、同一目录中的原始文件名或带前缀的 Release 附件名。`--cache-dir` 可指定目标目录，使用时让启动环境指向同一缓存。
+
+```sh
+memweave model download e5
+memweave model download bge
+memweave model download e5 --model-dir ./models
+memweave model download e5 --source huggingface
+```
+
+默认 `--source auto` 按文件先尝试 GitHub `models-v1`，不可用时再尝试 Hugging Face 固定提交。`--hf-mirror` 可将备源换成可信 HTTPS 镜像。`--source github-release` 和 `--source huggingface` 各自只用指定来源。摘要错误、非法跳转或证书验证失败直接终止。安装器配 `--wheelhouse` 和 `--model-dir` 可完全离线安装。见[第三方声明和附件校验表](THIRD_PARTY_MODEL_NOTICES.md)。
 
 默认缓存根目录为 `~/.cache/memweave`，也可以设置 `MEMWEAVE_LOCAL_EMBED_CACHE_DIR`。模型准备与运行分开。在可联网的准备机上取下表固定版本的两个文件，将它们复制到目标机对应的模型目录。权重源文件位于仓库的 `onnx/` 子目录，放入本地缓存时与 `tokenizer.json` 同级。
 
@@ -101,7 +128,7 @@ async def organize(memory, scope):
 
 0.10.0 的 Observer 在原审计表中记录每个已提交片段的字符半开区间。切档只补未覆盖区间，锁内拒绝正长度重叠的并发提交。旧 `observer/v1` 仅记录起点，按每段 8,000 字符保守读取。旧 Compact 宽窗的实际终点无法从起点推断，升级后首次整理可能重复处理部分文本。无需迁表或清空历史。使用新游标后请避免与只能识别旧格式的整理进程混用。
 
-## 覆盖参数和回退
+## 独立服务的覆盖参数和回退
 
 进程环境变量优先于本地配置文件，显式单项值优先于预设。旧版模板中的 `MEMWEAVE_LOCAL_EMBED=0` 等设置也会覆盖预设。升级时应检查并移除不再需要的显式值。
 
