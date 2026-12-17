@@ -34,4 +34,6 @@ if [ -z "$python" ] || ! usable_python "$python"; then
     echo "Python 3.11 or newer is required. Pass --python with the executable path." >&2
     exit 2
 fi
+# Keep --model-dir, --hf-mirror, --model-source, --fast-only, --mode, --preset,
+# --replace and --yes as separate argv entries. Only the Python parser interprets them.
 exec "$python" -I -B "$here/_install.py" "$@"
