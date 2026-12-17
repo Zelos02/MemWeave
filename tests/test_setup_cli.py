@@ -123,22 +123,26 @@ class Terminal(io.StringIO):
 
 
 class TestSetup:
+    @pytest.fixture(autouse=True)
+    def empty_cache(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("MEMWEAVE_LOCAL_EMBED_CACHE_DIR", str(tmp_path / "empty-cache"))
+
     def test_interactive(self, tmp_path, monkeypatch, capsys):
         project = tmp_path / "private root"
         project.mkdir()
         home = tmp_path / "business"
         monkeypatch.setenv("MEMWEAVE_PROJECT_HOME", str(home))
         monkeypatch.setattr(sys, "argv", ["memweave", "setup"])
-        monkeypatch.setattr(sys, "stdin", Terminal(f"{project}\n5\ny\n"))
+        monkeypatch.setattr(sys, "stdin", Terminal(f"{project}\n5\n\ny\n"))
         assert main() == 0
         output = capsys.readouterr().out
         assert "Review" in output and "Reload" in output
         assert all(word in output for word in ("Coral", "Jade", "as_of", ".antigravity/mcp.json"))
         assert str(tmp_path) not in output and not home.exists()
         for name in ("codex", "antigravity", "cursor"):
-            assert registration(project, name)["args"][-1] == name
+            assert registration(project, name)["args"][-4:] == ["--agent-id", name, "--preset", "local-fast"]
 
-    @pytest.mark.parametrize("response", ["\n4\n\n", "\n2\nn\n", "\n3\n", "\n6\n"])
+    @pytest.mark.parametrize("response", ["\n4\n\n\n", "\n2\n2\nn\n", "\n3\n", "\n6\n"])
     def test_decline_or_incomplete(self, tmp_path, monkeypatch, response):
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(sys, "argv", ["memweave", "setup"])
@@ -265,11 +269,11 @@ def offline_install(tmp_path, shell, windows):
     bootstrap(root, wheels)
     if windows:
         command = [shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                   "-File", root / "scripts/install.ps1", "-Python", sys.executable]
+                   "-File", root / "scripts/install.ps1", "-Python", sys.executable, "-FastOnly"]
         install = ["-Wheelhouse", wheels, "-NoSetup"]
         setup = ["-Project", project, "-Clients", "codex,cursor", "-Apply"]
     else:
-        command = [shell, root / "scripts/install.sh", "--python", sys.executable]
+        command = [shell, root / "scripts/install.sh", "--python", sys.executable, "--fast-only"]
         install = ["--wheelhouse", wheels, "--no-setup"]
         setup = ["--project", project, "--clients", "codex,cursor", "--apply"]
     receipt = root / "received.json"
@@ -280,7 +284,7 @@ def offline_install(tmp_path, shell, windows):
     second = execute([*command, *setup], tmp_path)
     assert second.returncode == 0, second.stderr[-1200:]
     assert json.loads(receipt.read_bytes()) == [
-        "setup", "--project", str(project.resolve()), "--clients=codex,cursor", "--apply"]
+        "setup", "--preset", "local-fast", "--project", str(project.resolve()), "--clients=codex,cursor", "--apply"]
     assert not (root / ".env").exists() and not list(project.iterdir())
 
 
@@ -315,7 +319,9 @@ class TestInstall:
         python = Path(sys.executable).as_posix()
         help_text = execute([*command, "--python", python, "--help"], ROOT)
         assert help_text.returncode == 0, help_text.stderr
-        for flag in ("--wheelhouse", "--clients", "--apply", "--project", "--no-setup", "--python"):
+        for flag in ("--wheelhouse", "--clients", "--apply", "--project", "--no-setup", "--python",
+                     "--model-dir", "--model-source", "--hf-mirror", "--fast-only", "--replace", "--yes",
+                     "--mode", "--preset"):
             assert flag.encode() in help_text.stdout
         assert execute([*command, "--python"], ROOT).returncode != 0
         assert execute([*command, "--python", python, "--wheelhouse", "missing wheels", "--no-setup"],

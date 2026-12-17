@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import __version__, cli_init
+from . import __version__, cli_init, cli_model, project_modes
 
 _CHOICES = {
     "1": "codex,antigravity",
@@ -23,18 +23,43 @@ _TRY = [
 ]
 
 
-def _questions():
-    project = input("1. Project directory [current directory]: ").strip() or "."
+def _questions(default_project, default_clients):
+    project = input("1. Project directory [Enter for default]: ").strip() or default_project
     print("2. Choose your assistants")
     print("   [1] Codex + Antigravity (recommended)   [2] Antigravity   [3] Codex")
     print("   [4] Cursor   [5] All three")
-    choice = input("Select [1]: ").strip() or "1"
+    choice = input("Select [Enter for default]: ").strip()
+    if not choice:
+        return project, default_clients
     if choice not in _CHOICES:
         raise ValueError("Unknown option")
     return project, _CHOICES[choice]
 
 
-def _self_check(launch):
+def _selection(args, interactive):
+    if args.preset is not None or args.mode == "openai":
+        return args.mode, args.preset or ""
+    state = cli_model.status("e5")
+    default = "local-hybrid" if state["ready"] else "local-fast"
+    if not interactive:
+        return "local", default
+    print("3. Choose a mode and preset. Recommended:", default)
+    if not state["ready"]:
+        missing = [name for name, installed in state["dependencies"].items() if not installed]
+        if missing:
+            print("Missing dependencies:", ", ".join(missing))
+        if not state["cached"]:
+            print("Verified E5 files missing. Prepare with memweave model download e5.")
+    print("[1] local-hybrid (offline E5)   [2] local-fast (offline BM25)")
+    print("[3] query-pro (cloud selection)   [4] openai (cloud providers)")
+    print("Other cloud presets: query-pro-bge, cognitive-offline (cloud consolidation), "
+          "cognitive-full, cognitive-compact")
+    value = input("Number or preset [Enter for recommendation]: ").strip() or default
+    value = {"1": "local-hybrid", "2": "local-fast", "3": "query-pro", "4": "openai"}.get(value, value)
+    return ("openai", "") if value == "openai" else ("local", value)
+
+
+def _self_check(launch, mode="local", preset=""):
     command, prefix = launch
     if command == "memweave-mcp":
         match = shutil.which(command)
@@ -43,31 +68,46 @@ def _self_check(launch):
             raise ValueError("Portable command unavailable in this environment")
         command = trusted
 
+    values = project_modes.environment(mode, preset)
+    config = project_modes.settings(values)
+    cloud = bool(project_modes.providers(mode, preset))
+    if config.local_embed:
+        values["MEMWEAVE_LOCAL_EMBED_CACHE_DIR"] = str(cli_model.cache_root())
+        if not cli_model.status("bge" if preset == "query-pro-bge" else "e5")["ready"]:
+            raise ValueError("Missing local model or dependencies")
+
     with tempfile.TemporaryDirectory(prefix="memweave-check-") as directory:
         work = Path(directory)
         env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE") if k in os.environ}
         env.update(PATH="", HOME=directory, USERPROFILE=directory, LOCALAPPDATA=directory,
                    TMP=directory, TEMP=directory, TMPDIR=directory, PYTHONNOUSERSITE="1",
-                   PYTHONDONTWRITEBYTECODE="1", PYTHONSAFEPATH="1", MEMWEAVE_MODE="local",
+                   PYTHONDONTWRITEBYTECODE="1", PYTHONSAFEPATH="1", **values,
                    MEMWEAVE_PROJECT_HOME=str(work / "runtime"))
         settings = work / "check.cfg"
         settings.touch()
 
         def invoke(argv, data=b""):
             result = subprocess.run(argv, cwd=work, env=env, input=data, capture_output=True,
-                                    timeout=30, check=True)
+                                    timeout=60, check=True)
             return json.loads(result.stdout)
 
         doctor = invoke([sys.executable, "-I", "-B", "-m", "memweave", "doctor", "--json",
                          "--env-file", str(settings), "--db-path", str(work / "unused.sqlite3")])
-        if (doctor["mode"] != "local" or doctor["data_egress"]["offline_only"] is not True
+        if (doctor["mode"] != mode or doctor["local_preset"] != preset
+                or doctor["data_egress"]["offline_only"] is not (not cloud)
                 or doctor["storage"]["exists"] or doctor["version"] != __version__):
             raise ValueError("Unexpected diagnostics")
+        if config.local_embed and not all(doctor["dependencies"][key] for key in (
+                "model_cache_ready", "sqlite_vec", "onnxruntime", "tokenizers", "numpy")):
+            raise ValueError("Incomplete offline model")
+        if cloud:
+            return {"offline_only": False, "mcp_initialize": False, "scope": "configuration-only"}
         hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-11-25", "capabilities": {},
             "clientInfo": {"name": "memweave-setup", "version": __version__}}}
         reply = invoke([command, *prefix, "--project", directory, "--agent-id", "setup",
-                        "--db-path", str(work / "check.sqlite3")], (json.dumps(hello) + "\n").encode())
+                        "--db-path", str(work / "check.sqlite3"), "--mode", mode, "--preset", preset],
+                       (json.dumps(hello) + "\n").encode())
         if (reply["jsonrpc"] != "2.0" or reply["id"] != 1
                 or reply["result"]["protocolVersion"] != hello["params"]["protocolVersion"]
                 or reply["result"]["serverInfo"] != {"name": "memweave", "version": __version__}):
@@ -76,14 +116,19 @@ def _self_check(launch):
 
 
 def run(args):
-    interactive = len(sys.argv) == 2 and sys.stdin is not None and sys.stdin.isatty()
+    interactive = ((len(sys.argv) == 2 or args.interactive) and not args.as_json
+                   and sys.stdin is not None and sys.stdin.isatty())
     try:
-        project, clients = _questions() if interactive else (args.project, args.clients)
-        root, launch, plans, report = cli_init.prepare(project, clients, args.portable)
+        project, clients = _questions(args.project, args.clients) if interactive else (args.project, args.clients)
+        mode, preset = _selection(args, interactive)
+        root, launch, plans, report = cli_init.prepare(project, clients, args.portable, mode=mode, preset=preset,
+                                                       replace=interactive or args.replace)
         if interactive:
-            print("3. Review the registrations")
+            print("4. Review the registrations")
             cli_init.show(report, False)
-            if input("Check locally and write these files? [y/N] ").strip().lower() not in ("y", "yes"):
+            replacing = any(item["action"] == "replace" for item in report["clients"].values())
+            question = "Replace the listed MemWeave registrations" if replacing else "Write these registrations"
+            if input(question + " after checks? [y/N] ").strip().lower() not in ("y", "yes"):
                 print("Cancelled. No files written.")
                 return 0
         elif not (args.apply or args.yes):
@@ -91,10 +136,10 @@ def run(args):
             return 0
 
         try:
-            report["self_check"] = _self_check(launch)
+            report["self_check"] = _self_check(launch, mode, preset)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError):
-            return cli_init.failure(args.as_json, "Local doctor or MCP startup failed. Check the installation "
-                                    "and, for --portable, PATH. No registrations written.")
+            return cli_init.failure(args.as_json, "Local checks failed. Check provider variables, memweave model "
+                                    "status, installation and portable PATH. No registrations written.")
         cli_init.publish(root, plans, report)
     except (EOFError, KeyboardInterrupt):
         return cli_init.failure(args.as_json, "Cancelled. Review registrations before retrying.")
@@ -106,7 +151,10 @@ def run(args):
     report.update(next_steps=steps, try_prompts=_TRY)
     cli_init.show(report, args.as_json)
     if not args.as_json:
-        print("Local doctor and MCP initialize passed in a temporary project.")
+        if report["self_check"]["mcp_initialize"]:
+            print("Local doctor and MCP initialize passed in a temporary project.")
+        else:
+            print("Configuration checked locally. No provider request or cloud handshake performed.")
         print(*steps, sep="\n")
         print("Try these prompts. Start a new conversation for the third.")
         for number, prompt in enumerate(_TRY, 1):

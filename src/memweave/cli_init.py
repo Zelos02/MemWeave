@@ -1,11 +1,14 @@
 """Generate project-local MCP configuration without installing global plugins."""
+from decimal import Decimal, InvalidOperation
 import json
+import re
 import os
 import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
+from . import project_modes
 from .project_runtime import local_path, project_id
 
 _TARGETS = {
@@ -39,9 +42,13 @@ def _launcher(portable=False):
     return str(python), ["-m", "memweave.api.mcp_server"]
 
 
-def _config(name, root, launch):
+def _config(name, root, launch, mode="local", preset=""):
     command, prefix = launch
     config = {"command": command, "args": [*prefix, "--project", str(root), "--agent-id", name]}
+    if mode != "local":
+        config["args"].extend(["--mode", mode])
+    if preset:
+        config["args"].extend(["--preset", preset])
     if prefix:
         # Keep python -m from importing a project-local package ahead of the installation.
         config["env"] = {"PYTHONSAFEPATH": "1"}
@@ -76,31 +83,165 @@ def _target(root, name):
     return path
 
 
-def _plan(root, name, launch=None):
+def _json_constant(_):
+    raise ValueError("Non-finite JSON number")
+
+
+def _number(text):
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        raise ValueError("Unsupported JSON exponent") from None
+
+
+_JSON = json.JSONDecoder(object_pairs_hook=_unique, parse_float=_number, parse_constant=_json_constant)
+
+
+def _json_edit(text, keys, value):
+    """Locate by decoded property names, preserving unrelated numbers, whitespace and order."""
+    def skip(pos):
+        return re.compile(r"[ \r\n\t]*").match(text, pos).end()
+
+    pos = skip(0)
+    for depth, key in enumerate(keys):
+        pos = skip(pos + 1)
+        first = True
+        while text[pos] != "}":
+            if not first:
+                pos = skip(pos + 1)
+            name, pos = _JSON.raw_decode(text, pos)
+            pos = skip(skip(pos) + 1)
+            if name == key:
+                if depth + 1 == len(keys):
+                    _, end = _JSON.raw_decode(text, pos)
+                    return text[:pos] + json.dumps(value, ensure_ascii=False) + text[end:]
+                break
+            _, end = _JSON.raw_decode(text, pos)
+            pos = skip(end)
+            first = False
+        else:
+            for nested in reversed(keys[depth + 1:]):
+                value = {nested: value}
+            item = json.dumps(key) + ": " + json.dumps(value, ensure_ascii=False)
+            return text[:pos] + ("" if first else ", ") + item + text[pos:]
+    raise ValueError("Invalid server list")
+
+
+def _without_server(text):
+    """Parse complete TOML statements, including multiline arrays and quoted table names."""
+    kept = []
+    table = ()
+    pending = ""
+    effort = 0
+    target = ("mcp_servers", "memweave")
+    for line in re.findall(r"[^\n]*\n|[^\n]+$", text):
+        if not pending and (not line.strip() or line.lstrip().startswith("#")):
+            kept.append(line)
+            continue
+        pending += line
+        effort += len(pending)
+        if effort > 16 * 1024**2:
+            raise ValueError("Cannot safely isolate a large multiline value")
+        try:
+            statement = tomllib.loads(pending)
+        except tomllib.TOMLDecodeError:
+            # The whole document was validated first. Never search a value for headers.
+            continue
+        path = []
+        node = statement
+        while isinstance(node, dict) and len(node) == 1 and len(path) < 2:
+            key, node = next(iter(node.items()))
+            path.append(key)
+            if isinstance(node, list) and node:
+                node = node[0]
+        if pending.lstrip().startswith("["):
+            table = tuple(path)
+            absolute = table
+        else:
+            absolute = table + tuple(path)
+            if not table and absolute == target and re.match(
+                r"""^\s*(?:mcp_servers|"mcp_servers"|'mcp_servers')\s*=""", pending
+            ):
+                raise ValueError("Cannot split an inline server collection")
+        if absolute[:2] != target:
+            kept.append(pending)
+        pending = ""
+    if pending:
+        raise ValueError("Cannot safely replace TOML registration")
+    return "".join(kept)
+
+
+def _previous(entry):
+    # Never echo user-supplied arguments, commands or environment values.
+    args = entry.get("args")
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        return "custom"
+    options = {}
+    tokens = iter(args)
+    try:
+        for arg in tokens:
+            flag, sep, value = arg.partition("=")
+            if flag not in ("--mode", "--preset", "--project"):
+                continue
+            if flag in options:
+                return "custom"
+            options[flag] = value if sep else next(tokens)
+            if options[flag].startswith("--"):
+                return "custom"
+        if not options.get("--project"):
+            return "custom"
+        mode = options.get("--mode", "local")
+        preset = options.get("--preset", "")
+        project_modes.providers(mode, preset)
+        return mode + "/" + (preset or "default")
+    except (StopIteration, ValueError):
+        return "custom"
+
+
+def _plan(root, name, launch=None, *, mode="local", preset="", replace=False, details=None):
     target = _target(root, name)
     original = target.read_bytes() if target.exists() else None
-    config = _config(name, root, launch or _launcher())
+    config = _config(name, root, launch or _launcher(), mode, preset)
     text = (original or b"").decode("utf-8-sig")
-    if name == "codex":
-        current = tomllib.loads(text).get("mcp_servers", {})
-        updated = (original or b"") + (b"\n" if text else b"") + _toml(config).encode()
-        if isinstance(current, dict) and "memweave" not in current:
-            tomllib.loads(updated.decode("utf-8-sig"))
-    else:
-        data = json.loads(text, object_pairs_hook=_unique) if text else {}
-        if not isinstance(data, dict):
-            raise ValueError("Invalid MCP configuration")
-        current = data.setdefault("mcpServers", {})
-        updated = None
+    codex = name == "codex"
+    key = "mcp_servers" if codex else "mcpServers"
+    loads = tomllib.loads if codex else _JSON.decode
+    data = loads(text) if text else {}
+    if not isinstance(data, dict):
+        raise ValueError("Invalid MCP configuration")
+    current = data.setdefault(key, {})
     if not isinstance(current, dict):
         raise ValueError("Invalid server list")
+    action = "create"
     if "memweave" in current:
-        if current["memweave"] != config:
+        existing = current["memweave"]
+        if not isinstance(existing, dict):
+            raise ValueError("Invalid registration")
+        if existing == config:
+            action = "unchanged"
+        elif not replace:
             raise ValueError("Conflicting registration")
-        updated = original
-    elif name != "codex":
-        current["memweave"] = config
-        updated = (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+        else:
+            action = "replace"
+            if details is not None:
+                details["previous"] = _previous(existing)
+    if details is not None:
+        details["action"] = action
+    if action == "unchanged":
+        return target, original, original
+    if codex:
+        body = _without_server(text) if action == "replace" else text
+        newline = "\r\n" if "\r\n" in text else "\n"
+        result = body + (newline if body else "") + _toml(config).replace("\n", newline)
+    else:
+        result = _json_edit(text or "{}\n", (key, "memweave"), config)
+    current["memweave"] = config
+    if loads(result) != data:
+        raise ValueError("Configuration round trip failed")
+    bom = b"\xef\xbb\xbf" if (original or b"").startswith(b"\xef\xbb\xbf") else b""
+    updated = bom + result.encode("utf-8")
+    if len(updated) > 1024**2:
+        raise ValueError("Configuration too large")
     return target, original, updated
 
 
@@ -126,24 +267,31 @@ def _write(root, name, plan):
             staged.replace(path)
 
 
-def prepare(directory, clients, portable=False):
+def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False):
+    egress = project_modes.egress(mode, preset)
     root = local_path(directory)
     names = list(dict.fromkeys(name.strip() for name in clients.split(",")))
     if not root.is_dir() or not set(names) <= _TARGETS.keys():
         raise ValueError("Invalid project or client")
     launch = _launcher(portable)
-    plans = {name: _plan(root, name, launch) for name in names}
+    details = {name: {} for name in names}
+    plans = {name: _plan(root, name, launch, mode=mode, preset=preset, replace=replace,
+                         details=details[name]) for name in names}
     identity = project_id(root)
     base = ("<project-home>" if os.environ.get("MEMWEAVE_PROJECT_HOME") else
             "<codex-home>" if os.environ.get("MEMWEAVE_CODEX_HOME") else "<local-data>/MemWeave/" + identity)
-    report = {"project_id": identity, "database": f"{base}/local/memweave.sqlite3",
+    report = {"project_id": identity, "database": f"{base}/{mode}/memweave.sqlite3",
+              "mode": mode, "preset": preset, "replace": replace, "data_egress": egress,
               "portable": portable, "apply": False, "notice": _NOTICE, "clients": {}}
+    if preset and preset != "local-fast":
+        report["index_notice"] = ("Existing turns may need a manual vector rebuild. Use separate databases "
+                                  "for E5 and BGE-M3. Stop incompatible daemons before switching.")
     command, prefix = launch
     display = command if portable else "<python>" if prefix else "<memweave-mcp>"
     for name, (_, old, new) in plans.items():
-        config = _config(name, "<project>", (display, prefix))
+        config = _config(name, "<project>", (display, prefix), mode, preset)
         snippet = _toml(config) if name == "codex" else {"mcpServers": {"memweave": config}}
-        report["clients"][name] = {"file": _TARGETS[name], "config": snippet, "changed": old != new}
+        report["clients"][name] = {**details[name], "file": _TARGETS[name], "config": snippet, "changed": old != new}
     return root, launch, plans, report
 
 
@@ -159,10 +307,17 @@ def show(report, as_json):
         return
     print("Applied." if report["apply"] else "Preview only. Use --apply to write changes.")
     print(report["project_id"], report["database"])
+    print("Mode", report["mode"], "preset", report["preset"] or "(default)")
+    print("Data egress", json.dumps(report["data_egress"]))
+    if not report["data_egress"]["offline_only"]:
+        print("Cloud features can send authorized data. Set provider variables in the IDE process only.")
+    if "index_notice" in report:
+        print(report["index_notice"])
     print(report["notice"])
     for item in report["clients"].values():
         snippet = item["config"]
-        print(item["file"], snippet if isinstance(snippet, str) else json.dumps(snippet, indent=2), sep="\n")
+        print(item["action"], item.get("previous", ""), item["file"])
+        print(snippet if isinstance(snippet, str) else json.dumps(snippet, indent=2))
 
 
 def failure(as_json, message=_ERROR):
@@ -172,7 +327,8 @@ def failure(as_json, message=_ERROR):
 
 def run(args):
     try:
-        root, _, plans, report = prepare(args.directory, args.clients, args.portable)
+        root, _, plans, report = prepare(args.directory, args.clients, args.portable,
+                                         mode=args.mode, preset=args.preset, replace=args.replace)
         if args.apply:
             publish(root, plans, report)
     except (ValueError, OSError, RuntimeError, TypeError):

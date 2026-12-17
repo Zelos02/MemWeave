@@ -7,10 +7,13 @@ import uvicorn
 
 
 def main():
+    from . import cli_model, project_modes
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")
+    cli_model.register(commands)
     doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
     doctor.add_argument("--json", action="store_true", dest="as_json")
     doctor.add_argument("--env-file", type=Path)
@@ -19,8 +22,13 @@ def main():
     init.add_argument("directory", nargs="?", default=".")
     setup = commands.add_parser("setup", allow_abbrev=False, help="Connect a project and test local MCP startup")
     setup.add_argument("--project", default=".", help="Existing local project directory")
+    setup.add_argument("--interactive", action="store_true", help="Prompt for project and clients in a terminal")
     setup.add_argument("--yes", action="store_true", help="Confirm writing without a prompt (same as --apply)")
     for command in (init, setup):
+        command.add_argument("--mode", choices=("local", "openai"), default="local")
+        command.add_argument("--preset", choices=("", *project_modes.PRESETS),
+                             default="" if command is init else None)
+        command.add_argument("--replace", action="store_true", help="Replace only an existing MemWeave registration")
         command.add_argument("--clients", default="codex,antigravity", help="Comma-separated codex,antigravity,cursor,generic")
         command.add_argument("--portable", action="store_true", help="Use memweave-mcp on PATH instead of an absolute command")
         command.add_argument("--apply", action="store_true", help="Write the selected registrations")
@@ -33,6 +41,8 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.command == "model":
+        return cli_model.run(args)
     if args.command == "setup":
         from .cli_setup import run
 
