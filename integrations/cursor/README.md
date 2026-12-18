@@ -2,7 +2,7 @@
 
 Once available on PyPI, install with `uv tool install "memweave-ai[local-embed]"` or run `pip install "memweave-ai[local-embed]"` in a dedicated environment. Prepare E5 with `memweave model download e5` if desired. In your project preview `memweave setup --project . --clients cursor`, review `data_egress` and add `--apply` when ready.
 
-For source and offline installation, follow the [setup guide](../../README_EN.md#three-minutes-zero-api-keys) and choose **4** in the interactive wizard. Select the project you open in Cursor.
+For source and offline installation, follow the [setup guide](../../README_EN.md#option-1--do-it-yourself-three-commands-zero-clone) and choose **4** in the interactive wizard. Select the project you open in Cursor.
 
 ## Connect an existing installation
 
