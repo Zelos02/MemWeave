@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.12.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.12.1-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -67,7 +67,7 @@
 
 ### 方式 1 · 自己动手：三条命令免克隆接入
 
-准备好 **Python 3.11+** 和 `uv`，直接在**你的项目目录**里依次跑这 3 行（`memweave-ai` 上架 PyPI 后立即可用；离线或源码开发可展开下方折叠）：
+准备好 **Python 3.11+** 和 `uv`，直接在**你的项目目录**里依次跑这 3 行即可上线（离线或源码开发可展开下方折叠）：
 
 ```sh
 uv tool install "memweave-ai[local-embed]"
@@ -281,7 +281,7 @@ MemWeave 把**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.12.0` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.12.1` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/) 与 [OpenAPI 文档](http://127.0.0.1:8000/docs)，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -309,9 +309,24 @@ MemWeave 把**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板。以下盲测数据均来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.12.0` 专注本地工程与分发，未重跑云端问答）。每组同场复用同一阅读器与裁判，完整统计区间、双集裁决与局限见 [v0.9 基准报告](docs/BENCHMARKS_V09.md)。
+> 我们不刷榜、不藏短板，所有基准均可溯源复核：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测数据来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.12.1` 专注本地工程、离线检索与分发，未重跑云端问答）。
 
-### 1. LongMemEval-S 未见 50 题（10 万 Token 长对话记忆）
+### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
+
+在 5 个独立多提交真实 Git 沙盒仓库（`Ext-2a` 冻结测试集 64 题，统一 `1,800` Token 预算与同款离线 E5 权重）上，同场对比了截断窗口、纯 BM25、纯向量 RAG、**时间衰减向量 RAG** 与 MemWeave：
+
+| 关键能力（Ext-2a `v0.12.0` 盲测基线） | 窗口 / BM25 / 纯向量 / 时间向量 | MemWeave（Fast / Hybrid） |
+| :--- | :--- | :--- |
+| **方案推翻 · 旧约束污染率 ↓** | BM25 / 纯向量 / **时间向量全都 `9/9`（100% 污染）** | **`0/9`（0% 污染）**，现值 `9/9` 全中 |
+| **`as_of` 历史回溯 & 未来泄露 ↓** | 4 条对照组全部 **`5/5`（100% 未来泄露）**，精确还原 `0/5` | **`5/5` 精确还原，`0/5` 未来泄露** |
+| **真实 Git 代码锚点失鲜 `NEEDS_REVERIFY`** | 均不支持 | **`15/15` 检出与精确原因 · 兄弟文件 `0/5` 误报 · 缺证 `0/10` 误判 OK** |
+| **并发拦截 · 事务幂等 · 原话逐字溯源** | 原生不支持 | **`5/5` 过期写拦截 · `5/5` 幂等 · `194/194` 引用逐字一致** |
+
+![六组在相同预算下的文本检索、代码锚点及单查延迟](docs/assets/coding_ext2_zh.png)
+
+- **坦诚披露与 `v0.12.1` 补尾进展**：`Ext-2a` 盲测也揪出了 `v0.12.0` 的真实短板——面对无槽位自由文本，同款 E5 纯向量拿了 `5/5`，`v0.12.0` 的 `local-hybrid` 因硬阈值与闲置预算限制仅拿 `1/5`。`v0.12.1` 针对 `local-hybrid` 加入**单调空结果救援 + 闲置预算尾部语义追加**（物理隔离，不影响其他预设）：在外部已消费 **LoCoMo P0 离线回放**中完整覆盖由 `33/93 (35.48%)` 升至 **`36/93 (38.71%)`（`+3` 题 / `+4` 来源）**，**LongMemEval-S `69` 题 0 退化**，`query-pro` / `cognitive-offline` 各 `194/194` 逐字节零漂移；非盲同尺参考 `Ext-2a test` 无槽自由文本升至 `5/5`、换词升至 `3/5`（新建 `Ext-2b` 因题面共享词触发天花板，含纯 BM25 在内全员 `10/10`，仅证实 0 退化与 0 污染）。完整数据与离线复现命令见 [Ext-2a 报告](docs/BENCHMARKS_CODING_EXT2.md) 与 [Ext-2b 报告](docs/BENCHMARKS_CODING_EXT2B.md)。
+
+### 2. LongMemEval-S 未见 50 题（`v0.9` · 10 万 Token 长对话记忆）
 
 | Base BM25（默认基线） | Offline（零查询 LLM） | Full（E5 双层认知） | QueryOnly-4800（¥0 写入） |
 | :---: | :---: | :---: | :---: |
@@ -319,7 +334,7 @@ MemWeave 把**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 - 在 43 道带逐轮强标的题目中，`QueryOnly-4800` 召齐 **41/43** 完整证据（齐证与答对分别计数；双集裁决、引文可见性与时点隔离审计明细见 [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md)）。
 
-### 2. LoCoMo `conv-50` 100 道新题：省了 79% Token，为什么账单有时反而更贵？
+### 3. LoCoMo `conv-50` 100 道新题：省了 79% Token，为什么账单有时反而更贵？
 
 | 严格得分指标 | T0 全文 (23.6k tok) | T1 早期查询 | T4 Full-E5 | T5 BGE（¥0 写入） |
 | :--- | :---: | :---: | :---: | :---: |

@@ -10,7 +10,7 @@ Tired of coding agents reverting to superseded plans after you open a new sessio
 
 - **Coding agents stay aligned across IDEs**: Share one isolated project store across Codex, Antigravity, Cursor, and Claude Code. Superseded choices stay hidden in `current` view, and changed files surface `NEEDS_REVERIFY`.
 - **Long conversations stay verifiable**: Every turn is stored verbatim. Jump from any recalled fact straight back to the original wording or replay any earlier point in time with `as_of`.
-- **Offline by default, transparent on egress**: Run local BM25 or local CPU E5 semantic search at zero API cost. Inspect `data_egress` before enabling any cloud preset.
+- **Offline by default, transparent on egress**: Run local BM25 or local CPU E5 semantic search (`local-hybrid`, with monotonic empty-context rescue and unused-budget semantic backfill in v0.12.1) at zero API cost. Inspect `data_egress` before enabling any cloud preset.
 
 ## Track A: Connect a Coding Agent in 3 Commands
 

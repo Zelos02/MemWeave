@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.12.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.12.1-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -67,7 +67,7 @@ Set up MemWeave for this project:
 
 ### Option 1 · Do It Yourself: Three Commands, Zero Clone
 
-With **Python 3.11+** and `uv`, run these three commands in **your target project** (available as soon as `memweave-ai` is live on PyPI; for offline or source installs, expand the panel below):
+With **Python 3.11+** and `uv`, run these three commands in **your target project** (for air-gapped or source installs, expand the panel below):
 
 ```sh
 uv tool install "memweave-ai[local-embed]"
@@ -281,7 +281,7 @@ Attach MemWeave to the editor you already love via standard MCP (`POST /mcp` and
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated project DB + resilient Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.12.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.12.1` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI docs](http://127.0.0.1:8000/docs), supporting MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`.
@@ -309,9 +309,24 @@ The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI do
 
 ## Historical Benchmarks and Real Cost
 
-> No cherry-picking, no hidden bills. All blind evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.12.0` focused on local hardening and packaging without rerunning cloud QA). Each experiment used the same reader and judge across arms—see the [v0.9 benchmark report](docs/BENCHMARKS_V09.md) for methods, statistical intervals, joint verdicts, and known limits.
+> No cherry-picking, no hidden bills. The deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.12.1` focused on local hardening, offline retrieval, and packaging without rerunning cloud QA).
 
-### 1. LongMemEval-S · 50 Unseen Questions (100k-Token Conversations)
+### 1. Coding-Agent Decision & Anti-Contamination Benchmark (Ext-2a / Ext-2b · ¥0 Offline Reproducible)
+
+Across 5 isolated multi-commit real Git sandbox repositories (`Ext-2a` frozen test split, 64 questions under an identical `1,800`-token budget and shared offline E5 weights), MemWeave was tested head-to-head against Rolling-Window, Plain-BM25, Plain-Vector-RAG, and **Recency-Weighted Vector RAG**:
+
+| Key Metric (Ext-2a `v0.12.0` Blind Baseline) | Window / BM25 / Vector / Recency-Vector | MemWeave (Fast / Hybrid) |
+| :--- | :--- | :--- |
+| **Obsolete Constraint Contamination ↓** | BM25 / Vector / **Recency-Vector all `9/9` (100% polluted)** | **`0/9` (0% polluted)** with `9/9` active hits |
+| **`as_of` Point-in-Time & Future Leakage ↓** | All 4 baselines **`5/5` (100% future leakage)**, `0/5` exact | **`5/5` exact restore, `0/5` future leakage** |
+| **Real Git Code Anchor Staleness (`NEEDS_REVERIFY`)** | Unsupported | **`15/15` detections & exact reasons · `0/5` sibling FP · `0/10` false OK** |
+| **Optimistic Locks · Idempotency · Citations** | Unsupported | **`5/5` stale writes blocked · `5/5` idempotent · `194/194` verbatim turns** |
+
+![Six baselines under the same token budget across retrieval, code anchors, and latency](docs/assets/coding_ext2_en.png)
+
+- **Honest gap & `v0.12.1` tail-backfill update**: `Ext-2a` also exposed a real `v0.12.0` weakness—on unslotted free-text prose, Plain-Vector-RAG scored `5/5` while `v0.12.0` `local-hybrid` scored `1/5` due to strict cutoff thresholds and idle budget. In `v0.12.1`, `local-hybrid` adds **monotonic empty-context rescue + append-only unused-budget semantic backfill** (strictly isolated from all other presets): on consumed **LoCoMo P0 offline replay**, full question coverage rose from `33/93 (35.48%)` to **`36/93 (38.71%)` (`+3` questions / `+4` sources)** with **0 regression on LongMemEval-S (`69` questions)** and `194/194` byte-identical assembly on `query-pro` and `cognitive-offline`. On non-blind `Ext-2a test` reference, unslotted prose rose to `5/5` and paraphrase to `3/5` (a new `Ext-2b` split hit a lexical ceiling where even Plain-BM25 scored `10/10`, confirming 0 regression and 0 contamination). See [Ext-2a report](docs/BENCHMARKS_CODING_EXT2.md) and [Ext-2b report](docs/BENCHMARKS_CODING_EXT2B.md).
+
+### 2. LongMemEval-S · 50 Unseen Questions (`v0.9` · 100k-Token Conversations)
 
 | Base BM25 (Default) | Offline (¥0 Query LLM) | Full (E5 Dual Cognitive) | QueryOnly-4800 (¥0 Write) |
 | :---: | :---: | :---: | :---: |
@@ -319,7 +334,7 @@ The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI do
 
 - `QueryOnly-4800` retrieved all labeled turn-level evidence on **41/43** annotated questions (evidence coverage and answer accuracy are tracked separately; full joint verdicts, citation audits, and time-boundary checks live in [docs/BENCHMARKS_V09.md](docs/BENCHMARKS_V09.md)).
 
-### 2. LoCoMo `conv-50` · 100 New Questions: 79% Fewer Tokens, Yet Sometimes a Higher Bill?
+### 3. LoCoMo `conv-50` · 100 New Questions: 79% Fewer Tokens, Yet Sometimes a Higher Bill?
 
 | Strict Metric | T0 Full Text (23.6k tok) | T1 Early Query | T4 Full-E5 | T5 BGE (¥0 Write) |
 | :--- | :---: | :---: | :---: | :---: |
