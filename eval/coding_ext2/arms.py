@@ -200,7 +200,8 @@ def transaction(scene, client, db, raw, budget):
 @contextmanager
 def system(arm, db, embed, count, budget):
     if arm.startswith("memweave_"):
-        with MemWeaveClient.local(db, local_preset="local-" + arm.split("_")[1]) as client:
+        options = {"local_hybrid_tail_backfill": False} if arm == "memweave_hybrid_v012" else {}
+        with MemWeaveClient.local(db, local_preset="local-" + arm.split("_")[1], **options) as client:
             yield client, None
     else:
         with closing(sqlite3.connect(":memory:")) as conn:

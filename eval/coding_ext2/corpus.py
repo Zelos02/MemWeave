@@ -1,4 +1,4 @@
-"""Materialize the two independent authoring vocabularies and their hash inventory."""
+"""Materialize independent Ext-2a and Ext-2b vocabularies and their hash inventories."""
 
 import hashlib
 import json
@@ -7,10 +7,14 @@ from pathlib import Path
 
 from .discussions import NOTES
 from .projects import DEV, TEST
+from . import projects_v2
 
 MANIFEST = Path(__file__).resolve().parents[1] / "fixtures" / "coding_ext2_manifest.json"
+MANIFEST_V2 = MANIFEST.with_name("coding_ext2b_manifest.json")
 ARMS = ("rolling_window", "plain_bm25", "plain_vector_rag", "recency_vector_rag",
         "memweave_fast", "memweave_hybrid")
+HYBRIDS = ("memweave_hybrid_v012", "memweave_hybrid_v013")
+ARMS_V2 = (*ARMS[:-1], *HYBRIDS)
 KINDS = ("active_after_override", "stale_anchor_true_positive", "stale_anchor_negative_trap",
          "long_horizon_invariant", "as_of_point_in_time", "paraphrase_and_unslotted_prose",
          "concurrency_and_isolation")
@@ -76,10 +80,17 @@ def filenames(p):
         staged="format", sibling="stable", neighbor="logging", added="metrics").items()}
 
 
+def _materials(split):
+    if split == "test_v2":
+        return projects_v2.REVIEWS, projects_v2.NOTES, projects_v2.OPERATIONS
+    return REVIEWS[split], NOTES, OPERATIONS[split]
+
+
 def materialize(p, split):
     events, questions = [], []
     paths = filenames(p)
     dev = split == "dev"
+    reviews, notes, operations = _materials(split)
 
     def event(text, key=None, version=0):
         n = len(events)
@@ -94,7 +105,10 @@ def materialize(p, split):
 
     def revision(chain, n):
         key, topic, values, _ = chain[:4]
-        if dev:
+        if split == "test_v2":
+            line = ("The prototype implements {} for {}.", "Move to {} for {} in this iteration.",
+                    "Our final review mandates {} for {}.")[n].format(values[n], topic)
+        elif dev:
             line = ("At kickoff we selected {} for {}.", "The team now requires {} for {}.",
                     "Use {} for {} following our last review.")[n].format(values[n], topic)
         else:
@@ -124,8 +138,8 @@ def materialize(p, split):
             latest = revision(p.revision, 2)
         # Latin rotation, each component meets all six engineering situations.
         component = (i // 6 + i % 6) % 6
-        event(REVIEWS[split][i % 6].format(p.components[component]) + " " + NOTES[p.name][component])
-    for follow_up in NOTES[p.name][6:]:
+        event(reviews[i % 6].format(p.components[component]) + " " + notes[p.name][component])
+    for follow_up in notes[p.name][6:]:
         event(follow_up)
 
     def current(chain, source):
@@ -145,7 +159,7 @@ def materialize(p, split):
         if op == "transaction":
             target = p.name
         kind = 1 if op in p.positives else 6 if op == "transaction" else 2
-        ask(kind, op, OPERATIONS[split][op].format(target), target=target)
+        ask(kind, op, operations[op].format(target), target=target)
     return dict(name=p.name, split=split, domain=p.domain, keywords=p.keywords.split(), code=p.code,
                 anchor_slot=p.code[1] + "pin",
                 paths=paths, events=events, questions=questions,
@@ -155,7 +169,8 @@ def materialize(p, split):
 
 
 def scenes(split):
-    return [materialize(p, split) for p in (DEV if split == "dev" else TEST)]
+    projects = {"dev": DEV, "test": TEST, "test_v2": projects_v2.PROJECTS}
+    return [materialize(p, split) for p in projects[split]]
 
 
 def raw_stream(scene):
@@ -193,11 +208,12 @@ def inventory(split):
     def include(key, *values):
         axes.setdefault(key, set()).update(map(normalize, values))
 
-    include("review_templates", *REVIEWS[split])
-    include("operation_templates", *OPERATIONS[split].values())
+    reviews, notes, operations = _materials(split)
+    include("review_templates", *reviews)
+    include("operation_templates", *operations.values())
     for scene in scenes(split):
         name = scene["name"]
-        include("review_templates", *NOTES[name])
+        include("review_templates", *notes[name])
         ev = scene["events"]
         include("projects", name)
         include("domains", scene["domain"])
@@ -252,8 +268,46 @@ def manifest(pressure):
     return {**data, "sha256": digest(data)}
 
 
+def manifest_v2(count):
+    """Register inputs only. Never instantiate a retriever, embedder or scorer."""
+    if getattr(count.encoding, "name", None) != "cl100k_base":
+        raise ValueError("Ext-2b requires the offline cl100k_base vocabulary")
+    pressure = {}
+    for scene in scenes("test_v2"):
+        name, events = scene["name"], scene["events"]
+        raw = raw_stream(scene)
+        tokens = count(raw)
+        if not 2400 <= tokens <= 3500:
+            raise ValueError(f"scene={name}, tokens={tokens}, required=2400..3500")
+        sessions = len({e["session"] for e in events})
+        assert sessions == 8 and sum(e["slot"] is None for e in events) >= 41
+        pressure[name] = dict(split="test_v2", tokens=tokens, bytes=len(raw.encode()),
+                              sha256=digest(raw.encode()), events=len(events), sessions=sessions)
+    group, new = inventory("test_v2")
+    _, dev = inventory("dev")
+    _, test = inventory("test")
+    old = {key: dev[key] | test[key] for key in dev}
+    intersections = {key: sorted(values & old[key]) for key, values in new.items()}
+
+    def words(axes):
+        return set(" ".join(axes["sources"] | axes["queries"]).split())
+
+    intersections["foreign_keywords"] = sorted((old["keywords"] & words(new)) | (new["keywords"] & words(old)))
+    if len(intersections) != 12 or any(intersections.values()):
+        raise ValueError(f"Ext-2b isolation failure: {intersections}")
+    assert len(pressure) == 5 and [len(row["questions"]) for row in group] == [13] * 4 + [12]
+    assert len({q["id"] for row in group for q in row["questions"]}) == 64
+    data = dict(schema=3, encoding="cl100k_base", reference_sha256=digest(MANIFEST.read_bytes()),
+                pressure=pressure, intersections=intersections,
+                splits={"test_v2": dict(scenes=group, sha256=digest(group))})
+    return {**data, "sha256": digest(data)}
+
+
 def verify(split):
-    original = json.loads(MANIFEST.read_bytes())
+    path = MANIFEST_V2 if split == "test_v2" else MANIFEST
+    original = json.loads(path.read_bytes())
+    if split == "test_v2" and original["reference_sha256"] != digest(MANIFEST.read_bytes()):
+        raise ValueError("Ext-2a manifest changed")
     checksum = original.pop("sha256")
     if digest(original) != checksum:
         raise ValueError("Manifest checksum mismatch")

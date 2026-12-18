@@ -13,23 +13,27 @@ def main(attempts):
     from memweave.core.budget import TokenCounter
     from memweave.local_embed import LocalONNXEmbedding, SHA256
     from .arms import run_arm
-    from .corpus import ARMS, KINDS, MANIFEST, digest, raw_stream, require_pressure, verify
+    from .corpus import ARMS, ARMS_V2, HYBRIDS, KINDS, MANIFEST, MANIFEST_V2, digest, raw_stream, require_pressure, verify
     from .runtime import forbid_degradation, isolated_home
     from .sandbox import build, scratch
     from .scoring import summarize
 
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--split", choices=["dev", "test", "all"], required=True)
-    p.add_argument("--arms", nargs="+", choices=ARMS, default=ARMS)
+    p.add_argument("--split", choices=["dev", "test", "all", "test_v2"], required=True)
+    p.add_argument("--arms", nargs="+", choices=(*ARMS, *HYBRIDS))
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--e5-cache-dir", type=Path, default=os.getenv("MEMWEAVE_TEST_EMBED_CACHE"))
     p.add_argument("--token-budget", type=int, default=1800)
     args = p.parse_args()
+    manifest = MANIFEST_V2 if args.split == "test_v2" else MANIFEST
+    if args.split == "test_v2" and args.arms is not None and tuple(args.arms) != ARMS_V2:
+        p.error("Ext-2b requires the seven registered arms in order")
+    args.arms = args.arms or (ARMS_V2 if args.split == "test_v2" else ARMS)
     if not __debug__:
         p.error("Assertions are required")
     if len(set(args.arms)) != len(args.arms) or args.token_budget != 1800:
         p.error("Use distinct arms and the frozen 1800 token budget")
-    vector = any("vector" in a or a == "memweave_hybrid" for a in args.arms)
+    vector = any("vector" in a or a.startswith("memweave_hybrid") for a in args.arms)
     if vector and not args.e5_cache_dir:
         p.error("A local E5 cache root is required for these arms")
     cache = args.e5_cache_dir.resolve(strict=True) if vector else None
@@ -51,7 +55,7 @@ def main(attempts):
     files = {f.relative_to(engine).as_posix(): digest(f.read_bytes()) for f in sorted(engine.rglob("*.py"))}
     splits = ["dev", "test"] if args.split == "all" else [args.split]
     runs = {s: verify(s) for s in splits}
-    lengths = json.loads(MANIFEST.read_bytes())["pressure"]
+    lengths = json.loads(manifest.read_bytes())["pressure"]
     for batch in runs.values():
         for scene in batch:
             body = raw_stream(scene)
@@ -62,7 +66,7 @@ def main(attempts):
                 raise ValueError(f"Input mismatch: scene={name}, tokens={actual}")
     config = dict(split=args.split, arms=args.arms, budget=args.token_budget, model=SHA256 if vector else {},
                   fingerprint=embed.fingerprint if vector else None, threads=2, device="CPU",
-                  encoding=count.encoding.name, manifest_sha256=digest(MANIFEST.read_bytes()), code=inputs,
+                  encoding=count.encoding.name, manifest_sha256=digest(manifest.read_bytes()), code=inputs,
                   engine_sha256=digest(files), version=memweave.__version__, python=platform.python_version(),
                   recency=dict(bonus=0.04, half_life=24), latency="nearest rank, reads only")
     save("config.json", config)
