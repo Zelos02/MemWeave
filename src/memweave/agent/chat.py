@@ -427,6 +427,7 @@ class ChatAgent:
             before_seq = user.turn_seq if persist_turn else None
             yield "user_turn", user
             quote_requested = strategy == "memweave" and requests_citation(query)
+            semantic_tail = None
             if strategy == "recent_truncate":
                 recent = await asyncio.to_thread(self.repo.recent_turns, scope, 1000, before_seq)
                 prompt = self.assembler.assemble(user, [], recent, [], [], active_tools, [], strategy=strategy,
@@ -507,6 +508,10 @@ class ChatAgent:
                     backreference_turn_ids = set()
                     expansion = QueryExpansionTelemetry() if self.query_expander else None
                     expansion_args = {"query_expander": self.query_expander, "expansion": expansion} if expansion is not None else {}
+                    if getattr(self.memory, "tail_backfill", False):
+                        semantic_tail = self.memory.semantic_tail(query, route.mode)
+                        if semantic_tail is not None:
+                            expansion_args["semantic_tail"] = semantic_tail
                     multi_session_agg = (
                         route.mode == "current" and route.as_of is None and _needs_multi_session_aggregation(query)
                     )
@@ -730,6 +735,15 @@ class ChatAgent:
             info.reserved["tools"] = schemas_cost
             allowed_output = self.settings.output_tokens
             input_limit = self.settings.max_tokens - allowed_output - schemas_cost
+            if semantic_tail is not None:
+                # Optional messages are removed from the end on later tool rounds.
+                original = len(prompt.archival)
+                await self.assembler.add_semantic_tail(
+                    prompt, semantic_tail, self.repo, scope, before_seq, working_ids, input_limit,
+                )
+                if len(prompt.archival) > original:
+                    optional_messages.extend(prompt.archival[original:])
+                    base = prompt.messages()
             transcript = []
             transcript_results: dict[int, tuple[int, ToolResult]] = {}
             pending_results: dict[int, tuple[list[Evidence], list[str], bool]] = {}

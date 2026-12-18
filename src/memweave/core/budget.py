@@ -1335,6 +1335,29 @@ class Assembler:
             archive_index += 1
         return None
 
+    async def add_semantic_tail(self, prompt, tail, repo, scope, before_seq, excluded, input_limit):
+        """Fill only space left after every normal layer and the dynamic tool reserve."""
+        info = prompt.telemetry
+        room = min(info.history_budget - sum(info.layers.values()),
+                   input_limit - self.count.messages(prompt.messages()))
+        empty = not any(e.layer == "L3" and e.kind in {"turn", "memory", "episode", "scene", "dossier"}
+                        for e in info.injected)
+
+        def admit(turn, fields):
+            nonlocal room
+            entry = self._archival_turn(turn, room, allow_truncate=False, language=prompt.language)
+            if entry is None:
+                return False
+            message, evidence, cost, _ = entry
+            prompt.archival.append(message)
+            info.injected.append(evidence)
+            info.layers["L3"] += cost
+            room -= cost
+            return True
+
+        await tail.fill(repo, scope, info.injected, empty=empty, room=room,
+                        admit=admit, before_seq=before_seq, exclude=excluded)
+
     def _archival_turn(
         self, turn: Turn, cap: int, *, allow_truncate: bool = True, language: PromptLanguage = "zh", query: str = "",
     ) -> tuple[Message, Evidence, int, bool] | None:

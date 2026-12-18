@@ -4,7 +4,7 @@ import logging
 
 from memweave.core.budget import can_cite_source
 from memweave.core.local_evidence import LITERAL as _LITERAL, hook_query
-from memweave.core.local_fusion import LocalFusion, diverse_anchors, split_channels
+from memweave.core.local_fusion import LocalFusion, SemanticTail, diverse_anchors, split_channels
 from memweave.core.local_memory import LocalMemory
 from memweave.local_embed import BGE_MODEL, LocalONNXEmbedding
 from memweave.storage.sqlite_store import SQLiteRepository, _load_turn
@@ -79,10 +79,16 @@ class HybridMemory(LocalMemory):
         bge = settings.local_embed_model == BGE_MODEL
         self.min_cosine = .50 if bge else _MIN_COSINE
         self.fusion = LocalFusion(ranker, bge=bge, v2=settings.local_fusion_v2) if settings.local_calibrated else None
+        self.tail_backfill = settings.local_hybrid_tail_backfill
         self.hybrid_status = "ready" if self.vectors.has_turn_vectors() else "lexical_until_indexed"
 
     def local_fusion(self, query):
         return None if _LITERAL.search(query) else self.fusion
+
+    def semantic_tail(self, query, mode):
+        if self.tail_backfill and mode == "current" and query.strip() and self.local_fusion(query):
+            return SemanticTail(query)
+        return None
 
     async def _dense_routes_with_episodes(
         self, scope, query, memory_limit, turn_limit, *, episode_limit=0, scene_limit=0, trace=None,
@@ -115,7 +121,7 @@ class HybridMemory(LocalMemory):
             logger.warning("Local vector search failed. Serving BM25 only.", exc_info=True)
             return [], [], [], []
 
-    async def search_hook_turns(self, scope, args, *, selector_trace=None):
+    async def search_hook_turns(self, scope, args, *, selector_trace=None, semantic_tail=None):
         query = hook_query(args.query, head_tail=self.query_head_tail)
         at = args.as_of if args.query_mode == "as_of" else None
         lexical, dense = await asyncio.gather(
@@ -126,6 +132,8 @@ class HybridMemory(LocalMemory):
         ranked, visible = await self._score_turns(scope, args.query_mode, at, None, set(), lexical, dense[1])
         limit = min(args.limit, 6 if self.dual_granularity and self.hook_token_budget >= 2400 else 4)
         allowed = [x for x in ranked if can_cite_source(visible[x.turn_id], scope)]
+        if self.tail_backfill and semantic_tail is not None and args.query_mode == "current" and self.local_fusion(query):
+            semantic_tail.collect(allowed)
         if fusion := self.local_fusion(query):
             strong_ids = set()
             anchors, additions = split_channels(allowed, bge=fusion.bge, v2=fusion.v2, strong_ids=strong_ids)

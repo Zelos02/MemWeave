@@ -18,7 +18,7 @@ _COGNITIVE = dict(OBSERVER_V2="true", REFLECTOR_CONSOLIDATE="true", DUAL_GRANULA
                   DERIVED_BACKSEED="true")
 _LOCAL_PRESETS = {
     "local-fast": dict(LOCAL_EMBED="false", CONTEXT_BUDGET="1800", HOOK_TOKEN_BUDGET="1250"),
-    "local-hybrid": _HYBRID,
+    "local-hybrid": dict(_HYBRID, LOCAL_HYBRID_TAIL_BACKFILL="true"),
     "query-pro": _QUERY,
     "query-pro-bge": dict(_QUERY, LOCAL_EMBED_MODEL="BAAI/bge-m3"),
     "cognitive-offline": {**_WIDE, **_COGNITIVE},
@@ -146,6 +146,7 @@ class Settings:
     elastic_l3: bool = False
     session_neighbors: bool = False
     derived_backseed: bool = False
+    local_hybrid_tail_backfill: bool = False
 
     @property
     def default_scope_values(self) -> dict[str, str]:
@@ -171,6 +172,13 @@ class Settings:
             raise ValueError("MEMWEAVE_LOCAL_PRESET requires local mode and a known preset name")
         if self.local_preset in _OFFLINE_PRESETS:
             object.__setattr__(self, "chat", Provider())
+        if self.local_hybrid_tail_backfill and not (
+            self.local_preset == "local-hybrid" and self.local_embed and self.local_embed_offline
+            and self.local_embed_model == "intfloat/multilingual-e5-small"
+            and self.local_calibrated and self.local_fusion_v2 and not self.local_rerank
+            and not (self.dual_granularity or self.local_listwise or self.adaptive_hop or self.query_planner)
+        ):
+            object.__setattr__(self, "local_hybrid_tail_backfill", False)
         if self.mode == "local":
             # Also applies to direct construction and dataclasses.replace().
             object.__setattr__(self, "auto_consolidate", False)
@@ -256,6 +264,8 @@ class Settings:
         listwise = local and flag("MEMWEAVE_LOCAL_LISTWISE", "false")
         return cls(
             local_preset=preset,
+            local_hybrid_tail_backfill=(preset == "local-hybrid"
+                                        and flag("MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL", "false")),
             evidence_window=local and flag("MEMWEAVE_EVIDENCE_WINDOW", "false"),
             mcp_pair_protect=local and flag("MEMWEAVE_MCP_PAIR_PROTECT", "false"),
             session_diversity=local and flag("MEMWEAVE_SESSION_DIVERSITY", "false"),

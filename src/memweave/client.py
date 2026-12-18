@@ -400,6 +400,7 @@ class MemWeaveClient:
 
     @classmethod
     def local(cls, sqlite_path: str | Path, *, local_preset: str = "",
+              local_hybrid_tail_backfill: bool | None = None,
               default_scope: ScopeInput | None = None) -> "MemWeaveClient":
         """Own a local ASGI lifespan. Use as a context manager or explicitly close."""
         from .api.app import create_app
@@ -411,12 +412,18 @@ class MemWeaveClient:
             raise ValueError("Choose a dedicated SQLite database")
         if local_preset not in {"", "local-fast", "local-hybrid"}:
             raise ValueError("Embedded memory requires an offline preset")
+        overrides = {}
+        if local_hybrid_tail_backfill is not None:
+            if local_preset != "local-hybrid" or type(local_hybrid_tail_backfill) is not bool:
+                raise ValueError("Tail backfill requires local-hybrid and a boolean")
+            overrides["MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL"] = str(local_hybrid_tail_backfill)
         scope = _scope(default_scope if default_scope is not None else
                        dict(user_id="local-user", project_id="local", task_id="main",
                             session_id="python", agent_id="python"))
         config = Settings.from_mapping({
             "MEMWEAVE_MODE": "local", "MEMWEAVE_SQLITE_PATH": str(sqlite_path),
             "MEMWEAVE_LOCAL_PRESET": local_preset,
+            **overrides,
             **{"MEMWEAVE_DEFAULT_" + k.upper(): v for k, v in scope.items()},
         })
         app = create_app(config, start_worker=False)

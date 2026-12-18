@@ -1,6 +1,8 @@
 """Local-only selection after authority checks. No persistent query or identity state."""
 import math
 import re
+import asyncio
+from collections import Counter
 from statistics import median
 
 from memweave.llm import Reranker
@@ -41,6 +43,65 @@ def _conflicts(query, candidates):
     target, = targets
     return {id(item) for item in candidates if id(item) in people and people[id(item)] != target
             and not (_mentions(target, item.content) or _SHARED.search(item.content))}
+
+
+class SemanticTail:
+    """Request-local side channel. Only a successful whole-record fit consumes a slot."""
+
+    def __init__(self, query):
+        self.query = query
+        self.scores = {}
+
+    def collect(self, authorized):
+        # Retain lexical speakers as conflict witnesses, never as dense hits.
+        self.scores = {x.turn_id: x.dense_score for x in authorized if x.turn_id}
+
+    def _visible(self, repo, scope, before_seq, exclude):
+        from .budget import can_cite_source
+
+        with repo.read_snapshot():
+            rows = repo.get_visible_turns(scope, list(self.scores), before_seq=before_seq)
+            turns = {t.turn_id: t for t in rows
+                     if t.turn_id in self.scores and can_cite_source(t, scope)
+                     and t.turn_id not in exclude and t.content.strip()
+                     and (before_seq is None or t.turn_seq < before_seq)}
+            blocked = repo.inactive_source_turn_ids(scope, list(turns))
+            details = repo.evidence_details(scope, list(turns))
+            blocked.update(details.bindings)
+            blocked.update(c["turn_id"] for c in details.conflicts)
+            return [t for uid, t in turns.items() if uid not in blocked], details.sources
+
+    async def fill(self, repo, scope, existing, *, empty, room, admit, before_seq=None, exclude=()):
+        """Admit receives an authorized Turn and its metadata from the same snapshot."""
+        if not self.scores or room <= 0 or (not empty and room < 200):
+            return
+        rows, fields = await asyncio.to_thread(self._visible, repo, scope, before_seq, exclude)
+        conflicts = _conflicts(self.query, [*rows, *existing])
+        scores = [(self.scores[t.turn_id], t) for t in rows
+                  if id(t) not in conflicts and self.scores[t.turn_id] is not None
+                  and -1 <= self.scores[t.turn_id] <= 1
+                  and not re.search(r"\[turns?:", t.content, re.I)]
+        if len(scores) < 2:
+            return
+        scores.sort(key=lambda pair: pair[0], reverse=True)
+        center, top = median(s for s, _ in scores), scores[0][0]
+        margin, gap, slots = (.015, .025, 3) if empty else (.010, .040, 8)
+        seen = {x.turn_id for x in existing}
+        bodies = {" ".join(x.content.split()) for x in existing}
+        sessions = Counter()
+        for score, turn in scores:
+            if score < .80 or score - center < margin or top - score > gap:
+                break
+            body = " ".join(turn.content.split())
+            if turn.turn_id in seen or body in bodies or sessions[turn.session_id] >= 2:
+                continue
+            if admit(turn, fields.get(turn.turn_id, {})):
+                sessions[turn.session_id] += 1
+                bodies.add(body)
+                seen.add(turn.turn_id)
+                slots -= 1
+                if not slots:
+                    break
 
 
 def split_channels(items: list[Evidence], *, bge: bool = False, v2: bool = False, strong_ids=None):

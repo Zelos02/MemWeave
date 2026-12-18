@@ -92,6 +92,8 @@ def _retrieval(configured: dict) -> str:
             if str(configured.get("MEMWEAVE_" + flag, "")).strip().lower() in {"1", "true"}:
                 parts.append(flag.lower())
     if runtime_mode(configured) == "local":
+        if preset == "local-hybrid" and str(configured.get("MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL", "")).strip().lower() in {"true", "1"}:
+            parts.append("local_hybrid_tail_backfill")
         for flag in ("MCP_PAIRED_RENDER", "ADAPTIVE_HOP", "LOCAL_FUSION_V2", "EVIDENCE_DATES", "QUERY_HEAD_TAIL",
                      "EVIDENCE_WINDOW", "MCP_PAIR_PROTECT", "SESSION_DIVERSITY", "LOCAL_LISTWISE", "CHRONO_ORDER",
                      "OBSERVER_CONSOLIDATE", "DUAL_GRANULARITY", "ELASTIC_L3", "SESSION_NEIGHBORS",

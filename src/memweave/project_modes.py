@@ -1,5 +1,6 @@
 """Settings boundary for project stdio, generated registrations and the setup check."""
 from dataclasses import fields
+from collections.abc import Mapping
 import os
 
 from .config import Settings, _LOCAL_PRESETS, _OFFLINE_PRESETS
@@ -25,6 +26,10 @@ def environment(mode, preset, source=None):
     keys = [f"{group}_{part}" for group in groups for part in ("BASE_URL", "API_KEY", "MODEL", "THINKING")]
     if mode == "local" and preset not in ("", "local-fast"):
         keys.extend(("MEMWEAVE_LOCAL_EMBED_CACHE_DIR", "MEMWEAVE_LOCAL_EMBED_THREADS"))
+    # A restricted provider accessor only grants the required keys. Forward an
+    # optional override from a project environment without enumerating it.
+    if preset == "local-hybrid" and isinstance(source, Mapping) and "MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL" in source:
+        keys.append("MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL")
     for key in keys:
         if value := source.get(key):
             values[key] = value
@@ -78,7 +83,7 @@ def compatible(service, config):
     if config.local_embed:
         expected = {"preset=local-hybrid", "calibrated", "mcp_paired_render", "local_fusion_v2",
                     "evidence_dates", "query_head_tail", "evidence_window", "mcp_pair_protect",
-                    "session_diversity", "chrono_order", "evidence-v3", "packing-v08"}
+                    "session_diversity", "chrono_order", "evidence-v3", "packing-v08", "local_hybrid_tail_backfill"}
         parts = service.retrieval.split("+")
         if len(parts) != len(expected) or set(parts) != expected:
             return False

@@ -17,7 +17,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
 
 from memweave.agent.chat import state_change
-from memweave.api.provenance import describe
+from memweave.api.provenance import SourcedTurn, describe
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
 from memweave.core.citations import verify_clarification_sources
 from memweave.core.clarification import ClarificationEngine, build_version_chains
@@ -343,11 +343,33 @@ class MemoryTools:
         return {"candidates": candidates, "memories": memories, "turns": list(turns.values())}
 
     async def search_turns(self, args: TurnSearchArguments) -> dict:
-        packet = await self._search_turns(args)
-        return await describe(self.repo, self._scope(args), packet, args, mode=args.query_mode,
-                              as_of=args.as_of if args.query_mode == "as_of" else None)
+        tail = (self.memory.semantic_tail(args.query, args.query_mode)
+                if getattr(self.memory, "tail_backfill", False) else None)
+        packet = await self._search_turns(args, **({"semantic_tail": tail} if tail else {}))
+        scope = self._scope(args)
+        packet = await describe(self.repo, scope, packet, args, mode=args.query_mode,
+                                as_of=args.as_of if args.query_mode == "as_of" else None)
+        if tail is not None and len(packet["turns"]) < min(4, args.limit):
+            turns = packet["turns"]
+            budget = self.memory.hook_token_budget
 
-    async def _search_turns(self, args: TurnSearchArguments) -> dict:
+            def cost(items):
+                # Charge the complete serialized records, including IDs and provenance.
+                return self.count(json_text([t.model_dump(mode="json") for t in items]))
+
+            def admit(turn, fields):
+                if len(turns) >= min(4, args.limit) or len(turn.content) > 760:
+                    return False
+                extra = SourcedTurn(**turn.model_dump(), **fields, semantic_tail=True)
+                if cost([*turns, extra]) > budget:
+                    return False
+                turns.append(extra)
+                return True
+
+            await tail.fill(self.repo, scope, turns, empty=not turns, room=budget - cost(turns), admit=admit)
+        return packet
+
+    async def _search_turns(self, args: TurnSearchArguments, *, semantic_tail=None) -> dict:
         scope = self._scope(args)
         if getattr(self.memory, "query_head_tail", False):
             from memweave.core.local_evidence import hook_query
@@ -391,7 +413,7 @@ class MemoryTools:
             turns = await self._first_turns(scope, args, selector_trace=selector_trace)
             return {"turns": turns, "listwise": selector_trace}
         if hop is None:
-            return {"turns": await self._first_turns(scope, args)}
+            return {"turns": await self._first_turns(scope, args, semantic_tail=semantic_tail)}
         from memweave.core.local_hop import supplement
 
         args = args.model_copy(update={"limit": min(4, args.limit), "query": args.query[:600]})
@@ -413,9 +435,11 @@ class MemoryTools:
         excerpt = query_window(turn.content, query) if getattr(self.memory, "evidence_window", False) else turn.content[:760]
         return turn.model_copy(update={"content": excerpt})
 
-    async def _first_turns(self, scope, args, *, selector_trace=None):
+    async def _first_turns(self, scope, args, *, selector_trace=None, semantic_tail=None):
         if hasattr(self.memory, "search_hook_turns"):
             options = {"selector_trace": selector_trace} if selector_trace is not None else {}
+            if semantic_tail is not None:
+                options["semantic_tail"] = semantic_tail
             turns = await self.memory.search_hook_turns(scope, args, **options)
             return [self._hook_excerpt(t, args.query) for t in turns]
 
@@ -654,6 +678,10 @@ class MemoryTools:
                 queue = ContextQueue(elastic, neighbors, seeds)
                 protect = True
         queue_args = {"context_queue": queue} if queue else {}
+        tail = (self.memory.semantic_tail(args.query, mode)
+                if getattr(self.memory, "tail_backfill", False) else None)
+        if tail is not None:
+            queue_args["semantic_tail"] = tail
         if planned:
             candidates, selected, source_turns, pairs = await choose(
                 self.memory, scope, planned, mode, as_of, args.limit, selector_trace, paired=True, **queue_args,
@@ -976,7 +1004,7 @@ class MemoryTools:
             for turn in sorted(packed_turns.values(), key=lambda t: t.turn_seq)
         ]
 
-        return await describe(self.repo, scope, {
+        packet = await describe(self.repo, scope, {
             "query_mode": mode,
             "as_of": as_of,
             "token_budget": budget,
@@ -991,6 +1019,35 @@ class MemoryTools:
             "obsolete_filtered_count": obsolete_filtered,
             **hop_info,
         }, args, mode=mode, as_of=as_of, counter=self.count, fit=self._fit_text)
+        if tail is not None:
+            await self._append_semantic_tail(scope, tail, packet, dates)
+        return packet
+
+    async def _append_semantic_tail(self, scope, tail, packet, dates):
+        """Keep the final, warning-inclusive packet as a byte-for-byte prefix."""
+        from memweave.core.paired_render import sequence_tag
+
+        prefix = packet["context_markdown"]
+        heading = ("\n\n" if prefix else "") + "## Additional Evidence (L3, by relevance)"
+        budget = packet["token_budget"]
+        empty = not any(packet[k] for k in ("turns", "memories", "dossiers", "scenes"))
+
+        def admit(turn, fields):
+            text = packet["context_markdown"]
+            if text == prefix:
+                text += heading
+            text += f"\n- {sequence_tag(turn, dates)}[{turn.role}] {turn.content} [turn:{turn.turn_id}]"
+            cost = self.count(text)
+            if cost > budget:
+                return False
+            packet["turns"].append(SourcedTurn(**turn.model_dump(), **fields))
+            packet["citations"].append(dict(turn_id=turn.turn_id, turn_seq=turn.turn_seq,
+                                             session_id=turn.session_id, role=turn.role, snippet=turn.content[:200]))
+            packet.update(context_markdown=text, token_count=cost)
+            return True
+
+        await tail.fill(self.repo, scope, packet["turns"], empty=empty,
+                        room=budget - packet["token_count"], admit=admit)
 
     async def analyze_context_relations(self, args: ContextRelationsArguments) -> dict:
         scope = self._scope(args)

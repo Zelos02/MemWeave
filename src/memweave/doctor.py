@@ -155,7 +155,8 @@ def inspect_settings(env_file=None, db_path=None):
         return "preset:" + cfg.local_preset if key in expanded else "default"
 
     settings = {}
-    for name in _FIELDS:
+    extra = ["local_hybrid_tail_backfill"] if cfg.local_preset == "local-hybrid" else []
+    for name in (*_FIELDS, *extra):
         value = getattr(cfg, name)
         if name == "local_embed_model" and value not in (local_embed.DEFAULT_MODEL, local_embed.BGE_MODEL):
             value = "[custom model]"

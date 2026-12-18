@@ -202,6 +202,7 @@ def hook_evidence(turns: list[dict], *, structured: bool = False, dates: bool = 
                   window: bool = False, query: str = "", chrono_order: bool = False) -> list[dict]:
     evidence = []
     order = {}
+    tail = []
     for turn in turns[:4]:
         content = turn["content"]
         row = {"source_turn_id": turn["turn_id"], "excerpt": query_window(content, query) if window else content[:760]}
@@ -217,18 +218,24 @@ def hook_evidence(turns: list[dict], *, structured: bool = False, dates: bool = 
             row.update(session_id=session, turn_seq=turn["turn_seq"], role=turn["role"])
             if dates and (day := record_day(turn.get("created_at"))):
                 row["date"] = day
-        evidence.append(row)
+        (tail if turn.get("semantic_tail") else evidence).append(row)
     if structured and chrono_order:
         keys = {t["turn_id"]: chronological_key(t.get("created_at"), t["turn_seq"]) for t in turns[:4]}
         evidence.sort(key=lambda row: keys[row["source_turn_id"]])
     elif structured:
         evidence.sort(key=lambda row: (order[row["session_id"]], row["turn_seq"]))
+    if tail:
+        for row in tail:
+            row["semantic_tail"] = True
+        evidence.extend(tail)
     return evidence
 
 
 def evidence_context(evidence: list[dict], *, chrono_order: bool = False) -> dict:
     packet = {"evidence": evidence}
-    if chrono_order and len({row["turn_seq"] for row in evidence if "turn_seq" in row}) > 1:
+    if any(row.get("semantic_tail") for row in evidence):
+        packet = {"hint": "Additional semantic_tail records follow in relevance order. Check dates and sequence.", **packet}
+    elif chrono_order and len({row["turn_seq"] for row in evidence if "turn_seq" in row}) > 1:
         packet = {"hint": CHRONO_HINT, **packet}
     elif len({row["date"] for row in evidence if "date" in row}) > 1:
         packet = {"hint": DATE_HINT, **packet}

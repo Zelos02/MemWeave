@@ -972,6 +972,7 @@ class MemoryService:
         expansion: QueryExpansionTelemetry | None = None,
         scenes_out: list[SessionScene] | None = None,
         selector_trace: dict | None = None, turns_only: bool = False, context_queue=None,
+        semantic_tail=None,
     ) -> tuple[list[Evidence], list[Memory | Turn | EpisodeMatch], dict[str, Turn], dict[str, Turn]]:
         """Retrieve the joint ranking and L3 shortlist, optionally collecting neighbor turns and batched scenes."""
         validate_snapshot(mode, as_of)
@@ -1065,6 +1066,9 @@ class MemoryService:
         if fusion:
             from .local_fusion import split_channels
 
+            if (semantic_tail is not None and getattr(self, "tail_backfill", False)
+                    and mode == "current" and as_of is None):
+                semantic_tail.collect(turns)
             strong_ids = set()
             memories, extra_memories = split_channels(memories, bge=fusion.bge, v2=fusion.v2, strong_ids=strong_ids)
             turns, extra_turns = split_channels(turns, bge=fusion.bge, v2=fusion.v2, strong_ids=strong_ids)
