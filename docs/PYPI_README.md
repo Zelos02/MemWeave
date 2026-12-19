@@ -8,7 +8,8 @@ Tired of coding agents reverting to superseded plans after you open a new sessio
 
 ## Why Developers Pick MemWeave
 
-- **Coding agents stay aligned across IDEs**: Share one isolated project store across Codex, Antigravity, Cursor, and Claude Code. Superseded choices stay hidden in `current` view, and changed files surface `NEEDS_REVERIFY`.
+- **Coding agents stay aligned across IDEs & harnesses**: Share one isolated project store across Codex, Antigravity, Cursor, Claude Code, WorkBuddy, and DeepSeek Harness (`dsh`, snippet-only YAML). Superseded choices stay hidden in `current` view, and changed files surface `NEEDS_REVERIFY`.
+- **Automatic memory loop (`memweave hook` & `--with-automation`)**: Built-in `memweave hook session-start`, `stop`, and `git-status` run zero-clone, zero-port over the shared SQLite ledger (WAL-safe read-only recall with `NEEDS_REVERIFY` alerts, strict structured `memweave-checkpoint` idempotent writes, and secret guards). Add `--with-automation` (or opt in during `memweave setup`) to generate standalone client rules and non-destructive JSON hooks without touching existing `CLAUDE.md` or `AGENTS.md`.
 - **Long conversations stay verifiable**: Every turn is stored verbatim. Jump from any recalled fact straight back to the original wording or replay any earlier point in time with `as_of`.
 - **Read-only live-DB Studio (`memweave studio`)**: Inspect active decisions, real Git `NEEDS_REVERIFY` status, slot version chains, `as_of` conversation history, dossiers/scenes, and `data_egress` in your browser over loopback with zero write-lock contention and one-click redacted Markdown/JSON export.
 - **Offline by default, transparent on egress**: Run local BM25 or local CPU E5 semantic search (`local-hybrid`, with monotonic empty-context rescue and unused-budget semantic backfill in v0.12.1) at zero API cost. Inspect `data_egress` before enabling any cloud preset.

@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.13.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.13.1-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -33,7 +33,7 @@
 
 | Which track are you here for? | One line to start | What you get immediately |
 | :--- | :--- | :--- |
-| **Track A · Coding Agents**<br>Codex · Antigravity · Cursor · Claude Code | `uv tool install "memweave-ai[local-embed]"` | **[Connect my coding agent ↓](#track-a--project-memory-for-coding-agents)**<br>Shared IDE decisions · 0% stale pollution · Code drift alerts |
+| **Track A · Coding Agents**<br>Codex · Antigravity · Cursor · Claude Code · WorkBuddy · DeepSeek Harness | `uv tool install "memweave-ai[local-embed]"` | **[Connect my coding agent ↓](#track-a--project-memory-for-coding-agents)**<br>Shared IDE decisions · Auto memory loop · Code drift alerts |
 | **Track B · Chatbots & Custom Agents**<br>Long-horizon chat · Python SDK · Browser Studio | `pip install "memweave-ai[local-embed]"` | **[Connect my chat app or agent ↓](#track-b--long-conversation-memory-for-chatbots-and-agents)**<br>3-line local SQLite · Verbatim proof · `as_of` time travel |
 
 ![Coral to Jade decision correction, concurrency guard and as_of audit](docs/assets/workflow_correction_en.png)
@@ -99,7 +99,7 @@ memweave setup --project .
 
 1. **Install the CLI**: The PyPI distribution is **`memweave-ai`** (the CLI command and Python import remain `memweave`). Prefer pip? Run `pip install "memweave-ai[local-embed]"` in a dedicated virtual environment. If `memweave` isn't found yet, run `uv tool update-shell` and reopen your terminal.
 2. **Optional E5 model**: Line 2 prompts before downloading about **135 MB** with SHA-256 verification. Skip it for zero-model keyword search (`--preset local-fast`).
-3. **Preview, then apply**: Line 3 only previews changes. Review `data_egress`, then run `memweave setup --project . --apply` for **Codex ↔ Antigravity** (add `--clients cursor` to both lines for **Cursor** alone). Reload your IDE and enable MemWeave.
+3. **Preview, then apply**: Line 3 only previews changes. Review `data_egress`, then run `memweave setup --project . --apply` for **Codex ↔ Antigravity** (for **Cursor**, **Claude Code**, **WorkBuddy**, or **DeepSeek Harness**, pass `--clients cursor`, `claude-code`, `workbuddy`, or `deepseek-harness`; add `--with-automation` to also generate standalone rules and zero-port `SessionStart`/`Stop` hooks). Reload your IDE and enable MemWeave.
 
 > **Prefer a one-off `uvx` launch without installing?** Point your MCP client at `uvx --from memweave-ai memweave-mcp --project .` (BM25), or `uvx --from "memweave-ai[local-embed]" memweave-mcp --project . --preset local-hybrid` once E5 is cached (requires `uvx` on your IDE's `PATH`).
 
@@ -141,6 +141,9 @@ Send these three prompts in order inside the same project (**note the timestamp 
 | :--- | :--- |
 | Open read-only live-DB Studio in your browser | `memweave studio` |
 | Audit active decisions & code anchors (`OK` / `NEEDS_REVERIFY` / `UNKNOWN`) | `memweave decisions --project . --verify` |
+| Check stale decisions / print non-destructive Git hook snippet | `memweave hook git-status --stale-only` / `--snippet` |
+| Preview MCP + standalone rules + lifecycle hooks together | `memweave init . --clients claude-code,cursor,workbuddy --with-automation` |
+| Print DeepSeek Harness (`dsh`) YAML patch (snippet-only, never edits `$DSH_HOME`) | `memweave init . --clients deepseek-harness` |
 | Read-only pre-flight audit of settings, caches & egress | `memweave doctor` |
 | Check local model cache & dependencies | `memweave model status` |
 | Download offline E5 (~135 MB) or BGE-M3 (~585 MB) | `memweave model download e5` / `memweave model download bge` |
@@ -285,10 +288,12 @@ Attach MemWeave to your editor via standard MCP (`POST /mcp` and `memweave-mcp` 
 
 | Client / Surface | Integration | Guide |
 | :--- | :--- | :--- |
-| **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated DB + Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
-| **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
-| **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.13.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated DB + built-in `memweave hook` (`.codex/hooks.json`) + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
+| **Claude Code** | `memweave init --clients claude-code --with-automation`: `.mcp.json` + `.claude/settings.local.json` hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
+| **Cursor** | `.cursor/mcp.json` + standalone `.cursor/rules/memweave.mdc` (`alwaysApply` cross-session workflow) | [integrations/cursor/README.md](integrations/cursor/README.md) |
+| **Antigravity** | Plugin `v0.13.1` · Project stdio with `memweave init` + `.agents/rules/memweave.md` shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **WorkBuddy** | `memweave init --clients workbuddy --with-rules`: `.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
+| **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`: snippet-only `@deepseek-ai/dsh-mcp-client` YAML patch (never edits `$DSH_HOME`) | — |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 <details>
@@ -314,7 +319,7 @@ Attach MemWeave to your editor via standard MCP (`POST /mcp` and `memweave-mcp` 
 
 ## Historical Benchmarks and Real Cost
 
-> No cherry-picking, no hidden bills: the deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.13.0` focused on local hardening, offline retrieval, visual auditing, and packaging without rerunning cloud QA).
+> No cherry-picking, no hidden bills: the deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.13.1` focused on local hardening, offline retrieval, visual auditing, automatic lifecycle loops, and packaging without rerunning cloud QA).
 
 ### 1. Coding-Agent Decision & Anti-Contamination Benchmark (Ext-2a / Ext-2b · ¥0 Offline Reproducible)
 
@@ -362,7 +367,7 @@ Across 5 isolated multi-commit real Git sandbox repositories (`Ext-2a` frozen te
 | **Single-Host Warm Latency** | CPU E5 hybrid + offline cognitive retrieval on 10k turns: Auto **`52.2 ms`**, MCP **`84.6 ms`** P95; a separate synthetic SQLite benchmark (3,600 active slots, 2,100 historical versions) hit **`43.8 ms`** P95 for prior-slot selection. Single-host figures only—**not a concurrent QPS SLA**. |
 | **Zero-Key Onboarding Timing** | `v0.10.0` measurement in an isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live SDK round-trip took **`19.934 s`** (0 egress). |
 | **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Built first for a trusted local machine with an isolated project DB—keep unauthenticated ports private (see [SECURITY.md](SECURITY.md)). |
-| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license/version checks, and Docker PostgreSQL 16 + `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests (61 explicit `postgres` cases); by `v0.13.0` both suites reached `1,531/1,531` tests, with all `648/648` default BM25 outputs byte-identical. |
+| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license/version checks, and Docker PostgreSQL 16 + `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests (61 explicit `postgres` cases); by `v0.13.1` both suites reached `1,608/1,608` tests with zero changes to core retrieval/storage modules and `200/200` byte-identical deterministic BM25 outputs. |
 
 ---
 

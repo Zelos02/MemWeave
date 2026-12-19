@@ -1,5 +1,17 @@
 # 更新记录
 
+## [0.13.1] - 2026-12-19
+
+- **内置生命周期 Hook 引擎（`memweave hook`）**：新增 `memweave hook session-start`、`memweave hook stop` 与 `memweave hook git-status`（支持 `--stale-only` 与 `--snippet`），免克隆源码、免另开 HTTP 端口，直接与 MCP / `memweave studio` 共用 `project_scope()` 本地账本：
+  - `session-start` 缺库绝不建库，复用只读内存 WAL 快照（与活跃 IDE 零写锁冲突、不触碰 `-shm`），自动将活跃决策与真实 Git `NEEDS_REVERIFY` 失鲜警告置顶注入，异常全链路 fail-open；
+  - `stop` 坚持严格结构化零噪音，仅解析回复末尾合法 `memweave-checkpoint` 块，标为 `assistant_checkpoint` 并按确定性 `external_event_id` 幂等落盘，内置 NFKC 密钥与私有路径拦截守卫；
+  - `git-status` 严格只读核验代码锚点，加 `--snippet` 输出非破坏式 `.git/hooks/post-commit` / `post-checkout` 提醒片段，绝不自动覆盖用户 Git 钩子。
+- **多 Harness 一等接入矩阵**：在原有 `codex` / `antigravity` / `cursor` / `generic` 基础上新增 **`claude-code`**（项目根 `.mcp.json`）、**`workbuddy`**（`.workbuddy/mcp.json`）与 **`deepseek-harness`**（别名 `dsh`，严格 `snippet_only` 输出 `@deepseek-ai/dsh-mcp-client` YAML 补丁块，绝不越界写入 `$DSH_HOME`）。
+- **自动记忆闭环安装（`--with-rules` / `--with-hooks` / `--with-automation`）**：
+  - `memweave init` 默认保持纯 MCP 零破坏，显式启用新开关后可预览并原子写入独立规则文件（`.cursor/rules/memweave.mdc`、`.claude/rules/memweave.md`、`.workbuddy/rules/memweave.md`、`.agents/rules/memweave.md`）与非破坏式 JSON Hook 合并（`.claude/settings.local.json`、`.codex/hooks.json`），交互式 `memweave setup` 默认推荐勾选；
+  - 规则模板按客户端能力分层：仅启用 `Stop` Hook 的端引导末尾附 `memweave-checkpoint`，纯 MCP 端引导直接调用 `memweave_ingest_agent_event`；无托管标记的用户手写规则绝不覆盖，亦不覆写已有 `CLAUDE.md` / `AGENTS.md`。
+- **验收口径**：四道强制探针 `206/206`（含 Windows 含空格中文路径空 PATH 真实子进程 Hook 实测）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `1,608/1,608`，基础环境 `1,589/1,608`（0 意外跳过）；58 份核心检索与存储文件逐字节零改动，公开确定性夹具 BM25 双路径 `200/200`（`2,590,860` 字节）逐字节一致；`sdist`/`wheel` 111 成员仓外实装详细冒烟 `32/32`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.13.0] - 2026-12-19
 
 - **真库双轨只读可视化控制台（`memweave studio`）**：新增 `memweave studio [--project DIR | --db-path PATH]` 命令（默认回环 `127.0.0.1:8765`，支持 `--port 0`、`--no-browser`、`--no-verify`），无需外部 CDN 或 Node 构建即可在浏览器直观审计真实项目库与聊天记忆库；保留原有无参 `memweave` 零配置演示台 100% 兼容。
