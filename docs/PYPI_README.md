@@ -10,6 +10,7 @@ Tired of coding agents reverting to superseded plans after you open a new sessio
 
 - **Coding agents stay aligned across IDEs**: Share one isolated project store across Codex, Antigravity, Cursor, and Claude Code. Superseded choices stay hidden in `current` view, and changed files surface `NEEDS_REVERIFY`.
 - **Long conversations stay verifiable**: Every turn is stored verbatim. Jump from any recalled fact straight back to the original wording or replay any earlier point in time with `as_of`.
+- **Read-only live-DB Studio (`memweave studio`)**: Inspect active decisions, real Git `NEEDS_REVERIFY` status, slot version chains, `as_of` conversation history, dossiers/scenes, and `data_egress` in your browser over loopback with zero write-lock contention and one-click redacted Markdown/JSON export.
 - **Offline by default, transparent on egress**: Run local BM25 or local CPU E5 semantic search (`local-hybrid`, with monotonic empty-context rescue and unused-budget semantic backfill in v0.12.1) at zero API cost. Inspect `data_egress` before enabling any cloud preset.
 
 ## Track A: Connect a Coding Agent in 3 Commands
@@ -53,7 +54,7 @@ To generate a portable `uvx` registration, preview `memweave setup --project . -
 
 ## Track B: Embed in Chatbots & Python Agents (3 Lines)
 
-No separate HTTP server required. Install `pip install "memweave-ai[local-embed]"` in your script's environment, or run `memweave` in a clean folder to explore **MemWeave Studio** in your browser:
+No separate HTTP server required. Install `pip install "memweave-ai[local-embed]"` in your script's environment, run `memweave studio --project .` to audit any real local SQLite store in your browser (strictly read-only), or run `memweave` in a clean folder for the zero-config demo:
 
 ```python
 from memweave import MemWeaveClient

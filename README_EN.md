@@ -4,11 +4,11 @@
 
 ### A Reliable Local Hard Drive for AI: Never Drift on Code Decisions, Never Hallucinate Long Chats
 
-**Share project decisions across IDEs · Flag stale code anchors (`NEEDS_REVERIFY`) · Trace every claim to `[turn:<uuid>]` · Time-travel with `as_of`**
+**Share project decisions across IDEs · Flag stale code anchors (`NEEDS_REVERIFY`) · Trace every claim to `[turn:<uuid>]` · Read-only live-DB `memweave studio`**
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.12.1-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.13.0-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -121,6 +121,7 @@ Run any of these from your target project root (activate your virtual environmen
 
 | Goal | Command |
 | :--- | :--- |
+| Open read-only live-DB Studio in your browser | `memweave studio` |
 | Inspect active decisions & stale code anchors | `memweave decisions --project . --verify` |
 | Read-only pre-flight audit of settings & egress | `memweave doctor` |
 | Check local model cache & dependencies | `memweave model status` |
@@ -158,12 +159,13 @@ Run any of these from your target project root (activate your virtual environmen
 
 Building a **conversational assistant, personal agent, or Python workflow**—or just want to test long-horizon memory visually before touching an IDE? Start directly on Track B:
 
-### 1. Try It Visually in Your Browser: MemWeave Studio
+### 1. Visual White-Box Console: Live-DB `memweave studio` & Zero-Config Demo
 
-Run `memweave` in any clean folder and open [MemWeave Studio](http://127.0.0.1:8000/) (starts in zero-config `fake` demo mode without touching project databases). With zero API keys, you can watch:
-- Multi-turn conversations appended verbatim to `turns`;
-- Corrections creating new slot versions while stale concurrent writes are blocked with `REJECTED_STALE`;
-- Entity dossiers, cross-session scenes, and `as_of` point-in-time history working side by side.
+- **Inspect your real project or chat database (recommended, strictly read-only)**: Run `memweave studio` from your project root (or `memweave studio --db-path your.sqlite3`). It binds strictly to loopback `127.0.0.1:8765`, opens your browser automatically (`--no-browser`, `--no-verify`, `--port 0` supported), and replays committed WAL prefixes in memory—**zero write-lock contention with active IDEs, zero database mutations, strict same-origin/CSP anti-exfiltration headers**:
+  - **Decisions & Code Staleness Board**: Live `NEEDS_REVERIFY`/`OK`/`UNKNOWN` badges, slot version chains (including `REJECTED_STALE` audits), verbatim turn drawer, and one-click verification prompt copy for your IDE;
+  - **Long-Conversation `as_of` Replay & Knowledge**: Auto-discovered tasks/sessions, point-in-time `as_of` snapshots with zero future leakage, full-turn search, `entity_dossiers`, and `session_scenes`;
+  - **Doctor & Redacted Export**: Built-in `data_egress` privacy audit + one-click redacted Markdown/JSON audit export, with ZH/EN toggle and optional 3-second auto-refresh.
+- **Zero-config interactive sandbox**: Run `memweave` in any clean folder and open [MemWeave Studio](http://127.0.0.1:8000/) (starts in `fake` demo mode without touching real databases).
 
 ### 2. Embed Local Memory in 3 Lines of Python (No HTTP Port)
 
@@ -281,7 +283,7 @@ Attach MemWeave to the editor you already love via standard MCP (`POST /mcp` and
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated project DB + resilient Stop hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | Native MCP (HTTP / stdio) + project memory instructions | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP configuration + cross-session recall workflow | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.12.1` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.13.0` · Project stdio with `memweave init` and shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI docs](http://127.0.0.1:8000/docs), supporting MCP protocol dates `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`.
@@ -309,7 +311,7 @@ The server also serves [MemWeave Studio](http://127.0.0.1:8000/) and [OpenAPI do
 
 ## Historical Benchmarks and Real Cost
 
-> No cherry-picking, no hidden bills. The deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.12.1` focused on local hardening, offline retrieval, and packaging without rerunning cloud QA).
+> No cherry-picking, no hidden bills. The deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.13.0` focused on local hardening, offline retrieval, visual auditing, and packaging without rerunning cloud QA).
 
 ### 1. Coding-Agent Decision & Anti-Contamination Benchmark (Ext-2a / Ext-2b · ¥0 Offline Reproducible)
 

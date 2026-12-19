@@ -4,11 +4,11 @@
 
 ### 给 AI 装一块“靠谱的本地硬盘”：写代码不翻旧账，长对话不失忆
 
-**跨 IDE 共享项目决策 · 代码一改自动标 `NEEDS_REVERIFY` · 每条结论直溯原话 `[turn:<uuid>]` · 随时 `as_of` 回到过去**
+**跨 IDE 共享项目决策 · 代码一改自动标 `NEEDS_REVERIFY` · 每条结论直溯原话 `[turn:<uuid>]` · 真库只读白盒控制台 `memweave studio`**
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.12.1-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.13.0-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -121,6 +121,7 @@ bash scripts/install.sh
 
 | 你想做什么 | 一行命令 |
 | :--- | :--- |
+| 在浏览器打开真库只读白盒控制台（决策失鲜 + 回放 + 导出） | `memweave studio` |
 | 查看 AI 记了哪些决策 & 代码是否过期 | `memweave decisions --project . --verify` |
 | 只读体检配置来源与数据外发 | `memweave doctor` |
 | 查看本地模型缓存与依赖状态 | `memweave model status` |
@@ -158,12 +159,12 @@ bash scripts/install.sh
 
 如果你不是在配 IDE，而是想**在浏览器里亲手玩长对话记忆**，或者给自己的**聊天机器人 / 个人 Agent / 自动化脚本**接一个靠谱、可溯源的记忆底座，直接走下面这三条捷径：
 
-### 1. 浏览器零配置体验：打开 MemWeave Studio
+### 1. 浏览器双轨可视化：真库控制台 `memweave studio` 与零配置演示台
 
-在任意干净目录跑一行 `memweave`，浏览器打开 [MemWeave Studio](http://127.0.0.1:8000/)（默认进入零配置 `fake` 演示模式，与你的业务项目库完全隔离）——无需配任何 API Key，就能亲眼看到：
-- 连续多轮对话如何被只追加写入原话表 `turns`；
-- 信息更正后旧版本如何被冻结、新版本如何生效，以及并发旧写如何被 `REJECTED_STALE` 拦下；
-- 实体档案、跨会话主题场景与 `as_of` 时间线回放怎样协同工作。
+- **直连真实项目 / 聊天库（推荐，严格物理只读）**：在项目根目录运行 `memweave studio`（或用 `memweave studio --db-path your.sqlite3` 指定任意库），默认仅监听本机回环 `127.0.0.1:8765` 并自动打开浏览器（支持 `--no-browser`、`--no-verify`、`--port 0`）。
+  - **与正在干活的 IDE 零写锁冲突**：内存重放已提交 WAL 前缀，绝不修改数据库、缺库不偷建空库，且内置严格同源/CSP 防跨站偷读；
+  - **三大视图一目了然**：① **编程决策与代码失鲜看板**（`NEEDS_REVERIFY`/`OK`/`UNKNOWN` 状态灯、版本演化链与一键复制核验提示词）；② **长对话时光回放与知识档案**（`as_of` 零未来泄露回放、原话流检索、`entity_dossiers` 实体档案与 `session_scenes` 主题场景）；③ **隐私体检与脱敏导出**（`doctor` 外发清单 + 一键下载脱敏 Markdown / JSON 审计报告），顶栏支持中/英切换与可选 3 秒自动刷新。
+- **零配置先试玩演示库**：在任意干净目录直接跑一行 `memweave`，打开 [MemWeave Studio](http://127.0.0.1:8000/)（默认 `fake` 演示模式，与真实项目库完全隔离），无需 API Key 即可亲手试玩版本更正、并发拦截与时间线回放。
 
 ### 2. 三行 Python 嵌进自己的 Agent（零 HTTP 端口）
 
@@ -281,7 +282,7 @@ MemWeave 把**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 一键启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 项目隔离库 + Stop 断点续传 Hook + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | 原生 MCP（HTTP / stdio）接入与项目记忆指令模板 | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | MCP 工具配置与跨会话任务回查规则 | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.12.1` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.13.0` · `memweave init` 项目级 stdio 接入，共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
 
 服务同时暴露 [MemWeave Studio](http://127.0.0.1:8000/) 与 [OpenAPI 文档](http://127.0.0.1:8000/docs)，兼容 MCP 协议日期版本 `2026-07-28`、`2025-11-25`、`2025-06-18`、`2025-03-26` 与 `2024-11-05`。
@@ -309,7 +310,7 @@ MemWeave 把**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板，所有基准均可溯源复核：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测数据来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.12.1` 专注本地工程、离线检索与分发，未重跑云端问答）。
+> 我们不刷榜、不藏短板，所有基准均可溯源复核：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测数据来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.0` 专注本地工程、离线检索、可视化审计与分发，未重跑云端问答）。
 
 ### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
 
