@@ -119,6 +119,26 @@ def smoke(version, work, *, detailed=False):
     for name in ("console.html", "console.css", "console.js"):
         extra.append(check(root.joinpath("web", name).read_bytes().strip(), "web/" + name))
     extra.extend(studio(work, version))
+    help_text = run("memweave", "hook", "--help")
+    extra.append(check(all(x in help_text for x in (b"session-start", b"stop", b"git-status")), "hook --help"))
+    empty = work / "hook-home"
+    previous = os.environ["MEMWEAVE_PROJECT_HOME"]
+    before = set(work.rglob("*"))
+    try:
+        os.environ["MEMWEAVE_PROJECT_HOME"] = str(empty)
+        status = json.loads(run("memweave", "hook", "git-status", "--json"))
+        extra.append(check(status["exists"] is False and status["counts"]["total"] == 0 and not empty.exists()
+                           and set(work.rglob("*")) == before, "hook git-status missing database"))
+        preview = json.loads(run("memweave", "init", ".", "--clients", "claude-code,workbuddy,deepseek-harness",
+                                 "--with-automation", "--json"))
+        clients = preview["clients"]
+        extra.append(check(not preview["apply"] and clients["claude-code"]["file"] == ".mcp.json"
+                           and clients["workbuddy"]["file"] == ".workbuddy/mcp.json"
+                           and clients["deepseek-harness"]["action"] == "snippet_only"
+                           and preview["automation"]["claude-code"]["hooks"]["changed"]
+                           and set(work.rglob("*")) == before, "multi-harness preview"))
+    finally:
+        os.environ["MEMWEAVE_PROJECT_HOME"] = previous
     if detailed:
         yield from extra
 

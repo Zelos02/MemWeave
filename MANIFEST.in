@@ -13,7 +13,9 @@ include src/memweave/api/demo.py
 include src/memweave/api/mcp_server.py
 include src/memweave/api/provenance.py
 include src/memweave/api/studio_console.py
+include src/memweave/cli_automation.py
 include src/memweave/cli_decisions.py
+include src/memweave/cli_hook.py
 include src/memweave/cli_init.py
 include src/memweave/cli_model.py
 include src/memweave/cli_setup.py
