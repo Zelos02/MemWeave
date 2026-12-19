@@ -1,5 +1,7 @@
 """Run with the installed venv's Python -I -B, outside the source tree."""
 from contextlib import chdir
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
 from importlib import metadata, resources
 import json
 import os
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+from urllib.parse import urlsplit
 
 READ_ONLY = """
 import os, runpy, sys
@@ -27,7 +30,42 @@ def check(ok, label):
     return label
 
 
-def smoke(version, work):
+def studio(work, version):
+    path = work / "sdk.sqlite3"
+    before = {p.name: p.read_bytes() for p in work.glob("sdk.sqlite3*")}
+    cmd = [sys.executable, "-I", "-B", "-m", "memweave", "studio", "--db-path", str(path),
+           "--port", "0", "--no-browser"]
+    with ThreadPoolExecutor(1) as pool, subprocess.Popen(
+        cmd, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as child:
+        try:
+            line = pool.submit(child.stdout.readline).result(timeout=45)
+            url = urlsplit(line.decode("ascii").split()[-1])
+            yield check(url.hostname == "127.0.0.1" and url.port, "Studio loopback")
+            for route in ("/", "/assets/console.js", "/assets/console.css", "/api/studio/overview",
+                          "/api/studio/decisions"):
+                conn = HTTPConnection(url.hostname, url.port, timeout=15)
+                try:
+                    conn.request("GET", route)
+                    reply = conn.getresponse()
+                    body = reply.read()
+                    valid = reply.status == 200 and body and reply.getheader("Cache-Control") == "no-store"
+                    if route.endswith("overview"):
+                        info = json.loads(body)
+                        valid = valid and info["version"] == version and info["read_only"] and info["counts"]["turns"] > 0
+                    if route.endswith("decisions"):
+                        valid = valid and json.loads(body)["decisions"][0]["slot_key"] == "pearl_build"
+                    yield check(valid, "Studio " + route)
+                finally:
+                    conn.close()
+        finally:
+            if child.poll() is None:
+                child.terminate()
+            child.wait(timeout=15)
+    yield check(before == {p.name: p.read_bytes() for p in work.glob("sdk.sqlite3*")}, "Studio files unchanged")
+
+
+def smoke(version, work, *, detailed=False):
     import memweave
 
     dist = metadata.distribution("memweave-ai")
@@ -75,6 +113,14 @@ def smoke(version, work):
         yield check(event["memory"]["version"] == 1, "SDK write")
         packet = client.recall_context(dict(scope, session_id="build"), "pearlmarker")
         yield check("Jade" in packet["context_markdown"] and packet["citations"], "SDK recall")
+    # Always run Studio. Preserve the original 18-label JSON contract for callers
+    # that do not request the expanded inventory.
+    extra = [check(b"--no-verify" in run("memweave", "studio", "--help"), "studio --help")]
+    for name in ("console.html", "console.css", "console.js"):
+        extra.append(check(root.joinpath("web", name).read_bytes().strip(), "web/" + name))
+    extra.extend(studio(work, version))
+    if detailed:
+        yield from extra
 
 
 if __name__ == "__main__":
@@ -87,5 +133,5 @@ if __name__ == "__main__":
                           PYTHONSAFEPATH="1", MEMWEAVE_PROJECT_HOME=str(work / "runtime"))
         # Windows cannot remove a process's current working directory.
         with chdir(work):
-            checks = list(smoke(sys.argv[1], work))
+            checks = list(smoke(sys.argv[1], work, detailed="--details" in sys.argv[2:]))
     print(json.dumps(checks))

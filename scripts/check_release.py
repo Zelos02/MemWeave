@@ -24,6 +24,7 @@ GITHUB = "https://github.com/Zelos02/MemWeave/blob/main/"
 RAW = "https://raw.githubusercontent.com/Zelos02/MemWeave/main/"
 SEMVER = r"(?:0|[1-9][0-9]*)"
 RESOURCES = {
+    "web/console.html", "web/console.css", "web/console.js",
     "storage/schema.sql", "storage/schema_pg.sql", "web/index.html", "web/studio.js",
     "web/styles.css", "web/dashboard.js", "profiles/academic.json", "profiles/campus_service.json",
     "profiles/coding.json", "profiles/general.json", "profiles/project_collab.json",
