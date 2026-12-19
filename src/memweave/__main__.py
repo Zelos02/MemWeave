@@ -7,13 +7,14 @@ import uvicorn
 
 
 def main():
-    from . import cli_model, project_modes
+    from . import cli_model, cli_studio, project_modes
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")
     cli_model.register(commands)
+    cli_studio.register(commands)
     doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
     doctor.add_argument("--json", action="store_true", dest="as_json")
     doctor.add_argument("--env-file", type=Path)
@@ -43,6 +44,8 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.command == "studio":
+        return cli_studio.run(args)
     if args.command == "model":
         return cli_model.run(args)
     if args.command == "setup":

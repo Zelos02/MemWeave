@@ -1,0 +1,69 @@
+"""Run Studio on a pre-bound numeric loopback socket, without starting the demo runtime."""
+import socket
+import sqlite3
+import sys
+import webbrowser
+
+import uvicorn
+
+
+def register(commands):
+    parser = commands.add_parser("studio", allow_abbrev=False,
+                                 help="Browse a local project database in the read-only Studio console")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--project", metavar="DIR", help="Project folder (default: current directory)")
+    source.add_argument("--db-path", metavar="PATH", help="Existing local SQLite file, without Git checks")
+    parser.add_argument("--host", dest="studio_host", choices=("127.0.0.1", "::1"), help="Numeric loopback only")
+    parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765, use 0 for automatic)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
+    parser.add_argument("--no-verify", action="store_true", help="Disable read-only Git anchor checks")
+
+
+def run(args):
+    from .api.studio_console import create_app
+    from .project_runtime import project_database
+    from .studio_readonly import Reader, checked_path, snapshot
+
+    host = args.studio_host or args.host
+    if host not in ("127.0.0.1", "::1") or args.host not in ("127.0.0.1", "::1") or not 0 <= args.port <= 65535:
+        print("Use numeric loopback and a port between 0 and 65535.", file=sys.stderr)
+        return 2
+    try:
+        root = checked_path(args.project or ".") if args.db_path is None else None
+        if root is not None and not root.is_dir():
+            raise ValueError
+        path = checked_path(project_database(root) if root else args.db_path)
+        with snapshot(path) as db:
+            Reader(db, {})
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, TypeError, OverflowError):
+        print("Cannot read a complete local MemWeave database. Check the database and WAL, "
+              "run memweave setup --project . or use memweave for the demo.", file=sys.stderr)
+        return 2
+    ipv6 = host == "::1"
+    try:
+        with socket.socket(socket.AF_INET6 if ipv6 else socket.AF_INET, socket.SOCK_STREAM) as sock:
+            if ipv6:
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.bind((host, args.port))
+            port = sock.getsockname()[1]
+            app = create_app(path, root=root, verify=not args.no_verify and root is not None, port=port)
+            url = f"http://{'[::1]' if ipv6 else host}:{port}/"
+            config = uvicorn.Config(app, host=host, port=port, proxy_headers=False, server_header=False,
+                                    ws="none", http="h11", access_log=False, log_level="critical",
+                                    lifespan="off", timeout_keep_alive=3)
+            sock.listen(64)
+            print(f"MemWeave Studio (read-only) {url}", flush=True)
+            if not args.no_browser and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty():
+                try:
+                    webbrowser.open(url, new=2)
+                except (OSError, webbrowser.Error):
+                    pass
+            uvicorn.Server(config).run(sockets=[sock])
+    except KeyboardInterrupt:
+        return 0
+    except OSError:
+        print("Cannot start Studio. Check that the selected loopback port is available.", file=sys.stderr)
+        return 2
+    return 0

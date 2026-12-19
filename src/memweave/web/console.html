@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>MemWeave Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/console.css">
+  <script type="module" src="/assets/console.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap head">
+      <div class="brand">
+        <svg viewBox="0 0 38 38" aria-hidden="true">
+          <rect x="0" y="0" width="38" height="38" rx="11" fill="#173f70"/>
+          <path d="M8 26V12l11 11 11-11v14" stroke="#5be0d2" fill="none" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round"/>
+          <path d="m8 20 6 6 10-14 6 6" stroke="white" fill="none" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <div><strong>MemWeave <span>Studio</span></strong><small id="database"></small></div>
+        <span class="badge safe" id="readonly"></span>
+      </div>
+      <div class="tools">
+        <label class="task"><span data-label="task"></span><select id="task"></select></label>
+        <button id="reload" type="button"></button>
+        <button id="auto" class="quiet" role="switch" aria-checked="false" type="button"></button>
+        <button id="lang" class="quiet" type="button"></button>
+      </div>
+    </div>
+    <nav class="wrap" id="tabs"></nav>
+  </header>
+  <main class="wrap">
+    <div class="heading"><div><h1 id="title"></h1><p id="subtitle"></p></div><span class="badge" id="state"></span></div>
+    <div id="stats" class="stats"></div>
+    <div id="controls"></div>
+    <div role="status" id="notice"></div>
+    <section id="results" aria-labelledby="title"></section>
+    <div class="pager" id="pager"></div>
+  </main>
+  <dialog id="drawer" aria-labelledby="drawerTitle">
+    <div class="sheet"><h2 id="drawerTitle"></h2><button id="close" type="button"></button></div>
+    <div id="detail"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

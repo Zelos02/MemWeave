@@ -1,0 +1,661 @@
+const I18N = {
+  "zh": {
+    "task": "任务",
+    "readonly": "严格只读",
+    "refresh": "刷新快照",
+    "auto": "自动刷新",
+    "autoHint": "每 3 秒检查一次数据库指纹",
+    "decisions": "编程决策",
+    "timeline": "对话与知识",
+    "doctor": "隐私与导出",
+    "tabs": "工作区",
+    "close": "关闭",
+    "lang": "切换为英文",
+    "decisionTitle": "决策与代码核验",
+    "timelineTitle": "长对话与知识档案",
+    "doctorTitle": "隐私体检与审计导出",
+    "decisionIntro": "检查当前约束与代码锚点，沿版本记录追溯决策依据。",
+    "timelineIntro": "按会话浏览原话，或回到某个时点检查当时生效的记忆。",
+    "doctorIntro": "本页只检查启动进程的公开选项和本地缓存，不读取项目密钥。",
+    "on": "已开启",
+    "off": "已关闭",
+    "gitOn": "Git 核验已开启",
+    "gitOff": "Git 核验已关闭",
+    "ALL": "全部",
+    "NEEDS_REVERIFY": "需要复核",
+    "OK": "核验通过",
+    "UNKNOWN": "证据不足",
+    "active_decisions": "活跃决策",
+    "turns": "原话总数",
+    "audits": "审计事件",
+    "rejected_stale": "拒绝陈旧写入",
+    "history": "历史版本",
+    "slotHint": "搜索槽位、决策或当前值",
+    "messageHint": "搜索记忆或原话",
+    "empty": "暂无匹配记录",
+    "emptyHelp": "可尝试切换任务或调整筛选条件。",
+    "noScope": "库中还没有任务",
+    "noSlot": "无槽位",
+    "copy": "复制核验提示词",
+    "copied": "核验提示词已复制",
+    "copyManually": "选择并手动复制",
+    "chain": "版本演化链",
+    "source": "查看原话",
+    "sourceNote": "本机逐字原话可能包含私密信息，请勿直接分享。",
+    "events": "写入审计",
+    "noCode": "无代码锚点",
+    "value": "当前值",
+    "time": "事件时间",
+    "from": "生效于",
+    "previous": "上一页",
+    "next": "下一页",
+    "more": "载入更多",
+    "now": "当前实时视图",
+    "past": "历史快照",
+    "asOf": "回放时点",
+    "sessions": "全部会话",
+    "session": "会话",
+    "replayNote": "只显示此时点及以前的原话和当时生效的记忆。当前知识摘要在回放期间隐藏。",
+    "memories": "生效记忆",
+    "messages": "原话流",
+    "entity_dossiers": "实体档案",
+    "session_scenes": "主题场景",
+    "noKnowledge": "还没有可用的离线巩固结果。",
+    "missing": "旧库缺少部分附表，相应信息可能为空。未执行迁移。",
+    "loading": "正在读取本地快照…",
+    "unavailable": "无法读取快照。请检查数据库和 WAL 是否完整，或稍后刷新。",
+    "notFound": "当前任务或时点没有这条原话。",
+    "egress": "数据外发范围",
+    "scopeNotice": "控制台全程在本机运行。以下为当前进程配置可能产生的外发，不代表其他助手的实际配置或发送记录。",
+    "offline": "当前配置未启用外发模块",
+    "invalid": "配置无法判定",
+    "models": "本地模型缓存",
+    "ready": "校验通过",
+    "absent": "缺失或校验未通过",
+    "config": "配置来源",
+    "mode": "模式",
+    "preset": "本地预设",
+    "env": "进程环境",
+    "default": "默认值",
+    "export": "下载脱敏审计报告",
+    "exportHint": "报告仅含匿名标识、时间、版本、计数和核验结果。不会导出原话、自由文本或路径。分享前仍请自行复核。",
+    "download": "下载",
+    "user_input": "用户输入",
+    "human_confirmed": "人工确认",
+    "tool_output": "工具输出",
+    "assistant_checkpoint": "助手记录",
+    "unknown": "来源未知",
+    "user": "用户",
+    "assistant": "助手",
+    "traces": "关联原话",
+    "chat": "提示词与上下文",
+    "embedding": "文档和查询",
+    "consolidation": "原话、摘要与记录",
+    "planner": "问题",
+    "listwise": "问题与候选片段",
+    "observer": "原话窗口与关联槽位",
+    "reflector": "事实与观察摘要",
+    "adaptive_hop": "问题与选定证据",
+    "rerank": "问题与候选文档"
+  },
+  "en": {
+    "task": "Task",
+    "readonly": "Read only",
+    "refresh": "Refresh",
+    "auto": "Auto-refresh",
+    "autoHint": "Check the database fingerprint every 3 seconds",
+    "decisions": "Decisions",
+    "timeline": "Conversations",
+    "doctor": "Privacy",
+    "tabs": "Workspace",
+    "close": "Close",
+    "lang": "Switch to Chinese",
+    "decisionTitle": "Decisions & code checks",
+    "timelineTitle": "Conversations & knowledge",
+    "doctorTitle": "Privacy & audit exports",
+    "decisionIntro": "Review active decisions, compare code anchors and follow each change back to its source.",
+    "timelineIntro": "Browse messages by session or inspect the memories in force at an earlier time.",
+    "doctorIntro": "This view checks public process settings and local caches without reading project secrets.",
+    "on": "On",
+    "off": "Off",
+    "gitOn": "Git checks on",
+    "gitOff": "Git checks off",
+    "ALL": "All",
+    "NEEDS_REVERIFY": "Recheck",
+    "OK": "Verified",
+    "UNKNOWN": "Unknown",
+    "active_decisions": "Active",
+    "turns": "Messages",
+    "audits": "Audit events",
+    "rejected_stale": "Stale writes rejected",
+    "history": "Past versions",
+    "slotHint": "Find a slot, decision or value",
+    "messageHint": "Search memories or messages",
+    "empty": "No matching records",
+    "emptyHelp": "Switch tasks or adjust the filters.",
+    "noScope": "No tasks yet",
+    "noSlot": "No slot",
+    "copy": "Copy review prompt",
+    "copied": "Review prompt copied",
+    "copyManually": "Select and copy manually",
+    "chain": "Version history",
+    "source": "View source",
+    "sourceNote": "Verbatim local messages may contain private data. Review before sharing.",
+    "events": "Write audit",
+    "noCode": "No code anchors",
+    "value": "Value",
+    "time": "Event time",
+    "from": "Effective",
+    "previous": "Previous",
+    "next": "Next",
+    "more": "More",
+    "now": "Live view",
+    "past": "Historical snapshot",
+    "asOf": "Replay time",
+    "sessions": "All sessions",
+    "session": "Session",
+    "replayNote": "Messages stop at this instant. Only memories in force then are shown. Current summaries are hidden.",
+    "memories": "Effective memories",
+    "messages": "Messages",
+    "entity_dossiers": "Entity dossiers",
+    "session_scenes": "MemScenes",
+    "noKnowledge": "No offline summaries are available yet.",
+    "missing": "Some optional tables are absent. No migrations were performed.",
+    "loading": "Reading local snapshot…",
+    "unavailable": "Snapshot unavailable. Check the database and WAL, or refresh later.",
+    "notFound": "This source is unavailable in the current task or snapshot.",
+    "egress": "Data egress",
+    "scopeNotice": "Studio stays on this device. This list describes potential egress for the current process settings, not other agents or past traffic.",
+    "offline": "No egress modules enabled",
+    "invalid": "Configuration unknown",
+    "models": "Local model caches",
+    "ready": "Validated",
+    "absent": "Absent or invalid",
+    "config": "Configuration",
+    "mode": "Mode",
+    "preset": "Local preset",
+    "env": "Process environment",
+    "default": "Default",
+    "export": "Download a redacted audit",
+    "exportHint": "Only pseudonyms, timestamps, versions, counts and verification results are exported. Messages, free text and paths are excluded. Review before sharing.",
+    "download": "Download",
+    "user_input": "User input",
+    "human_confirmed": "Confirmed",
+    "tool_output": "Tool output",
+    "assistant_checkpoint": "Assistant record",
+    "unknown": "Unknown source",
+    "user": "User",
+    "assistant": "Assistant",
+    "traces": "Source messages",
+    "chat": "Prompts and context",
+    "embedding": "Documents and queries",
+    "consolidation": "Messages, summaries and records",
+    "planner": "Questions",
+    "listwise": "Questions and candidate excerpts",
+    "observer": "Conversation windows and related slots",
+    "reflector": "Facts and summaries",
+    "adaptive_hop": "Questions and selected evidence",
+    "rerank": "Questions and candidates"
+  }
+};
+
+const $ = id => document.getElementById(id);
+const state = {
+  language: navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en",
+  tab: "decisions", scope: "", status: "ALL", session: "", time: "", auto: false,
+  q: "", page: 0, selection: null, fingerprint: "", database: "", loading: false
+};
+const icons = {
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+  refresh: "M20 9a8 8 0 1 0 0 6m0-11v5h-5",
+  decisions: "M6 8h12M6 13h12M6 18h7M4 3h16v18H4z",
+  timeline: "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+  doctor: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-5",
+  history: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
+  go: "M5 12h14m-6-6 6 6-6 6",
+  OK: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
+  NEEDS_REVERIFY: "M12 3 2 21h20zM12 10v4m0 3v.1",
+  UNKNOWN: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+  git: "M7 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 7v10m10-10a2 2 0 1 0 0-4 2 2 0 1 0 0 4M17 7q0 7-6 7t-4 3",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+  archive: "M3 4h18v4H3zM5 8v12h14V8m-9 4h4",
+  close: "M6 6l12 12M6 18 18 6"
+};
+const pageSize = 20;
+let generation = 0, drawerVersion = 0, debounce, toastTimer;
+const t = key => Object.hasOwn(I18N[state.language], key) ? I18N[state.language][key] : key;
+const date = value => value ? new Date(value).toLocaleString(state.language === "zh" ? "zh-CN" : "en-GB",
+  {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}) : "—";
+function node(tag, cls = "", text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = String(text);
+  return el;
+}
+function box(cls, ...items) {
+  const el = node("div", cls);
+  el.append(...items);
+  return el;
+}
+function icon(name) {
+  const ns = document.querySelector(".brand svg").namespaceURI;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "ico");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", icons[name] || icons.archive);
+  svg.append(path);
+  return svg;
+}
+function label(el, text, image) {
+  el.replaceChildren(...(image ? [icon(image)] : []), node("span", "", text));
+  return el;
+}
+function button(text, image, action, cls = "") {
+  const el = label(node("button", cls), text, image);
+  el.type = "button";
+  el.addEventListener("click", action);
+  return el;
+}
+function badge(text, tone = "", image) {
+  return label(node("span", "badge " + tone), text, image);
+}
+function option(key, text) {
+  const el = node("option", "", text);
+  el.value = key;
+  return el;
+}
+function select(title, options, value, changed) {
+  const el = node("select");
+  el.setAttribute("aria-label", title);
+  el.append(...options);
+  el.value = value;
+  el.addEventListener("change", () => changed(el.value));
+  return el;
+}
+function panel(title, symbol) {
+  const el = node("section", "panel");
+  el.append(label(node("h2"), title, symbol));
+  return el;
+}
+function empty(message = "emptyHelp") {
+  return box("empty", icon("archive"), node("strong", "", t("empty")), node("p", "", t(message)));
+}
+function api(route, params = {}) {
+  const query = new URLSearchParams();
+  if (state.scope) query.set("scope", state.scope);
+  for (const [k,v] of Object.entries(params)) if (v !== "" && v != null) query.set(k, v);
+  return "/api/studio/" + route + "?" + query.toString();
+}
+async function read(route, params = {}) {
+  const response = await fetch(api(route, params), {mode:"same-origin", cache:"no-store", credentials:"omit", redirect:"error"});
+  if (!response.ok) throw new Error(response.status === 404 ? "notFound" : "unavailable");
+  return response.json();
+}
+function dismiss() {
+  drawerVersion++;
+  if ($("drawer").open) $("drawer").close();
+  $("detail").replaceChildren();
+}
+function drawer(title) {
+  const id = ++drawerVersion;
+  $("drawerTitle").textContent = title;
+  $("detail").replaceChildren(node("p", "", t("loading")));
+  if (!$("drawer").open) $("drawer").showModal();
+  $("drawer").scrollTop = 0;
+  return id;
+}
+function trace(uid, compact = false) {
+  const text = compact ? t("source") : "[turn:" + uid + "]";
+  const el = button(text, compact ? "timeline" : "go", () => source(uid), compact ? "" : "link trace");
+  el.title = uid;
+  return el;
+}
+function meta(x) {
+  return box("meta", badge(t(x.source_type || "unknown")), node("span", "", x.recorded_by_agent || x.session_id || ""),
+    node("span","date",date(x.created_at || x.valid_from)));
+}
+async function source(uid) {
+  const id = drawer(t("source"));
+  try {
+    const x = await read("turns/" + encodeURIComponent(uid), {as_of:state.time});
+    if (id !== drawerVersion) return;
+    const quote = node("div","quote",x.content);
+    quote.tabIndex = -1;
+    $("detail").replaceChildren(node("code","","[turn:" + x.turn_id + "]"), meta(x),
+      node("small","",t("session") + " · " + x.session_id + " · " + t(x.role)),
+      quote, node("p","hint alert",t("sourceNote")));
+    if (x.event_time) $("detail").append(node("p","",t("time") + " · " + date(x.event_time)));
+    quote.focus();
+  } catch (e) {
+    if (id === drawerVersion) $("detail").textContent = t(e.message === "notFound" ? "notFound" : "unavailable");
+  }
+}
+async function chain(item) {
+  const id = drawer(t("chain"));
+  try {
+    const data = await read("slots/selected/history", {slot_id:item.slot_id});
+    if (id !== drawerVersion) return;
+    $("detail").replaceChildren(node("h3","",data.slot_key));
+    const list = box("");
+    for (const v of data.versions) {
+      const chip = badge("v" + v.version, "info");
+      list.append(box("rail", box("meta",chip, date(v.valid_from)),
+        node("div","body",v.tombstone ? "RETRACT" : v.content), trace(v.source_turn_id)));
+    }
+    $("detail").append(list, node("h3","",t("events")));
+    for (const a of data.audits) {
+      const mark = badge(a.operation, a.action === "REJECTED_STALE" ? "warn" : "");
+      $("detail").append(box("record",box("meta",mark,date(a.created_at)),node("p","",a.reason),trace(a.source_turn_id)));
+    }
+    if (!data.available.memory_audit_logs) $("detail").append(node("p","",t("missing")));
+  } catch {
+    if (id === drawerVersion) $("detail").textContent = t("unavailable");
+  }
+}
+async function copyPrompt(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    $("toast").textContent = t("copied");
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2200);
+  } catch {
+    drawer(t("copyManually"));
+    const field = node("textarea");
+    field.readOnly = true;
+    field.value = text;
+    field.setAttribute("aria-label", t("copyManually"));
+    $("detail").replaceChildren(field);
+    field.select();
+  }
+}
+function decision(x) {
+  const article = node("article","card");
+  article.dataset.status = x.verification;
+  const tag = badge(t(x.verification),x.verification,x.verification);
+  tag.title = x.verification;
+  article.append(box("meta", tag, node("h2","",x.slot_key || t("noSlot")), badge("v"+x.version,"info"),
+    node("span","date",t("from")+" · "+date(x.valid_from))), node("div","body",x.content));
+  if (x.value != null && x.value !== x.content) {
+    article.append(node("div","value", t("value")+"  "+JSON.stringify(x.value,null,2)));
+  }
+  const info = box("anchors",badge(t(x.source_type)),node("span","",x.recorded_by_agent || "—"));
+  if (x.event_time) info.append(node("span","",t("time")+" · "+date(x.event_time)));
+  info.append(icon("git"));
+  for (const path of x.paths) info.append(node("code","",path));
+  for (const commit of x.commit_sha) info.append(node("code","",commit));
+  if (!x.paths.length && !x.commit_sha.length) info.append(t("noCode"));
+  article.append(info);
+  if (x.reasons.length) article.append(node("div","changes",x.reasons.join(" · ")));
+  const actions = box("actions");
+  if (x.slot_id) actions.append(button(t("chain"),"history",()=>chain(x)));
+  actions.append(trace(x.source_turn_id,true),button(t("copy"),"copy",()=>copyPrompt(x.prompt),"primary"));
+  article.append(actions);
+  return article;
+}
+function stats(counts) {
+  const fields = {active_decisions:"decisions", NEEDS_REVERIFY:"NEEDS_REVERIFY", OK:"OK",
+                  UNKNOWN:"UNKNOWN",turns:"timeline",audits:"history"};
+  $("stats").replaceChildren(...Object.entries(fields).map(([key,image]) =>
+    box("stat",label(node("span"),t(key),image),node("strong","",counts[key]))));
+}
+function showMemory(data, knowledge) {
+  const panels = [];
+  for (const key of ["memories","turns"]) {
+    const el = panel(t(key === "turns" ? "messages" : "memories"),key === "turns" ? "timeline" : "archive");
+    for (const x of data[key]) {
+      const info = meta(x);
+      info.prepend(badge(x.turn_id ? t(x.role)+" · #"+x.turn_seq : (x.slot_key || x.memory_type)+" · v"+x.version,"info"));
+      el.append(box("record",info,node("div","body",x.content),trace(x.turn_id || x.source_turn_id)));
+    }
+    if (!data[key].length) el.append(node("p","",t("empty")));
+    panels.push(el);
+  }
+  if (!state.time) {
+    for (const key of ["entity_dossiers","session_scenes"]) {
+      const el = panel(t(key),key === "entity_dossiers" ? "doctor" : "history");
+      for (const x of knowledge[key]) {
+        const points = x.summary.profile_points || x.summary.points || [];
+        const text = Array.isArray(points) && points.length ? points.map(p=>p.text || JSON.stringify(p)).join("\n") : JSON.stringify(x.summary,null,2);
+        el.append(box("record", node("h3","",x.entity_name || x.title),node("div","body",text),
+          box("traces", ...x.source_turn_ids.map(uid=>trace(uid)))));
+      }
+      if (!knowledge[key].length) el.append(node("p","", t(knowledge.available[key] ? "noKnowledge" : "missing")));
+      panels.push(el);
+    }
+  }
+  $("results").replaceChildren(box("columns", ...panels));
+}
+function privacy(d) {
+  const config = panel(t("config"),"lock");
+  for (const k of ["mode","preset"]) config.append(box("row record",t(k),
+    node("strong","",d[k] || "BM25"),badge(t(d[k+"_source"]))));
+  const models = panel(t("models"),"archive");
+  for (const [key,ready] of Object.entries(d.models)) models.append(box("row record",
+    key === "e5" ? "multilingual-e5-small" : "BGE-M3",badge(t(ready?"ready":"absent"),ready?"good":"")));
+  const egress = panel(t("egress"),"doctor");
+  egress.append(node("p","",t("scopeNotice")));
+  for (const key of d.data_egress.modules) egress.append(box("row record",badge(key,"info"),t(key)));
+  if (!d.data_egress.modules.length) egress.append(node("p","hint",t(d.data_egress.offline_only ? "offline" : "invalid")));
+  const audit = panel(t("export"),"download");
+  audit.append(node("p","",t("exportHint")),node("p","hint",state.time ? t("past")+" · "+date(state.time) : t("now")));
+  const links = box("actions");
+  for (const format of ["markdown","json"]) {
+    const a = label(node("a","download"+(format==="markdown" ? " primary":"")),t("download")+" "+(format==="markdown"?"Markdown":"JSON"),"download");
+    a.href = api("export",{format,as_of:state.time});
+    a.download = "memweave-audit." + (format === "markdown" ? "md" : "json");
+    links.append(a);
+  }
+  audit.append(links);
+  $("results").replaceChildren(box("columns",box("stack",config,models),box("stack",egress,audit)));
+}
+
+
+function reset() {
+  state.page = 0;
+  state.q = state.time = state.session = "";
+  state.status = "ALL";
+  dismiss();
+}
+function chrome() {
+  const en = state.language === "en";
+  document.documentElement.lang = en ? "en" : "zh-CN";
+  document.querySelectorAll("[data-label]").forEach(el => {el.textContent = t(el.dataset.label);});
+  label($("readonly"), t("readonly"), "lock");
+  label($("reload"),t("refresh"),"refresh");
+  label($("close"),t("close"),"close");
+  $("lang").textContent = en ? "中文" : "EN";
+  $("lang").setAttribute("aria-label",t("lang"));
+  $("auto").title = t("autoHint");
+  $("auto").textContent = t("auto");
+  $("auto").setAttribute("aria-checked",String(state.auto));
+  $("tabs").setAttribute("aria-label", t("tabs"));
+  $("tabs").replaceChildren(...["decisions","timeline","doctor"].map(tab=>{
+    const el = button(t(tab),tab,()=>{
+      if (tab === state.tab) return;
+      const previousTime = state.time;
+      reset();
+      if (tab !== "decisions") state.time = previousTime;
+      state.tab = tab;
+      chrome();
+      load(true);
+    });
+    if (tab===state.tab) el.setAttribute("aria-current","page");
+    return el;
+  }));
+  const stem = state.tab === "decisions" ? "decision" : state.tab;
+  $("title").textContent = t(stem+"Title");
+  $("subtitle").textContent = t(stem+"Intro");
+}
+function filters(data) {
+  const controls = $("controls");
+  controls.replaceChildren();
+  if (state.tab === "doctor") return;
+  const bar = box("bar");
+  const input = node("input");
+  input.type = "search";
+  input.id = "search";
+  input.maxLength = 256;
+  input.value = state.q;
+  input.placeholder = t(state.tab === "decisions" ? "slotHint" : "messageHint");
+  input.setAttribute("aria-label",input.placeholder);
+  input.addEventListener("input",()=>{
+    state.q = input.value;
+    state.page = 0;
+    clearTimeout(debounce);
+    debounce = setTimeout(()=>load(false),250);
+  });
+  if (state.tab === "decisions") {
+    const group = box("filters");
+    for (const k of ["ALL","NEEDS_REVERIFY","OK","UNKNOWN"]) {
+      const b = button(t(k),null,()=>{
+        state.status = k;
+        state.page = 0;
+        for (const chip of group.children) chip.setAttribute("aria-pressed",String(chip===b));
+        load(false);
+      });
+      b.setAttribute("aria-pressed",String(k===state.status));
+      group.append(b);
+    }
+    bar.append(group);
+  } else {
+    const times = [option("",t("now")), ...data.timestamps.map(v=>option(v,date(v)+" · "+v.slice(20,26)))];
+    const time = select(t("asOf"),times,state.time,v=>{
+      state.time = v;
+      state.session = "";
+      state.page = 0;
+      load(true);
+    });
+    time.id = "asOf";
+    controls.append(box("snapshot", icon("history"),node("strong","",t("asOf")), time));
+    const sessions = [option("",t("sessions")), ...data.sessions.map(v=>option(v,v))];
+    bar.append(select(t("session"),sessions,state.session,v=>{
+      state.session=v;
+      state.page=0;
+      load(false);
+    }));
+  }
+  bar.append(box("search", icon("search"), input));
+  controls.append(bar);
+}
+function pages(more) {
+  const page = $("pager");
+  page.replaceChildren();
+  if (!state.page && !more) return;
+  for (const step of [-1,1]) {
+    const b = button(t(step<0?"previous":"next"),null,()=>{
+      state.page += step;
+      load(false);
+      $("title").scrollIntoView({block:"start"});
+    });
+    b.disabled = step<0 ? state.page===0 : !more;
+    page.append(b);
+    if (step<0) page.append(String(state.page+1));
+  }
+}
+async function load(discover, silent=false) {
+  const current = ++generation;
+  clearTimeout(debounce);
+  state.loading=true;
+  $("results").setAttribute("aria-busy","true");
+  if (!silent) {
+    $("results").replaceChildren();
+    $("pager").replaceChildren();
+    $("notice").className="";
+    $("notice").textContent=t("loading");
+    if (discover) {
+      $("stats").replaceChildren();
+      $("state").textContent="";
+      $("controls").replaceChildren();
+    }
+  }
+  try {
+    if (discover) {
+      const data = await read("scopes",{as_of:state.time});
+      if (current !== generation) return;
+      state.scope = data.scope || "";
+      state.selection = data;
+      const task = $("task");
+      task.replaceChildren(...data.scopes.map(s=>option(s.id,s.project_id+" / "+s.task_id+" · "+s.user_id+" · "+s.tenant_id)));
+      if (!data.scopes.length) task.append(option("",t("noScope")));
+      task.value=state.scope;
+      task.disabled=!data.scopes.length;
+      filters(data);
+    }
+    const fields = {offset:state.page*pageSize,limit:pageSize};
+    const tasks = [];
+    if (discover) tasks.push(read("overview",{as_of:state.time}));
+    if (state.tab==="decisions") tasks.push(read("decisions",{...fields,status:state.status,q:state.q}));
+    if (state.tab==="timeline") tasks.push(read("timeline",{...fields,session_id:state.session,as_of:state.time,q:state.q}),
+      read("knowledge",{...fields,as_of:state.time}));
+    if (state.tab==="doctor") tasks.push(read("doctor"));
+    const items = await Promise.all(tasks);
+    if (current !== generation) return;
+    if (discover) {
+      const overview=items.shift();
+      state.fingerprint=overview.fingerprint;
+      state.database=overview.database;
+      $("database").textContent="SQLite · "+overview.database+" · v"+overview.version;
+      if (state.tab==="decisions") stats(overview.counts);
+      else $("stats").replaceChildren();
+      const live=state.tab==="decisions" ? (overview.git_enabled ? "gitOn":"gitOff") : (state.time ? "past":"now");
+      label($("state"),t(live),state.tab==="decisions" ? "git" : "history");
+    }
+    const [data,knowledge]=items;
+    $("notice").className="";
+    $("notice").textContent=state.time && state.tab==="timeline" ? t("replayNote") :
+      (state.selection && Object.values(state.selection.available).includes(false) ? t("missing") : "");
+    if (state.tab==="decisions") {
+      $("results").replaceChildren(...(data.decisions.length ? data.decisions.map(decision) : [empty()]));
+    } else if (state.tab==="timeline") showMemory(data,knowledge);
+    else privacy(data);
+    pages(data.more || knowledge?.more);
+  } catch {
+    if (current !== generation) return;
+    $("results").replaceChildren();
+    $("notice").className="error";
+    $("notice").textContent=t("unavailable");
+  } finally {
+    if (current===generation) {
+      state.loading=false;
+      $("results").setAttribute("aria-busy","false");
+    }
+  }
+}
+$("task").addEventListener("change",()=>{
+  reset();
+  state.scope=$("task").value;
+  load(true);
+});
+$("reload").addEventListener("click",()=>{ dismiss(); load(true); });
+$("lang").addEventListener("click",()=>{
+  dismiss();
+  state.language=state.language==="en"?"zh":"en";
+  chrome();
+  load(true);
+});
+$("auto").addEventListener("click",()=>{
+  state.auto=!state.auto;
+  $("auto").setAttribute("aria-checked",String(state.auto));
+});
+$("close").addEventListener("click",dismiss);
+$("drawer").addEventListener("cancel",dismiss);
+let polling = false;
+setInterval(async()=>{
+  if (polling || !state.auto || state.loading || state.time || document.hidden ||
+      $("drawer").open || document.activeElement?.id==="search") return;
+  const current=generation;
+  polling=true;
+  try {
+    const probe=await read("overview",{fingerprint:1});
+    if (state.auto && current===generation && probe.fingerprint!==state.fingerprint) await load(true,true);
+  } catch {
+    if (current===generation) $("notice").textContent=t("unavailable");
+  } finally { polling=false; }
+},3000);
+chrome();
+load(true);
