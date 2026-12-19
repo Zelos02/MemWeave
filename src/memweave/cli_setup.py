@@ -15,6 +15,9 @@ _CHOICES = {
     "3": "codex",
     "4": "cursor",
     "5": "codex,antigravity,cursor",
+    "6": "claude-code",
+    "7": "workbuddy",
+    "8": "deepseek-harness",
 }
 _TRY = [
     "Use MemWeave to remember the demo project's color is Coral. Show me its timestamp.",
@@ -27,13 +30,13 @@ def _questions(default_project, default_clients):
     project = input("1. Project directory [Enter for default]: ").strip() or default_project
     print("2. Choose your assistants")
     print("   [1] Codex + Antigravity (recommended)   [2] Antigravity   [3] Codex")
-    print("   [4] Cursor   [5] All three")
+    print("   [4] Cursor   [5] Codex + Antigravity + Cursor")
+    print("   [6] Claude Code   [7] WorkBuddy   [8] DeepSeek Harness (manual snippet)")
+    print("   Or enter comma-separated client names.")
     choice = input("Select [Enter for default]: ").strip()
     if not choice:
         return project, default_clients
-    if choice not in _CHOICES:
-        raise ValueError("Unknown option")
-    return project, _CHOICES[choice]
+    return project, _CHOICES.get(choice, choice)
 
 
 def _selection(args, interactive):
@@ -148,14 +151,51 @@ def run(args):
     try:
         project, clients = _questions(args.project, args.clients) if interactive else (args.project, args.clients)
         mode, preset = _selection(args, interactive)
-        root, launch, plans, report = cli_init.prepare(project, clients, args.portable, mode=mode, preset=preset,
-                                                       replace=interactive or args.replace, launcher=args.launcher)
+
+        def prepare(automatic):
+            return cli_init.prepare(project, clients, args.portable, mode=mode, preset=preset,
+                                    replace=interactive or args.replace, launcher=args.launcher,
+                                    with_rules=args.with_rules, with_hooks=args.with_hooks,
+                                    with_automation=automatic, replace_automation=args.replace)
+
+        recommend = interactive and not (args.with_automation or args.with_hooks or args.with_rules)
+        if recommend:
+            try:
+                root, launch, plans, report = prepare(True)
+            except (OSError, ValueError):
+                root, launch, plans, report = prepare(False)
+                answer = input("Automation refused. Review MCP only instead? [y/N] ").strip().lower()
+                if answer not in ("y", "yes"):
+                    print("Cancelled. No files written.")
+                    return 0
+                recommend = False
+        else:
+            root, launch, plans, report = prepare(args.with_automation)
+        if not plans:
+            cli_init.show(report, args.as_json)
+            return 0
         if interactive:
             print("4. Review the registrations")
             cli_init.show(report, False)
             replacing = any(item["action"] == "replace" for item in report["clients"].values())
             question = "Replace the listed MemWeave registrations" if replacing else "Write these registrations"
-            if input(question + " after checks? [y/N] ").strip().lower() not in ("y", "yes"):
+            confirmed = False
+            if recommend:
+                answer = input("Include automation (rules and supported SessionStart/Stop hooks)? "
+                               "[Y/n] Enter to review, y to confirm and write the listed changes, "
+                               "n for MCP only: ").strip().lower()
+                confirmed = answer in ("y", "yes")
+                if answer in ("n", "no"):
+                    root, launch, plans, report = prepare(False)
+                    cli_init.show(report, False)
+                elif answer and not confirmed:
+                    raise ValueError("Unknown option")
+            if not confirmed:
+                try:
+                    confirmed = input(question + " after checks? [y/N] ").strip().lower() in ("y", "yes")
+                except EOFError:
+                    confirmed = False
+            if not confirmed:
                 print("Cancelled. No files written.")
                 return 0
         elif not (args.apply or args.yes):

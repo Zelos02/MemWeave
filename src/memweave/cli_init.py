@@ -17,7 +17,11 @@ _TARGETS = {
     "antigravity": ".antigravity/mcp.json",
     "cursor": ".cursor/mcp.json",
     "generic": "mcp.json",
+    "claude-code": ".mcp.json",
+    "workbuddy": ".workbuddy/mcp.json",
 }
+_DSH = "deepseek-harness"
+_ALIASES = {"claude": "claude-code", "codebuddy": "workbuddy", "dsh": _DSH}
 _NOTICE = ("Local configuration contains machine-specific paths. Do not commit it. "
            "Consider .git/info/exclude for untracked files.")
 _ERROR = ("Check the project directory, clients and existing MCP registrations. "
@@ -124,9 +128,17 @@ def _unique(pairs):
 
 
 def _target(root, name):
-    path = root / _TARGETS[name]
-    if (path.is_symlink() or path.parent.is_symlink() or path.resolve() != path
-            or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > 1024**2))):
+    from .cli_model import safe_path
+
+    if name in _TARGETS:
+        relative = _TARGETS[name]
+    else:
+        from .cli_automation import PATHS
+
+        relative = PATHS[name]
+    path = safe_path(root / relative)
+    if (not path.is_relative_to(root) or path.resolve() != path
+            or (path.exists() and (not path.is_file() or path.stat().st_size > 1024**2))):
         raise ValueError("Unsafe configuration path")
     return path
 
@@ -153,6 +165,21 @@ def _json_edit(text, keys, value):
     pos = skip(0)
     for depth, key in enumerate(keys):
         pos = skip(pos + 1)
+        if isinstance(key, int):
+            # Array indices come from the already decoded document. Append at len(array).
+            for i in range(key):
+                if i:
+                    pos = skip(pos + 1)
+                _, end = _JSON.raw_decode(text, pos)
+                pos = skip(end)
+            if text[pos] == "]":
+                if depth + 1 != len(keys):
+                    raise ValueError("Missing array member")
+                item = json.dumps(value, ensure_ascii=False)
+                return text[:pos] + (", " if key else "") + item + text[pos:]
+            if key:
+                pos = skip(pos + 1)
+            continue
         first = True
         while text[pos] != "}":
             if not first:
@@ -297,7 +324,8 @@ def _write(root, name, plan):
     path, original, updated = plan
     if original == updated:
         return
-    path.parent.mkdir(exist_ok=True)
+    _target(root, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
     _target(root, name)
     # Own cleanup before the first file is created, including conversion, flush
     # and close failures. Staging on the same filesystem permits atomic publish.
@@ -315,18 +343,36 @@ def _write(root, name, plan):
             staged.replace(path)
 
 
-def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False, launcher="auto"):
+def _dsh(launcher, display, prefix, mode, preset):
+    directory = "<project>" if launcher == "pinned" else "."
+    config = _config(_DSH, directory, (display, prefix), mode, preset)
+    lines = ["- id: memweave", "  name: '@deepseek-ai/dsh-mcp-client'", "  config:",
+             "    serverName: memweave", "    transport: stdio"]
+    lines += [f"    {k}: {json.dumps(v)}" for k, v in config.items()]
+    notice = ("Replace the project and executable placeholders locally, or use --launcher portable or uvx."
+              if launcher == "pinned" else "Start in the project root with the command on PATH.")
+    return dict(action="snippet_only", changed=False, file="$DSH_HOME/profiles/web/cordis.patch.yml",
+                config="\n".join(lines) + "\n", notice="Paste the YAML item manually. " + notice)
+
+
+def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False, launcher="auto",
+            with_rules=False, with_hooks=False, with_automation=False, replace_automation=None):
     launcher = _select(launcher, portable)
     portable = launcher == "portable"
     egress = project_modes.egress(mode, preset)
+    if with_rules or with_hooks or with_automation:
+        from .cli_model import safe_path
+
+        # Reject linked roots before local_path can resolve away their identity.
+        directory = safe_path(directory)
     root = local_path(directory)
-    names = list(dict.fromkeys(name.strip() for name in clients.split(",")))
-    if not root.is_dir() or not set(names) <= _TARGETS.keys():
+    names = list(dict.fromkeys(_ALIASES.get(n, n) for n in map(str.strip, clients.split(","))))
+    if not root.is_dir() or not set(names) <= _TARGETS.keys() | {_DSH}:
         raise ValueError("Invalid project or client")
     launch = _uvx(mode, preset) if launcher == "uvx" else _launcher(portable)
     details = {name: {} for name in names}
     plans = {name: _plan(root, name, launch, mode=mode, preset=preset, replace=replace,
-                         details=details[name]) for name in names}
+                         details=details[name]) for name in names if name != _DSH}
     identity = project_id(root)
     base = ("<project-home>" if os.environ.get("MEMWEAVE_PROJECT_HOME") else
             "<codex-home>" if os.environ.get("MEMWEAVE_CODEX_HOME") else "<local-data>/MemWeave/" + identity)
@@ -340,24 +386,40 @@ def prepare(directory, clients, portable=False, *, mode="local", preset="", repl
                                   "for E5 and BGE-M3. Stop incompatible daemons before switching.")
     command, prefix = launch
     display = command if launcher != "pinned" else "<python>" if prefix else "<memweave-mcp>"
-    for name, (_, old, new) in plans.items():
+    for name in names:
+        if name == _DSH:
+            report["clients"][name] = _dsh(launcher, display, prefix, mode, preset)
+            continue
+        _, old, new = plans[name]
         config = _config(name, "<project>", (display, prefix), mode, preset)
         snippet = _toml(config) if name == "codex" else {"mcpServers": {"memweave": config}}
         report["clients"][name] = {**details[name], "file": _TARGETS[name], "config": snippet, "changed": old != new}
+    if with_rules or with_hooks or with_automation:
+        from . import cli_automation
+
+        cli_automation.plan(root, names, plans, report, rules=with_rules or with_automation,
+                            hooks=with_hooks or with_automation,
+                            replace=replace if replace_automation is None else replace_automation)
     return root, launch, plans, report
 
 
 def publish(root, plans, report):
+    for name, (path, original, _) in plans.items():
+        if _target(root, name) != path or (path.read_bytes() if path.exists() else None) != original:
+            raise ValueError("Configuration changed after preview")
     for name, plan in plans.items():
         _write(root, name, plan)
-    report["apply"] = True
+    report["apply"] = bool(plans)
 
 
 def show(report, as_json):
     if as_json:
         print(json.dumps(report))
         return
-    print("Applied." if report["apply"] else "Preview only. Use --apply to write changes.")
+    if all(c["action"] == "snippet_only" for c in report["clients"].values()):
+        print("Manual snippets only. No files written.")
+    else:
+        print("Applied." if report["apply"] else "Preview only. Use --apply to write changes.")
     print(report["project_id"], report["database"])
     print("Mode", report["mode"], "preset", report["preset"] or "(default)")
     print("Launcher", report["launcher"])
@@ -370,7 +432,15 @@ def show(report, as_json):
     for item in report["clients"].values():
         snippet = item["config"]
         print(item["action"], item.get("previous", ""), item["file"])
+        if "notice" in item:
+            print(item["notice"])
         print(snippet if isinstance(snippet, str) else json.dumps(snippet, indent=2))
+    for name, entries in report.get("automation", {}).items():
+        for kind, item in entries.items():
+            print(name, kind, item["action"], item.get("file", ""))
+            body = item.get("config", item.get("snippet", ""))
+            if body:
+                print(body if isinstance(body, str) else json.dumps(body, indent=2))
 
 
 def failure(as_json, message=_ERROR):
@@ -381,7 +451,9 @@ def failure(as_json, message=_ERROR):
 def run(args):
     try:
         root, _, plans, report = prepare(args.directory, args.clients, args.portable,
-                                         mode=args.mode, preset=args.preset, replace=args.replace, launcher=args.launcher)
+                                         mode=args.mode, preset=args.preset, replace=args.replace, launcher=args.launcher,
+                                         with_rules=args.with_rules, with_hooks=args.with_hooks,
+                                         with_automation=args.with_automation)
         if args.apply:
             publish(root, plans, report)
     except LauncherError as error:

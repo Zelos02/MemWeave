@@ -2,17 +2,24 @@
 
 import argparse
 from pathlib import Path
+import sys
 
 import uvicorn
 
 
 def main():
+    if sys.argv[1:2] == ["hook"]:
+        from .cli_hook import main as hook
+
+        return hook(sys.argv[2:])
+
     from . import cli_model, cli_studio, project_modes
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("hook", help="Project SessionStart, Stop and read-only Git checks")
     cli_model.register(commands)
     cli_studio.register(commands)
     doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
@@ -30,7 +37,12 @@ def main():
         command.add_argument("--preset", choices=("", *project_modes.PRESETS),
                              default="" if command is init else None)
         command.add_argument("--replace", action="store_true", help="Replace only an existing MemWeave registration")
-        command.add_argument("--clients", default="codex,antigravity", help="Comma-separated codex,antigravity,cursor,generic")
+        command.add_argument("--clients", default="codex,antigravity",
+                             help="Comma-separated codex,antigravity,cursor,generic,claude-code (claude), "
+                                  "workbuddy (codebuddy),deepseek-harness (dsh, snippet only)")
+        command.add_argument("--with-rules", action="store_true", help="Include project rules or manual snippets")
+        command.add_argument("--with-hooks", action="store_true", help="Include Codex or Claude Code lifecycle hooks")
+        command.add_argument("--with-automation", action="store_true", help="Include both rules and lifecycle hooks")
         command.add_argument("--launcher", choices=("auto", "pinned", "portable", "uvx"), default="auto",
                              help="Pin this install (auto/pinned) or use memweave-mcp (portable) or uvx on PATH")
         command.add_argument("--portable", action="store_true", help="Use memweave-mcp on PATH instead of an absolute command")
@@ -44,6 +56,8 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
+    if args.command == "hook":
+        parser.error("Use memweave hook without server options")
     if args.command == "studio":
         return cli_studio.run(args)
     if args.command == "model":
