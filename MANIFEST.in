@@ -13,7 +13,10 @@ include src/memweave/api/demo.py
 include src/memweave/api/mcp_server.py
 include src/memweave/api/provenance.py
 include src/memweave/api/studio_console.py
+include src/memweave/auth.py
+include src/memweave/backup_ops.py
 include src/memweave/cli_automation.py
+include src/memweave/cli_backup.py
 include src/memweave/cli_decisions.py
 include src/memweave/cli_hook.py
 include src/memweave/cli_init.py
@@ -79,6 +82,7 @@ include src/memweave/llm.py
 include src/memweave/local_embed.py
 include src/memweave/local_rerank.py
 include src/memweave/model_download.py
+include src/memweave/observability.py
 include src/memweave/profiles/__init__.py
 include src/memweave/profiles/academic.json
 include src/memweave/profiles/campus_service.json

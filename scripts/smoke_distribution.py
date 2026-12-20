@@ -1,6 +1,7 @@
 """Run with the installed venv's Python -I -B, outside the source tree."""
 from contextlib import chdir
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from http.client import HTTPConnection
 from importlib import metadata, resources
 import json
@@ -33,7 +34,7 @@ def check(ok, label):
 def studio(work, version):
     path = work / "sdk.sqlite3"
     before = {p.name: p.read_bytes() for p in work.glob("sdk.sqlite3*")}
-    cmd = [sys.executable, "-I", "-B", "-m", "memweave", "studio", "--db-path", str(path),
+    cmd = [sys.executable, "-I", "-X", "utf8", "-B", "-m", "memweave", "studio", "--db-path", str(path),
            "--port", "0", "--no-browser"]
     denied = subprocess.run([*cmd, "--allow-write"], cwd=work, capture_output=True, timeout=30)
     yield check(denied.returncode == 2 and b"--db-path" in denied.stderr and not denied.stdout
@@ -108,7 +109,7 @@ def smoke(version, work, *, detailed=False):
         yield check(b"doctor" in help_text and b"setup" in help_text, command + " --help")
     before = set(work.rglob("*"))
     diagnosis = json.loads(run("memweave", "doctor", "--json"))
-    guarded = json.loads(subprocess.check_output([sys.executable, "-I", "-B", "-c", READ_ONLY,
+    guarded = json.loads(subprocess.check_output([sys.executable, "-I", "-X", "utf8", "-B", "-c", READ_ONLY,
                                                  "doctor", "--json"], cwd=work, timeout=45))
     yield check(diagnosis == guarded and diagnosis["version"] == version and before == set(work.rglob("*")),
                 "read-only doctor")
@@ -163,6 +164,21 @@ def smoke(version, work, *, detailed=False):
         os.environ["MEMWEAVE_PROJECT_HOME"] = previous
     if detailed:
         yield from extra
+        archive = "portable.tar.gz"
+        source = ("--db-path", "sdk.sqlite3")
+        saved = json.loads(run("memweave", "backup", *source, "--output", archive, "--json"))
+        manifest = saved["manifest"]
+        yield check(manifest["table_counts"]["turns"] > 0 and manifest["integrity_check"] == "ok", "backup")
+        verified = json.loads(run("memweave", "backup", "verify", archive, "--json"))
+        yield check(verified["status"] == "verified" and verified["manifest"] == manifest, "backup verify")
+        target = work / "sdk.sqlite3"
+        previous = target.read_bytes()
+        plan = json.loads(run("memweave", "restore", archive, *source, "--dry-run", "--json"))
+        yield check(plan["action"] == "overwrite" and plan["archive_table_counts"] == manifest["table_counts"]
+                    and target.read_bytes() == previous, "restore --dry-run")
+        done = json.loads(run("memweave", "restore", archive, *source, "--force", "--json"))
+        yield check(done["status"] == "restored" and (work / done["pre_restore"]).is_file()
+                    and hashlib.sha256(target.read_bytes()).hexdigest() == manifest["db_sha256"], "restore --force")
 
 
 if __name__ == "__main__":
@@ -172,7 +188,7 @@ if __name__ == "__main__":
         os.environ.clear()
         os.environ.update(keep, HOME=tmp, USERPROFILE=tmp, LOCALAPPDATA=tmp, TEMP=tmp, TMP=tmp,
                           TMPDIR=tmp, PATH="", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
-                          PYTHONSAFEPATH="1", MEMWEAVE_PROJECT_HOME=str(work / "runtime"))
+                          PYTHONSAFEPATH="1", PYTHONUTF8="1", MEMWEAVE_PROJECT_HOME=str(work / "runtime"))
         # Windows cannot remove a process's current working directory.
         with chdir(work):
             checks = list(smoke(sys.argv[1], work, detailed="--details" in sys.argv[2:]))
