@@ -18,6 +18,7 @@ from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_valida
 
 from memweave.agent.chat import state_change
 from memweave.api.provenance import SourcedTurn, describe
+from memweave.auth import AuthPrincipal
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
 from memweave.core.citations import verify_clarification_sources
 from memweave.core.clarification import ClarificationEngine, build_version_chains
@@ -265,8 +266,9 @@ class MemoryTools:
                  ContextRelationsArguments, self.analyze_context_relations),
         )}
 
-    def _scope(self, args: ScopedArguments) -> Scope:
-        if self.allowed_tenants and args.tenant_id not in self.allowed_tenants:
+    def _scope(self, args: ScopedArguments, *, principal: AuthPrincipal | None = None) -> Scope:
+        if ((self.allowed_tenants and args.tenant_id not in self.allowed_tenants)
+                or (principal and not principal.allows_tenant(args.tenant_id))):
             raise TenantDenied()
         return args.scope()
 
@@ -1194,13 +1196,15 @@ class MCPHandler:
         self.default_scope = dict(tools.default_scope)
         self.server_info = {"name": "memweave", "version": version}
 
-    async def _tool_call(self, params: dict, version: str) -> dict:
+    async def _tool_call(self, params: dict, version: str, *, principal=None) -> dict:
         name, arguments = params.get("name"), params.get("arguments", {})
         if not isinstance(name, str) or not isinstance(arguments, dict):
             raise RPCError(-32602, "Tool calls require a name and an arguments object.")
         tool = self.tools.get(name)
         if tool is None:
             raise RPCError(-32602, "Unknown tool.")
+        if not tool.read_only and principal and not principal.allows_role("write"):
+            raise RPCError(-32003, "Insufficient role.")
         structured = version >= "2025-06-18"
         merged_args = {**self.default_scope, **arguments} if self.default_scope else arguments
         try:
@@ -1211,6 +1215,8 @@ class MCPHandler:
                 for item in exc.errors(include_url=False, include_context=False, include_input=False)
             ]
             return tool_content({"error": "Invalid tool arguments.", "fields": errors}, True, structured=structured)
+        if principal:
+            self.memory_tools._scope(checked, principal=principal)
         try:
             return tool_content(await tool.handler(checked), False, structured=structured)
         except TenantDenied:
@@ -1222,6 +1228,7 @@ class MCPHandler:
 
     async def dispatch(
         self, method: str, params: dict, *, legacy_version: str | None, already_initialized: bool = False,
+        principal: AuthPrincipal | None = None, metrics=None,
     ) -> tuple[dict, bool]:
         if method == "initialize":
             requested = params.get("protocolVersion")
@@ -1261,18 +1268,34 @@ class MCPHandler:
             result = {"tools": [tool.descriptor(self.default_scope) for tool in self.tools.values()]}
         elif method == "tools/call":
             version = MODERN_VERSION if modern else legacy_version
+            outcome = "error"
             try:
-                result = await self._tool_call(params, version)
+                result = await self._tool_call(params, version, principal=principal)
+                if not result["isError"]:
+                    outcome = "ok"
             except TenantDenied as exc:
                 tenant_denied = True
+                outcome = "denied"
+                if metrics:
+                    metrics.reject("tenant_denied")
                 result = tool_content({"error": str(exc)}, True, structured=version >= "2025-06-18")
+            except RPCError as exc:
+                if exc.code == -32003:
+                    outcome = "denied"
+                    if metrics:
+                        metrics.reject("insufficient_role")
+                raise
+            finally:
+                if metrics:
+                    metrics.call(params.get("name"), outcome)
         else:
             raise RPCError(-32601, "Method not found.")
         if modern:
             result = {"resultType": "complete", "_meta": {f"{MCP_META}serverInfo": self.server_info}, **result}
         return result, tenant_denied
 
-    async def handle_http(self, raw: bytes, *, protocol_version: str | None = None) -> tuple[int, dict | None]:
+    async def handle_http(self, raw: bytes, *, protocol_version: str | None = None,
+                          principal: AuthPrincipal | None = None, metrics=None) -> tuple[int, dict | None]:
         if len(raw) > MAX_FRAME:
             return 413, error_frame(None, -32600, "Request exceeds the HTTP frame limit.")
         try:
@@ -1292,8 +1315,11 @@ class MCPHandler:
         if request_id is None:
             return 202, None
         try:
-            result, tenant_denied = await self.dispatch(method, params, legacy_version=protocol_version or LEGACY_VERSIONS[0])
+            result, tenant_denied = await self.dispatch(method, params, legacy_version=protocol_version or LEGACY_VERSIONS[0],
+                                                        principal=principal, metrics=metrics)
         except RPCError as exc:
+            if exc.code == -32003:
+                return 403, error_frame(request_id, exc.code, exc.message)
             return 400 if exc.code == -32022 else 200, error_frame(request_id, exc.code, exc.message, exc.data)
         except Exception:
             logger.exception("MCP request failed")

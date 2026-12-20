@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from .auth import TokenRegistry
+
 
 _HYBRID = dict.fromkeys((
     "LOCAL_EMBED", "LOCAL_CALIBRATED", "LOCAL_FUSION_V2", "EVIDENCE_DATES", "QUERY_HEAD_TAIL",
@@ -147,6 +149,10 @@ class Settings:
     session_neighbors: bool = False
     derived_backseed: bool = False
     local_hybrid_tail_backfill: bool = False
+    api_tokens: str | None = field(default=None, repr=False)
+    api_tokens_file: Path | str | None = field(default=None, repr=False)
+    metrics_public: bool = False
+    token_registry: TokenRegistry = field(init=False, compare=False, repr=False)
 
     @property
     def default_scope_values(self) -> dict[str, str]:
@@ -161,6 +167,9 @@ class Settings:
         return {key: value for key, value in values.items() if value}
 
     def __post_init__(self) -> None:
+        if type(self.metrics_public) is not bool:
+            raise ValueError("MEMWEAVE_METRICS_PUBLIC must be true or false")
+        object.__setattr__(self, "token_registry", TokenRegistry(self.api_key, self.api_tokens, self.api_tokens_file))
         for key, value in (("CONTEXT_BUDGET", self.context_budget), ("HOOK_TOKEN_BUDGET", self.hook_token_budget)):
             if type(value) is not int or not 200 <= value <= 8000:
                 raise ValueError(f"MEMWEAVE_{key} must be an integer in 200..8000")
@@ -341,6 +350,9 @@ class Settings:
             enable_confident_direct_answer=flag("MEMWEAVE_CONFIDENT_DIRECT_ANSWER", "true"),
             readonly_max_tool_rounds=int(lookup("MEMWEAVE_READONLY_MAX_TOOL_ROUNDS", "1")),
             api_key=lookup("MEMWEAVE_API_KEY"),
+            api_tokens=lookup("MEMWEAVE_API_TOKENS") if "MEMWEAVE_API_TOKENS" in env else None,
+            api_tokens_file=lookup("MEMWEAVE_API_TOKENS_FILE") if "MEMWEAVE_API_TOKENS_FILE" in env else None,
+            metrics_public=flag("MEMWEAVE_METRICS_PUBLIC", "false"),
             allowed_tenants=tuple(tenant for part in lookup("MEMWEAVE_ALLOWED_TENANTS").split(",") if (tenant := part.strip())),
             default_tenant_id=lookup("MEMWEAVE_DEFAULT_TENANT_ID").strip(),
             default_user_id=lookup("MEMWEAVE_DEFAULT_USER_ID").strip(),

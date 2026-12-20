@@ -66,6 +66,7 @@ def offline_profile(config):
     expected = Settings.from_mapping(environment("local", config.local_preset, {}))
     # These differ between the authenticated daemon and stdio by construction.
     independent = {"sqlite_path", "qdrant_path", "qdrant_collection", "api_key", "allowed_tenants",
+                   "api_tokens", "api_tokens_file", "metrics_public", "token_registry",
                    "default_tenant_id", "default_user_id", "default_project_id", "default_task_id",
                    "default_session_id", "default_agent_id", "local_embed_cache_dir", "local_embed_threads"}
     if any(getattr(config, f.name) != getattr(expected, f.name)

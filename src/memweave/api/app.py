@@ -1,13 +1,13 @@
 """REST, SSE and Studio composition root."""
 
 import asyncio
-import hmac
 import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
 from ipaddress import ip_address
 from pathlib import Path
+from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -24,7 +24,9 @@ from memweave.agent.chat import TOOLS, ChatAgent, state_change
 from memweave.core.clarification import ClarificationEngine, SemanticConflictCritic
 from memweave.core.query_expansion import QueryExpander
 from memweave.core.sufficiency import SufficiencyVerifier
+from memweave.auth import required_role
 from memweave.config import Settings
+from memweave.observability import Metrics, RepositoryLifecycle, probe_database
 from memweave.core.budget import TokenCounter
 from memweave.core.compactor import Compactor, FakeCompactor
 from memweave.core.local_memory import LocalMemory
@@ -80,40 +82,80 @@ class APIAccess:
         self.app = app
 
     async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        state = request.app.state
+        started = monotonic()
+        status = 500
+
+        async def observe(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
             path = scope["path"]
             mount = scope.get("root_path", "").rstrip("/")
             if mount and path.startswith(mount + "/"):
                 path = path[len(mount):]
-            is_mcp = path.rstrip("/") == "/mcp"
-            local_unavailable = path.rstrip("/") in _LOCAL_UNAVAILABLE and scope["app"].state.config.mode == "local"
-            if local_unavailable and path.rstrip("/") == "/api/v1/admin/rebuild-vector-index":
-                local_unavailable = not scope["app"].state.config.local_embed
-            if is_mcp or path == "/api/v1" or path.startswith("/api/v1/") or local_unavailable:
-                request = Request(scope)
-                key = request.app.state.config.api_key
-                if key:
-                    headers = request.headers.getlist("authorization")
-                    parts = headers[0].split() if len(headers) == 1 else []
-                    if (len(parts) != 2 or parts[0].lower() != "bearer"
-                            or not hmac.compare_digest(parts[1].encode("utf-8"), key.encode("utf-8"))):
-                        response = JSONResponse({"detail": "Authentication required."}, status_code=401,
-                                                headers={"WWW-Authenticate": "Bearer"})
-                        await response(scope, receive, send)
-                        return
-                if is_mcp and not valid_mcp_origin(request, bool(key)):
-                    response = JSONResponse({"detail": "Origin is not authorized."}, status_code=403)
-                    await response(scope, receive, send)
-                    return
-                if local_unavailable:
-                    response = JSONResponse({"detail": {
-                        "code": "local_mode_unsupported", "mode": "local",
-                        "message": "Local mode provides offline SQLite memory only. Use MCP recall_context "
-                                   "or memweave_get_source_turn. Switch to openai mode for model features.",
-                    }}, status_code=503)
-                    await response(scope, receive, send)
-                    return
-        await self.app(scope, receive, send)
+            denied = self._check(request, path.rstrip("/"), state.config)
+            if denied is not None:
+                return await denied(scope, receive, observe)
+            await self.app(scope, receive, observe)
+        finally:
+            route = getattr(scope.get("route"), "path", None)
+            state.metrics.request(scope["method"], route, status, monotonic() - started)
+
+    @staticmethod
+    def _check(request, path, config):
+        is_mcp = path == "/mcp"
+        local_unavailable = path in _LOCAL_UNAVAILABLE and config.mode == "local"
+        if path == "/api/v1/admin/rebuild-vector-index" and config.local_embed:
+            local_unavailable = False
+        protected = (is_mcp or (path + "/").startswith("/api/v1/") or local_unavailable
+                     or (path == "/metrics" and not config.metrics_public))
+        request.state.auth_principal = None
+        if not protected:
+            return None
+
+        def deny(reason, detail, status=403):
+            request.app.state.metrics.reject(reason)
+            headers = {"Cache-Control": "no-store"}
+            if status == 401:
+                headers["WWW-Authenticate"] = "Bearer"
+            return JSONResponse({"detail": detail}, status_code=status, headers=headers)
+
+        registry = config.token_registry
+        if registry.enabled:
+            headers = request.headers.getlist("authorization")
+            parts = headers[0].split() if len(headers) == 1 else []
+            if len(parts) != 2 or parts[0].lower() != "bearer":
+                return deny("missing_or_invalid_token", "Authentication required.", 401)
+            principal = registry.authenticate(parts[1])
+            if principal is None:
+                return deny("missing_or_invalid_token", "Authentication required.", 401)
+            request.state.auth_principal = principal
+            if not principal.allows_role(required_role(request.method, path)):
+                return deny("insufficient_role", "Insufficient role.")
+            if (path + "/").startswith(("/api/v1/sync/", "/api/v1/studio/")):
+                tenant = config.default_tenant_id.strip() or "codex"
+                if not _allows_tenant(request, tenant):
+                    return deny("tenant_denied", "Tenant is not authorized.")
+            # These operations act on the entire authority, without a scoped body.
+            if path in {"/api/v1/admin/consolidate", "/api/v1/admin/consolidation-status",
+                        "/api/v1/admin/rebuild-vector-index"} and "*" not in principal.tenants:
+                return deny("tenant_denied", "Tenant is not authorized.")
+        if is_mcp and not valid_mcp_origin(request, registry.enabled):
+            return deny("invalid_origin", "Origin is not authorized.")
+        if local_unavailable:
+            return JSONResponse({"detail": {
+                "code": "local_mode_unsupported", "mode": "local",
+                "message": "Local mode provides offline SQLite memory only. Use MCP recall_context "
+                           "or memweave_get_source_turn. Switch to openai mode for model features.",
+            }}, status_code=503)
+        return None
 
 
 class ChatRequest(Scope):
@@ -295,9 +337,15 @@ def request_profile(request: Request, profile_id: str | None) -> Profile:
         raise HTTPException(422, "Unknown profile_id") from exc
 
 
-def require_tenant(request: Request, scope: Scope | TaskPathScope) -> None:
+def _allows_tenant(request, tenant):
     tenants = request.app.state.config.allowed_tenants
-    if tenants and scope.tenant_id not in tenants:
+    principal = request.state.auth_principal
+    return (not tenants or tenant in tenants) and (principal is None or principal.allows_tenant(tenant))
+
+
+def require_tenant(request: Request, scope: Scope | TaskPathScope) -> None:
+    if not _allows_tenant(request, scope.tenant_id):
+        request.app.state.metrics.reject("tenant_denied")
         raise HTTPException(403, "Tenant is not authorized.")
 
 
@@ -313,6 +361,16 @@ async def explicit_write(memory: MemoryService, scope: Scope, change: MemoryWrit
         packet = await describe(memory.repo, scope, {"memories": [result.memory]}, mode="history")
         return {**result.model_dump(mode="json"), "memory": packet["memories"][0]}
     return result
+
+
+class _ServingSQLite(RepositoryLifecycle, SQLiteRepository):
+    pass
+
+
+def _monitor(app, repo):
+    app.state.repo = repo
+    routes = (r.path for r in app.routes if hasattr(r, "path"))
+    app.state.metrics = Metrics(app.state.config, routes, app.state.mcp.tools)
 
 
 def create_app(
@@ -333,9 +391,12 @@ def create_app(
             if config.local_embed:
                 from memweave.core.local_hybrid import HybridMemory, HybridRepository
 
-                repo = HybridRepository(config)
+                class ServingHybrid(RepositoryLifecycle, HybridRepository):
+                    pass
+
+                repo = ServingHybrid(config)
             else:
-                repo = SQLiteRepository(config.sqlite_path)
+                repo = _ServingSQLite(config.sqlite_path)
             try:
                 await asyncio.to_thread(repo.initialize)
                 memory = HybridMemory(repo, config) if config.local_embed else LocalMemory(repo, config)
@@ -352,6 +413,7 @@ def create_app(
                     ),
                     app.version,
                 )
+                _monitor(app, repo)
                 app.state.chat = app.state.compactor = app.state.consolidation = None
                 yield
             finally:
@@ -371,9 +433,12 @@ def create_app(
             if config.postgres_dsn:
                 from memweave.storage.pg_store import PostgresRepository
 
-                repo = PostgresRepository(config.postgres_dsn, schema=config.postgres_schema)
+                class ServingPostgres(RepositoryLifecycle, PostgresRepository):
+                    pass
+
+                repo = ServingPostgres(config.postgres_dsn, schema=config.postgres_schema)
             else:
-                repo = SQLiteRepository(config.sqlite_path)
+                repo = _ServingSQLite(config.sqlite_path)
             await asyncio.to_thread(repo.initialize)
             try:
                 vectors: VectorStore
@@ -468,6 +533,7 @@ def create_app(
                         ),
                         app.version,
                     )
+                    _monitor(app, repo)
                     app.state.compactor = compactor
                     app.state.consolidation = worker
                     app.state.chat = ChatAgent(
@@ -521,6 +587,26 @@ def create_app(
             return {"status": "ok", "local_hybrid": app.state.memory.hybrid_status}
         return {"status": "ok"}
 
+    @app.get("/readyz")
+    async def readiness():
+        started = monotonic()
+        ok = await asyncio.to_thread(probe_database, app.state.repo)
+        metrics = app.state.metrics
+        metrics.ready(ok)
+        body = dict(status="ready" if ok else "not_ready", backend=metrics.backend,
+                    checks={"database": "ok" if ok else "error"},
+                    latency_ms=round((monotonic() - started) * 1000, 2))
+        hybrid = getattr(app.state.memory, "hybrid_status", None)
+        if hybrid in ("ready", "lexical_until_indexed", "lexical_on_vector_error"):
+            body["local_hybrid"] = hybrid
+        return JSONResponse(body, status_code=200 if ok else 503, headers={"Cache-Control": "no-store"})
+
+    @app.get("/metrics")
+    async def metrics():
+        return Response(app.state.metrics.render(), headers={
+            "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store",
+        })
+
     @app.post("/mcp")
     async def mcp(request: Request):
         body = bytearray()
@@ -530,6 +616,7 @@ def create_app(
             body.extend(chunk)
         status, result = await request.app.state.mcp.handle_http(
             bytes(body), protocol_version=request.headers.get("mcp-protocol-version"),
+            principal=request.state.auth_principal, metrics=request.app.state.metrics,
         )
         return Response(status_code=status) if result is None else JSONResponse(result, status_code=status)
 

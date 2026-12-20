@@ -78,6 +78,8 @@ def _egress(cfg):
 
 
 def _display_path(path, env):
+    if env.get("MEMWEAVE_API_TOKENS") or env.get("MEMWEAVE_API_TOKENS_FILE"):
+        return "[redacted]"
     text = str(path)
     if re.search(r"(?i)@|://|sk-|bearer|password|api[_-]?key|[\r\n]", text):
         return "[redacted]"
