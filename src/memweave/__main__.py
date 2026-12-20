@@ -8,6 +8,11 @@ import uvicorn
 
 
 def main():
+    if sys.argv[1:2] == ["sync"]:
+        from .cli_sync import main as sync
+
+        return sync(sys.argv[2:])
+
     if sys.argv[1:2] == ["hook"]:
         from .cli_hook import main as hook
 
@@ -20,6 +25,7 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("hook", help="Project SessionStart, Stop and read-only Git checks")
+    commands.add_parser("sync", help="Export, diff or import project decisions")
     cli_model.register(commands)
     cli_studio.register(commands)
     doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
@@ -56,8 +62,8 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
-    if args.command == "hook":
-        parser.error("Use memweave hook without server options")
+    if args.command in {"hook", "sync"}:
+        parser.error(f"Use memweave {args.command} without server options")
     if args.command == "studio":
         return cli_studio.run(args)
     if args.command == "model":

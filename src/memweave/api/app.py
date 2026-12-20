@@ -495,6 +495,16 @@ def create_app(
     app = FastAPI(title="MemWeave", version=__version__, lifespan=lifespan)
     app.add_middleware(APIAccess)
 
+    if settings and settings.mode == "local" and settings.api_key and settings.default_project_id:
+        from memweave.sync_write import ROUTE, receive
+
+        @app.post(ROUTE, include_in_schema=False)
+        async def sync_decisions(request: Request):
+            try:
+                return await receive(request)
+            except Exception:
+                return JSONResponse({"detail": "Decision batch unavailable"}, status_code=409)
+
     @app.get("/healthz")
     async def health():
         if hasattr(app.state.memory, "hybrid_status"):
