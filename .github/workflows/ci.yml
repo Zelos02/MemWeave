@@ -16,8 +16,8 @@ jobs:
     name: Lint & Version Parity
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -58,8 +58,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -90,8 +90,8 @@ jobs:
           --health-timeout=5s
           --health-retries=15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -103,3 +103,65 @@ jobs:
         env:
           MEMWEAVE_TEST_PG_DSN: postgresql://memweave:memweave-ci@127.0.0.1:5432/memweave
         run: python -m pytest -q
+
+  docker-smoke:
+    name: Docker Build & /readyz Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build production non-root image
+        run: docker build -t memweave:ci-smoke .
+      - name: Verify non-root UID, /readyz probe, and RBAC /metrics
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm --entrypoint id memweave:ci-smoke -u)" = "10001"
+          tmp="$(mktemp -d)"
+          trap 'docker rm -f mw-ci-smoke >/dev/null 2>&1 || true; rm -rf -- "$tmp"' EXIT
+          mkdir -p "$tmp/data"
+          chmod 0777 "$tmp/data"
+          cat > "$tmp/tokens.json" <<'JSON'
+          [
+            {"id":"ci-admin","token":"ci_admin_token_0123456789abcdef","role":"admin","tenants":["*"]},
+            {"id":"ci-reader","token":"ci_reader_token_0123456789abcdef","role":"read","tenants":["team-a"]}
+          ]
+          JSON
+          chmod 0644 "$tmp/tokens.json"
+          docker run -d --name mw-ci-smoke \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            -p 127.0.0.1:18000:8000 \
+            -v "$tmp/data:/data" \
+            -v "$tmp/tokens.json:/run/secrets/tokens.json:ro" \
+            -e MEMWEAVE_MODE=local \
+            -e MEMWEAVE_API_TOKENS_FILE=/run/secrets/tokens.json \
+            memweave:ci-smoke
+          python3 - <<'PY'
+          import json, time, urllib.error, urllib.request
+
+          base = "http://127.0.0.1:18000"
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen(f"{base}/readyz", timeout=3) as resp:
+                      body = json.loads(resp.read().decode("utf-8"))
+                      if resp.status == 200 and body.get("status") == "ready" and body["checks"]["database"] == "ok":
+                          break
+              except Exception:
+                  time.sleep(0.5)
+          else:
+              raise SystemExit("Container /readyz did not become ready in time")
+
+          def status_for(path, token=None):
+              req = urllib.request.Request(f"{base}{path}")
+              if token:
+                  req.add_header("Authorization", f"Bearer {token}")
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as resp:
+                      return resp.status, resp.read().decode("utf-8")
+              except urllib.error.HTTPError as exc:
+                  return exc.code, exc.read().decode("utf-8")
+
+          assert status_for("/metrics")[0] == 401
+          assert status_for("/metrics", "ci_reader_token_0123456789abcdef")[0] == 403
+          code, text = status_for("/metrics", "ci_admin_token_0123456789abcdef")
+          assert code == 200 and "memweave_ready_status 1" in text and "memweave_info{" in text
+          print("Docker non-root + /readyz + RBAC /metrics smoke passed!")
+          PY
