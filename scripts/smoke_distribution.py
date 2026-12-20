@@ -35,6 +35,10 @@ def studio(work, version):
     before = {p.name: p.read_bytes() for p in work.glob("sdk.sqlite3*")}
     cmd = [sys.executable, "-I", "-B", "-m", "memweave", "studio", "--db-path", str(path),
            "--port", "0", "--no-browser"]
+    denied = subprocess.run([*cmd, "--allow-write"], cwd=work, capture_output=True, timeout=30)
+    yield check(denied.returncode == 2 and b"--db-path" in denied.stderr and not denied.stdout
+                and before == {p.name: p.read_bytes() for p in work.glob("sdk.sqlite3*")},
+                "Studio reject writable db-path")
     with ThreadPoolExecutor(1) as pool, subprocess.Popen(
         cmd, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     ) as child:
@@ -43,7 +47,7 @@ def studio(work, version):
             url = urlsplit(line.decode("ascii").split()[-1])
             yield check(url.hostname == "127.0.0.1" and url.port, "Studio loopback")
             for route in ("/", "/assets/console.js", "/assets/console.css", "/api/studio/overview",
-                          "/api/studio/decisions"):
+                          "/api/studio/decisions", "/api/studio/search?q=Jade"):
                 conn = HTTPConnection(url.hostname, url.port, timeout=15)
                 try:
                     conn.request("GET", route)
@@ -55,9 +59,20 @@ def studio(work, version):
                         valid = valid and info["version"] == version and info["read_only"] and info["counts"]["turns"] > 0
                     if route.endswith("decisions"):
                         valid = valid and json.loads(body)["decisions"][0]["slot_key"] == "pearl_build"
+                    if route.endswith("q=Jade"):
+                        valid = valid and any(x["kind"] == "decisions" and x["slot_key"] == "pearl_build"
+                                              and "Jade" in x["snippet"] for x in json.loads(body)["results"])
                     yield check(valid, "Studio " + route)
                 finally:
                     conn.close()
+            conn = HTTPConnection(url.hostname, url.port, timeout=15)
+            try:
+                conn.request("POST", "/api/studio/decisions/update", body=b"{}")
+                reply = conn.getresponse()
+                yield check(reply.status == 405 and reply.getheader("Allow") == "GET, HEAD"
+                            and json.loads(reply.read())["error"] == "Read only", "Studio read-only POST")
+            finally:
+                conn.close()
         finally:
             if child.poll() is None:
                 child.terminate()
@@ -115,7 +130,9 @@ def smoke(version, work, *, detailed=False):
         yield check("Jade" in packet["context_markdown"] and packet["citations"], "SDK recall")
     # Always run Studio. Preserve the original 18-label JSON contract for callers
     # that do not request the expanded inventory.
-    extra = [check(b"--no-verify" in run("memweave", "studio", "--help"), "studio --help")]
+    studio_help = run("memweave", "studio", "--help")
+    extra = [check(b"--no-verify" in studio_help, "studio --help"),
+             check(b"--allow-write" in studio_help, "studio --allow-write help")]
     for name in ("console.html", "console.css", "console.js"):
         extra.append(check(root.joinpath("web", name).read_bytes().strip(), "web/" + name))
     extra.extend(studio(work, version))
