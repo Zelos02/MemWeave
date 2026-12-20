@@ -1,7 +1,6 @@
 """An authenticated, project-bound decision writer. Imported only for opt-in writes."""
 import asyncio
 from contextlib import contextmanager
-import hashlib
 import os
 from pathlib import Path
 import unicodedata
@@ -251,39 +250,11 @@ async def _embedded(config, scope, action, command, root):
 
 @contextmanager
 def _exclusive(directory):
-    """Match the launcher's runtime_mutex on the local storage directory, without a lock file."""
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
-        kernel.CreateMutexW.restype = wintypes.HANDLE
-        kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
-        kernel.WaitForSingleObject.restype = wintypes.DWORD
-        kernel.ReleaseMutex.argtypes = kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
-        key = hashlib.sha256(os.fsencode(os.path.normcase(directory.resolve()))).hexdigest()
-        handle = kernel.CreateMutexW(None, False, "Local\\MemWeave-" + key)
-        if not handle:
-            raise Rejected("service_busy", 503)
-        try:
-            if kernel.WaitForSingleObject(handle, 1500) not in (0, 128):
-                raise Rejected("service_busy", 503)
-            try:
-                yield
-            finally:
-                kernel.ReleaseMutex(handle)
-        finally:
-            kernel.CloseHandle(handle)
-    else:
-        import fcntl
-
-        fd = os.open(directory, os.O_RDONLY)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with project_runtime.runtime_mutex(directory):
             yield
-        finally:
-            os.close(fd)
+    except BlockingIOError:
+        raise Rejected("service_busy", 503) from None
 
 
 def _paths(root, path):

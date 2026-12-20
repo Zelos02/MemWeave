@@ -137,4 +137,10 @@ def write(root, path, scope, mode, preset, remote, strategy, guards):
             return reply["written"]
     if descriptor.exists():
         raise Invalid("unverified_service")
-    return asyncio.run(_embedded(config, scope, remote, strategy, guards))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with project_runtime.runtime_mutex(checked_path(path.parent)):
+        if checked_path(descriptor).exists():
+            raise Invalid("unverified_service")
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            checked_path(str(path) + suffix)
+        return asyncio.run(_embedded(config, scope, remote, strategy, guards))

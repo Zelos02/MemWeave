@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -112,3 +113,40 @@ def discover_running_service(project_root, expected_mode="local") -> LocalServic
     if service and (expected_mode is None or service.mode == expected_mode) and control(service):
         return service
     return None
+
+
+@contextmanager
+def runtime_mutex(directory: Path):
+    """Match the launcher's runtime_mutex on the local storage directory, without a lock file."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.ReleaseMutex.argtypes = kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        key = hashlib.sha256(os.fsencode(os.path.normcase(directory.resolve()))).hexdigest()
+        handle = kernel.CreateMutexW(None, False, "Local\\MemWeave-" + key)
+        if not handle:
+            raise BlockingIOError("Storage busy")
+        try:
+            if kernel.WaitForSingleObject(handle, 1500) not in (0, 128):
+                raise BlockingIOError("Storage busy")
+            try:
+                yield
+            finally:
+                kernel.ReleaseMutex(handle)
+        finally:
+            kernel.CloseHandle(handle)
+    else:
+        import fcntl
+
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield
+        finally:
+            os.close(fd)
