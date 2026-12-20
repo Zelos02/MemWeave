@@ -60,7 +60,7 @@ def test_release_graph():
     build = wf["jobs"]["build-and-verify"]
     assert "permissions" not in build and "github.repository == 'Zelos02/MemWeave'" in build["if"]
     assert build["steps"][0]["with"]["persist-credentials"] == "false"
-    assert build["steps"][-1]["uses"] == "actions/upload-artifact@v4"
+    assert build["steps"][-1]["uses"] == "actions/upload-artifact@v6"
     assert build["steps"][-1]["with"]["path"] == "dist/"
     assert build["outputs"]["digest"] == "${{ steps.hash.outputs.digest }}"
     script = "\n".join(s.get("run", "") for s in build["steps"])
@@ -82,7 +82,7 @@ def test_oidc_isolation(target):
     assert f"inputs.target == '{target}'" in job["if"]
     assert ("github.event_name == 'push'" in job["if"]) == (target == "pypi")
     download, match, publish = job["steps"]
-    assert download["uses"] == "actions/download-artifact@v4"
+    assert download["uses"] == "actions/download-artifact@v7"
     assert download["with"] == {"name": "python-dist", "path": "dist"}
     assert "needs.build-and-verify.outputs.digest" in match["env"]["EXPECTED"]
     assert "sha256sum dist/*.tar.gz dist/*.whl" in match["run"] and "$EXPECTED" in match["run"]
