@@ -20,6 +20,7 @@ include src/memweave/cli_init.py
 include src/memweave/cli_model.py
 include src/memweave/cli_setup.py
 include src/memweave/cli_studio.py
+include src/memweave/cli_sync.py
 include src/memweave/client.py
 include src/memweave/config.py
 include src/memweave/core/__init__.py
@@ -99,6 +100,9 @@ include src/memweave/storage/schema_pg.sql
 include src/memweave/storage/sqlite_store.py
 include src/memweave/storage/sqlite_vec_store.py
 include src/memweave/studio_readonly.py
+include src/memweave/sync_files.py
+include src/memweave/sync_ledger.py
+include src/memweave/sync_write.py
 include src/memweave/web/console.css
 include src/memweave/web/console.html
 include src/memweave/web/console.js

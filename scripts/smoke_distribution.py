@@ -129,6 +129,11 @@ def smoke(version, work, *, detailed=False):
         status = json.loads(run("memweave", "hook", "git-status", "--json"))
         extra.append(check(status["exists"] is False and status["counts"]["total"] == 0 and not empty.exists()
                            and set(work.rglob("*")) == before, "hook git-status missing database"))
+        help_text = run("memweave", "sync", "--help")
+        extra.append(check(all(x in help_text for x in (b"export", b"import", b"diff")), "sync --help"))
+        diff = json.loads(run("memweave", "sync", "diff", "--json"))
+        extra.append(check(diff["exists"] is False and diff["lock_exists"] is False and not any(diff["counts"].values())
+                           and not empty.exists() and set(work.rglob("*")) == before, "sync diff missing database"))
         preview = json.loads(run("memweave", "init", ".", "--clients", "claude-code,workbuddy,deepseek-harness",
                                  "--with-automation", "--json"))
         clients = preview["clients"]
