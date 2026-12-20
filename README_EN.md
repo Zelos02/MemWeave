@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · **English**
 
-[![Version](https://img.shields.io/badge/version-0.13.3-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.14.0-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -39,19 +39,19 @@
 ![Coral to Jade decision correction, concurrency guard and as_of audit](docs/assets/workflow_correction_en.png)
 
 <details>
-<summary><strong>📸 Expand live <code>memweave studio</code> screenshots (strictly read-only · zero write locks · EN / 中文)</strong></summary>
+<summary><strong>📸 Expand live <code>memweave studio</code> v2 screenshots (read-only by default · 4 tabs · opt-in governance · EN / 中文)</strong></summary>
 
-> Run `memweave studio` from any connected project to open the zero-CDN offline console on loopback `127.0.0.1`—safe to keep open alongside active Codex / Antigravity / Cursor sessions.
+> Run `memweave studio` from any connected project to open the zero-CDN offline console on loopback `127.0.0.1`—strictly read-only by default with zero write locks alongside active Codex / Antigravity / Cursor sessions, or pass `--project . --allow-write` to unlock controlled browser governance.
 
-**1. Decisions & Code Staleness Board**: Live `Recheck` (`path_changed:src/build.py`), `Verified`, and `Unknown` badges with one-click verification prompt copy for your IDE.
+**1. Decisions, Code Staleness & Git Team Ledger Board**: Live `Recheck` (`path_changed:src/build.py`), `Verified`, and `Unknown` badges plus a collapsible read-only `.memweave/decisions.lock.json` team diff bar and one-click verification actions.
 
 ![Decisions and code staleness board](docs/assets/studio_decisions_en.png)
 
-**2. Slot Version Lineage & Stale-Write Audit Drawer**: Inspect `v1 (Coral) → v2 (Jade)` transitions and blocked `REJECTED_STALE` concurrent writes, with clickable turn citations.
+**2. Slot Version Lineage, Controlled Governance & Stale-Write Audit Drawer**: Inspect `v1 (Coral) → v2 (Jade)` transitions, blocked `REJECTED_STALE` concurrent writes, and governed update/retract actions with clickable turn citations.
 
 ![Version lineage and stale-write audit drawer](docs/assets/studio_versions_en.png)
 
-**3. Privacy Diagnostics & Redacted Export**: Inspect `data_egress` transparency and download allowlist-redacted Markdown or JSON audit reports in one click.
+**3. Privacy Diagnostics, Cross-Session Search & Redacted Export**: Inspect `data_egress` transparency, search across sessions, and download allowlist-redacted Markdown or JSON audit reports in one click.
 
 ![Privacy diagnostics and redacted audit export](docs/assets/studio_privacy_en.png)
 
@@ -295,7 +295,7 @@ Attach MemWeave to your editor via standard MCP (`POST /mcp` and `memweave-mcp` 
 | **Codex** | Windows launcher ([Start MemWeave.cmd](<Start MemWeave.cmd>)) + isolated DB + built-in `memweave hook` (`.codex/hooks.json`) + MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | `memweave init --clients claude-code --with-automation`: `.mcp.json` + `.claude/settings.local.json` hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | `.cursor/mcp.json` + standalone `.cursor/rules/memweave.mdc` (`alwaysApply` cross-session workflow) | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | Plugin `v0.13.3` · Project stdio with `memweave init` + `.agents/rules/memweave.md` shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | Plugin `v0.14.0` · Project stdio with `memweave init` + `.agents/rules/memweave.md` shared decision history | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WorkBuddy** | `memweave init --clients workbuddy --with-rules`: `.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
 | **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`: snippet-only `@deepseek-ai/dsh-mcp-client` YAML patch (never edits `$DSH_HOME`) | — |
 | **WPS Comate** | MCP tool integration guide | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
@@ -323,7 +323,7 @@ Attach MemWeave to your editor via standard MCP (`POST /mcp` and `memweave-mcp` 
 
 ## Historical Benchmarks and Real Cost
 
-> No cherry-picking, no hidden bills: the deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.13.3` focused on local hardening, offline retrieval, visual workbench, automatic lifecycle loops, Git team sync, and packaging without rerunning cloud QA).
+> No cherry-picking, no hidden bills: the deterministic coding-agent benchmarks (**Ext-2a / Ext-2b**) are 100% reproducible offline at ¥0; the long-conversation cloud QA evaluations below are frozen **`v0.9` results** (`v0.10.0` through `v0.14.0` focused on local hardening, offline retrieval, visual workbench, automatic lifecycle loops, Git team sync, production self-hosting ops, and packaging without rerunning cloud QA).
 
 ### 1. Coding-Agent Decision & Anti-Contamination Benchmark (Ext-2a / Ext-2b · ¥0 Offline Reproducible)
 
@@ -370,8 +370,30 @@ Across 5 isolated multi-commit real Git sandbox repositories (`Ext-2a` frozen te
 | :--- | :--- |
 | **Single-Host Warm Latency** | CPU E5 hybrid + offline cognitive retrieval on 10k turns: Auto **`52.2 ms`**, MCP **`84.6 ms`** P95; a separate synthetic SQLite benchmark (3,600 active slots, 2,100 historical versions) hit **`43.8 ms`** P95 for prior-slot selection. Single-host figures only—**not a concurrent QPS SLA**. |
 | **Zero-Key Onboarding Timing** | `v0.10.0` measurement in an isolated clean checkout (pre-staged wheels, excluding first network download): venv + editable install + `memweave doctor` + 6-step smoke demo + live SDK round-trip took **`19.934 s`** (0 egress). |
-| **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Built first for a trusted local machine with an isolated project DB—keep unauthenticated ports private (see [SECURITY.md](SECURITY.md)). |
-| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license/version checks, and Docker PostgreSQL 16 + `pgvector`. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests (61 explicit `postgres` cases); by `v0.13.3` both suites reached `1,773/1,773` tests with zero changes to `core/` or `storage/` and `200/200` byte-identical deterministic BM25 outputs. |
+| **Backend & Security Boundary** | `MEMWEAVE_MODE=local` and all 7 presets require **SQLite**; **PostgreSQL 16 + `pgvector`** runs in `fake` / `openai` server mode. Supports single-key `MEMWEAVE_API_KEY` or multi-tenant RBAC via `MEMWEAVE_API_TOKENS` / `MEMWEAVE_API_TOKENS_FILE` (`read` / `write` / `admin` + per-token `tenants` across REST and MCP)—never expose unauthenticated ports publicly (see [SECURITY.md](SECURITY.md)). |
+| **Self-Hosting & Ops (`v0.14.0`)** | Includes zero-dependency SQLite online hot backups & dry-run restores (`memweave backup` / `backup verify` / `restore --dry-run` / `restore --force`), DB-probing `/readyz`, zero-dep Prometheus `/metrics` (`admin`-only when auth is enabled, or opt-in `MEMWEAVE_METRICS_PUBLIC=true`), plus the multi-stage non-root [Dockerfile](Dockerfile) and PG16/`pgvector` [docker-compose.yml](docker-compose.yml) (see [deploy/OPERATIONS.md](deploy/OPERATIONS.md)). |
+| **CI vs Local Suite Scope** | [GitHub Actions](.github/workflows/ci.yml) covers Python 3.11–3.13 for SQLite/Qdrant, license/version checks, Docker PostgreSQL 16 + `pgvector`, and a real non-root `docker build` + `/readyz` + RBAC `/metrics` container smoke. In local `v0.11.0` M1 verification, the `local-embed` and Docker PG16 suites each passed `1,234/1,234` tests (61 explicit `postgres` cases); by `v0.14.0` both suites reached `1,873/1,873` tests with zero changes to `core/` or `storage/` and `200/200` byte-identical deterministic BM25 outputs. |
+
+<details>
+<summary><strong>Expand: Local Backup/Restore &amp; Self-Hosted Docker Quick Commands</strong></summary>
+
+```sh
+# 1. Online SQLite snapshot, archive verification, and dry-run/forced restore
+memweave backup --project . --output daily.tar.gz --include-lock
+memweave backup verify daily.tar.gz
+memweave restore daily.tar.gz --project . --dry-run
+memweave restore daily.tar.gz --project . --force
+
+# 2. Production PG16 + MemWeave stack (replace placeholder tokens in your private copy first)
+cp deploy/tokens.example.json /path/to/private/tokens.json
+MEMWEAVE_PG_PASSWORD="replace-with-strong-password" \
+MEMWEAVE_TOKENS_HOST_FILE="/path/to/private/tokens.json" \
+docker compose up -d --build
+```
+
+See [deploy/OPERATIONS.md](deploy/OPERATIONS.md) for single-container SQLite `docker run`, hardening defaults, and PostgreSQL 16 `pg_dump / pg_restore` drill steps.
+
+</details>
 
 ---
 

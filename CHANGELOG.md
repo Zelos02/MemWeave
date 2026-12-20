@@ -1,5 +1,15 @@
 # 更新记录
 
+## [0.14.0] - 2026-12-20
+
+- **生产自托管与运维套件（方向 G 收官 `E → A → G` 路线图）**：在保持 `src/memweave/core/**`（47 份）与 `src/memweave/storage/**`（11 份）零字节改动前提下，补齐单机本地与团队生产自托管所需的四大核心能力：
+  - **SQLite 零依赖在线热备与演练恢复（`memweave backup` / `memweave restore`）**：采用只读事务固定 WAL 快照点 + 分页 `sqlite3.Connection.backup()`，产出单文件 `.tar.gz`（`manifest.json` + `memweave.db` + 可选 `--include-lock`），内置 `PRAGMA quick_check` / `integrity_check`、物理 USTAR 头部白名单解析（防隐藏 PAX/GNU 路径注入与压缩炸弹）、`backup verify`、`restore --dry-run`、活跃服务与异常 `server.json` Fail-closed 拒写、统一跨进程 `runtime_mutex`、`--force` 覆盖前 `.pre-restore` 自动保底快照、旧 `-wal`/`-shm` 伴随文件隔离清理与异常自动回滚；`__main__.py` 延迟导入确保 `memweave doctor --json` 首次导入只读审计守卫零破坏。
+  - **多租户读写分离 Token 鉴权（覆盖 REST + MCP）**：新增无状态配置化三角色 `read` / `write` / `admin` 与每把 Token 独立 `tenants` 白名单，支持 `MEMWEAVE_API_TOKENS` 与 `MEMWEAVE_API_TOKENS_FILE`（支持 Docker/K8s Projected Secret 只读挂载与 `samestat` 防 TOCTOU），常量时间比对并按请求挂载 `request.state.auth_principal`（64 路并发零串号）；占位符示例密钥启动自动熔断不可认证；`read` Token 调用 MCP 写工具（`memweave_update_task_state` / `memweave_ingest_agent_event`）在 handler 执行前即 `403` 拦截；100% 向后兼容既有 `MEMWEAVE_API_KEY` 与 `MEMWEAVE_ALLOWED_TENANTS`（取交集）。
+  - **真实探库 `/readyz` 与零依赖 Prometheus `/metrics`**：保留 `/healthz` 存活契约不变；新增免鉴权 `/readyz` 对 SQLite / PG16 执行真实只读探库（正常 `200`、断连/关闭返回 `503`，零 DSN/路径/堆栈泄露）；新增纯标准库零第三方依赖 `/metrics`（`text/plain; version=0.0.4`，含 7 族低基数指标），启用鉴权时默认仅限 `admin` Token 访问（匿名 `401`、`read`/`write` 返回 `403`），支持 `MEMWEAVE_METRICS_PUBLIC=true` 显式放开内网免密抓取。
+  - **多阶段非 root 容器化与生产运维指南**：新增多阶段非 root `Dockerfile`（基于 `python:3.13-slim`、UID/GID `10001`、纯 Python `/readyz` `HEALTHCHECK`）、`.dockerignore`、根目录生产 `docker-compose.yml`（`memweave` + PG16/`pgvector` 双服务、`read_only`、`cap_drop: [ALL]`、`no-new-privileges`、只读挂载令牌文件、默认仅绑定 `127.0.0.1`、保留原 `docker-compose.postgres.yml` 零改动），以及 `deploy/init-postgres.sql`（独立最小权限非超级用户 `memweave` 并清空远端 `postgres` 密码）、`deploy/tokens.example.json`、`deploy/.env.docker.example` 与 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)（含 PG16 `pg_dump` / `pg_restore` 演练命令）。
+- **CI 现代化与 Studio v2 视觉同步**：升级全部 GitHub Actions 工作流至 Node 24 原生官方版本（`checkout@v6`、`setup-python@v6`、`upload-artifact@v6`、`download-artifact@v7`），并在 CI 新增真实 `docker build` + 非 root UID + `/readyz` + RBAC `/metrics` 容器冒烟任务；同步刷新 6 张 Studio v2 Retina 截图以反映四页签、Git 团队清单比对与受控治理抽屉。
+- **验收口径**：M1 四道强制探针 `620/620`（覆盖 23 个模块 `493` 个独立节点，含活跃 WAL 并发热备、`64` 路双后端并发零串号、PG16 `/readyz` `200`/`503` 与 `docker compose config` 实测）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `1,873/1,873`，基础环境 `1,854/1,873`（19 项均为可选依赖既有名单，0 新增跳过）；`core/**`（47 份）、`storage/**`（11 份）与 `docker-compose.postgres.yml` 零字节改动，同次种子公开确定性夹具 BM25 双路径 `200/200`（本轮实测 `2,590,862` 字节）逐字节一致；`sdist`/`wheel` 120 成员仓外 Python 3.12 离线实装冒烟通过（默认 18 标签契约不变，`--details` 42 项）。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.13.3] - 2026-12-20
 
 - **`memweave studio` v2 安全可控本地决策工作台**：默认 100% 保持物理只读（内存 WAL 前缀重放、零写锁、不触碰 `-shm`、所有非 `GET`/`HEAD` 请求返 `405`），通过显式 `memweave studio --project . --allow-write` 解锁浏览器受控决策治理闭环（严禁搭配 `--db-path`，启动即拒退出码 `2`）：

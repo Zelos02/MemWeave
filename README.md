@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.13.3-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.14.0-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -39,19 +39,19 @@
 ![Coral → Jade 决策更正、并发拦截与时空回溯流程](docs/assets/workflow_correction_zh.png)
 
 <details>
-<summary><strong>📸 展开预览 <code>memweave studio</code> 真库双轨控制台实拍（严格只读 · 零写锁 · 支持中/英）</strong></summary>
+<summary><strong>📸 展开预览 <code>memweave studio</code> v2 真库双轨控制台实拍（默认只读 · 四页签 · 可选受控治理 · 支持中/英）</strong></summary>
 
-> 在已接入项目根目录运行一行 `memweave studio` 即可在浏览器本地打开（纯离线静态前端，仅监听 `127.0.0.1`，与正在工作的 IDE 零写锁冲突）。
+> 在已接入项目根目录运行一行 `memweave studio` 即可在浏览器本地打开（纯离线静态前端，仅监听 `127.0.0.1`，默认物理只读、与活跃 IDE 零写锁冲突；需要浏览器内复核/更正/撤回时可显式加 `--project . --allow-write`）。
 
-**① 编程决策与代码失鲜看板**：红/绿/灰状态灯一眼看清 `需要复核`（精确标出 `path_changed:src/build.py`）、`核验通过` 与 `证据不足`，支持一键复制核验提示词发给 IDE。
+**① 编程决策、代码失鲜与 Git 团队清单看板**：红/绿/灰状态灯一眼看清 `需要复核`（精确标出 `path_changed:src/build.py`）、`核验通过` 与 `证据不足`，顶部折叠展示 `.memweave/decisions.lock.json` 团队比对条，支持一键复制核验提示词或受控治理。
 
 ![编程决策与代码失鲜看板](docs/assets/studio_decisions_zh.png)
 
-**② 槽位版本演化链与并发拦截抽屉**：`v1 (Coral) → v2 (Jade)` 完整演进与被乐观锁拦下的 `REJECTED_STALE` 审计记录一目了然，点击引用直溯原话。
+**② 槽位版本演化链、受控治理与并发拦截抽屉**：`v1 (Coral) → v2 (Jade)` 完整演进、被乐观锁拦下的 `REJECTED_STALE` 审计记录与治理操作抽屉一目了然，点击引用直溯原话。
 
 ![版本演化链与并发拦截抽屉](docs/assets/studio_versions_zh.png)
 
-**③ 隐私体检与一键脱敏导出**：`data_egress` 零外发明码展示，支持一键下载正向字段白名单脱敏的 Markdown / JSON 审计报告。
+**③ 隐私体检、跨会话搜索与一键脱敏导出**：`data_egress` 零外发明码展示，支持跨会话全局检索与一键下载正向字段白名单脱敏的 Markdown / JSON 审计报告。
 
 ![隐私体检与一键脱敏导出](docs/assets/studio_privacy_zh.png)
 
@@ -294,7 +294,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 隔离库 + 内置 `memweave hook`（`.codex/hooks.json`）+ MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | `memweave init --clients claude-code --with-automation`：`.mcp.json` + `.claude/settings.local.json` Hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | `.cursor/mcp.json` + 独立 `.cursor/rules/memweave.mdc`（`alwaysApply` 跨会话自动读写） | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.13.3` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.14.0` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WorkBuddy** | `memweave init --clients workbuddy --with-rules`：`.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
 | **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`：仅导出精确 `@deepseek-ai/dsh-mcp-client` YAML 补丁块（绝不越界写 `$DSH_HOME`） | — |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
@@ -322,7 +322,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.3` 专注本地工程、离线检索、可视化工作台、自动闭环、Git 团队同步与分发，未重跑云端问答）。
+> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.14.0` 专注本地工程、离线检索、可视化工作台、自动闭环、Git 团队同步、生产自托管运维与分发，未重跑云端问答）。
 
 ### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
 
@@ -369,8 +369,30 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | :--- | :--- |
 | **单机热查延迟** | CPU E5 混合检索 + 认知离线档，10k 原话热查 P95：Auto **`52.2 ms`**、MCP **`84.6 ms`**；另一项 3,600 活跃槽 / 2,100 历史版本合成库旧槽筛选 P95 **`43.8 ms`**。仅代表单机实测，**不承诺并发 QPS SLA**。 |
 | **3 分钟零 Key 实测** | `v0.10.0` 在全新隔离目录（预置依赖，不含首次联网下载）完成 venv + 安装 + `memweave doctor` + 6 步冒烟 + SDK 启停共 **`19.934 s`**（0 外联）。 |
-| **后端与安全边界** | `MEMWEAVE_MODE=local` 与 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。默认面向可信本机隔离库，勿暴露未鉴权端口（见 [SECURITY.md](SECURITY.md)）。 |
-| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验及 Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.13.3` 已扩至双后端 `1,773/1,773` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
+| **后端与安全边界** | `MEMWEAVE_MODE=local` 与 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。支持单密钥 `MEMWEAVE_API_KEY` 或多租户读写分离 `MEMWEAVE_API_TOKENS` / `MEMWEAVE_API_TOKENS_FILE`（`read` / `write` / `admin` + 每 Token 独立 `tenants`，覆盖 REST 与 MCP），切勿在公网暴露未鉴权端口（见 [SECURITY.md](SECURITY.md)）。 |
+| **生产自托管与运维（`v0.14.0`）** | 提供 SQLite 零依赖在线热备与演练恢复（`memweave backup` / `backup verify` / `restore --dry-run` / `restore --force`）、免鉴权真实探库 `/readyz`、零依赖 Prometheus `/metrics`（默认仅 `admin` Token，可选 `MEMWEAVE_METRICS_PUBLIC=true`），以及多阶段非 root [Dockerfile](Dockerfile) + PG16/`pgvector` [docker-compose.yml](docker-compose.yml)（详细演练与 PG16 备份步骤见 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)）。 |
+| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验、Docker PostgreSQL 16 + `pgvector` 对等测试以及真实非 root `docker build` + `/readyz` + RBAC `/metrics` 冒烟。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.14.0` 已扩至双后端 `1,873/1,873` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
+
+<details>
+<summary><strong>展开：本地备份恢复 &amp; Docker 生产自托管常用命令</strong></summary>
+
+```sh
+# 1. SQLite 在线热备、验签与无损演练恢复
+memweave backup --project . --output daily.tar.gz --include-lock
+memweave backup verify daily.tar.gz
+memweave restore daily.tar.gz --project . --dry-run
+memweave restore daily.tar.gz --project . --force
+
+# 2. 团队自托管：先复制并替换 deploy/tokens.example.json 里的占位符 Token，再启动 PG16 + MemWeave
+cp deploy/tokens.example.json /path/to/private/tokens.json
+MEMWEAVE_PG_PASSWORD="replace-with-strong-password" \
+MEMWEAVE_TOKENS_HOST_FILE="/path/to/private/tokens.json" \
+docker compose up -d --build
+```
+
+完整容器安全配置、单容器 SQLite `docker run` 命令与 PostgreSQL 16 `pg_dump / pg_restore` 演练手册见 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)。
+
+</details>
 
 ---
 
