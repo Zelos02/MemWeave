@@ -1,0 +1,5 @@
+[
+  {"id":"operator","token":"REPLACE_WITH_ADMIN_TOKEN_32_HEX","role":"admin","tenants":["*"]},
+  {"id":"team-writer","token":"REPLACE_WITH_WRITE_TOKEN_32_HEX","role":"write","tenants":["team-alpha"]},
+  {"id":"team-reader","token":"REPLACE_WITH_READ_TOKEN_32_HEX","role":"read","tenants":["team-alpha"]}
+]

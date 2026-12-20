@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: memweave
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${MEMWEAVE_PG_PASSWORD:?Set MEMWEAVE_PG_PASSWORD in the environment}
+    volumes:
+      - memweave_pg_data:/var/lib/postgresql/data
+      - ./deploy/init-postgres.sql:/docker-entrypoint-initdb.d/10-memweave.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "memweave", "-d", "memweave"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  memweave:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MEMWEAVE_PORT:-8000}:8000"
+    environment:
+      MEMWEAVE_MODE: ${MEMWEAVE_MODE:-openai}
+      MEMWEAVE_VECTOR_BACKEND: pgvector
+      MEMWEAVE_POSTGRES_DSN: "host=postgres port=5432 user=memweave dbname=memweave connect_timeout=5"
+      PGPASSWORD: ${MEMWEAVE_PG_PASSWORD:?Set MEMWEAVE_PG_PASSWORD in the environment}
+      MEMWEAVE_API_TOKENS_FILE: /run/secrets/memweave_tokens.json
+      MEMWEAVE_METRICS_PUBLIC: "false"
+      CHAT_BASE_URL: ${CHAT_BASE_URL:-}
+      CHAT_API_KEY: ${CHAT_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      CONSOLIDATION_BASE_URL: ${CONSOLIDATION_BASE_URL:-}
+      CONSOLIDATION_API_KEY: ${CONSOLIDATION_API_KEY:-}
+      CONSOLIDATION_MODEL: ${CONSOLIDATION_MODEL:-}
+    volumes:
+      - memweave_app_data:/data
+      - type: bind
+        source: ${MEMWEAVE_TOKENS_HOST_FILE:-./deploy/tokens.example.json}
+        target: /run/secrets/memweave_tokens.json
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [default, database]
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+networks:
+  database:
+    internal: true
+  default: {}
+
+volumes:
+  memweave_pg_data:
+  memweave_app_data:
