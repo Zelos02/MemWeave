@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.13.2-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.13.3-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -139,7 +139,8 @@ bash scripts/install.sh
 
 | 你想做什么 | 一行命令 |
 | :--- | :--- |
-| 在浏览器打开真库只读控制台（决策失鲜 + 回放 + 导出） | `memweave studio` |
+| 在浏览器打开真库只读控制台（决策失鲜 + 全局搜索 + Git Diff + 回放导出） | `memweave studio` |
+| 在浏览器解锁受控决策治理（确认复核 / 更正 / 撤回，强制 `--project`） | `memweave studio --project . --allow-write` |
 | 终端核验活跃决策与代码锚点（`OK` / `NEEDS_REVERIFY` / `UNKNOWN`） | `memweave decisions --project . --verify` |
 | 快速查看失鲜决策 / 获取非破坏式 Git 提醒钩子片段 | `memweave hook git-status --stale-only` / `--snippet` |
 | 一键接入多端 MCP + 独立规则 + 自动 Hooks（先预览） | `memweave init . --clients claude-code,cursor,workbuddy --with-automation` |
@@ -181,9 +182,10 @@ bash scripts/install.sh
 
 ### 1. 浏览器双轨白盒控制台：`memweave studio` 与零配置演示台
 
-- **看真实库（推荐，物理只读）**：在项目根目录运行 `memweave studio`（或 `memweave studio --db-path your.sqlite3`），仅监听 `127.0.0.1:8765` 并自动打开浏览器（支持 `--no-browser`、`--no-verify`、`--port 0`）。
-  - 内存重放已提交 WAL 前缀，与活跃 IDE **零写锁冲突**、缺库绝不偷建空库，内置严格同源与 CSP 防跨站偷读；
-  - 一屏覆盖 **编程决策与代码失鲜**（含版本链与一键复制核验提示词）、**长对话 `as_of` 时光回放 + 实体档案/主题场景**、**`doctor` 隐私体检与一键脱敏 Markdown/JSON 导出**，支持中/英切换与可选 3 秒自动刷新。
+- **看真实库（默认物理只读，可显式解锁受控治理）**：在项目根目录运行 `memweave studio`（或 `memweave studio --db-path your.sqlite3`），仅监听 `127.0.0.1:8765` 并自动打开浏览器（支持 `--no-browser`、`--no-verify`、`--port 0`）。
+  - 默认严格只读：内存重放已提交 WAL 前缀，与活跃 IDE **零写锁冲突**、缺库绝不偷建空库，所有写请求直拒 `405`；
+  - 4 页签一屏覆盖：**编程决策与代码失鲜**（顶部自动折叠展示 `.memweave/decisions.lock.json` Git 团队清单只读 diff）、**长对话 `as_of` 时光回放 + 实体档案/主题场景**、**跨会话全局全文搜索**（先脱敏再截片、严守 `as_of`）、**`doctor` 隐私体检与一键脱敏 Markdown/JSON 导出**，支持中/英切换与可选 3 秒自动刷新；
+  - **显式受控治理（`memweave studio --project . --allow-write`）**：仅面向 `--project`（拒绝 `--db-path`），启用同源内存 CSRF 令牌与六重回环防线，解锁 `NEEDS_REVERIFY` 干净 `HEAD` 一键确认复核、乐观锁更正与兼容 `memweave sync` 的 `RETRACT` 安全撤回。
 - **先试玩演示台（零配置）**：在干净目录跑 `memweave` 并打开 [MemWeave Studio](http://127.0.0.1:8000/)（默认 `fake` 演示模式，与真实业务库完全隔离）。
 
 ### 2. 三行 Python 嵌进自己的 Agent（零 HTTP 端口）
@@ -292,7 +294,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 隔离库 + 内置 `memweave hook`（`.codex/hooks.json`）+ MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | `memweave init --clients claude-code --with-automation`：`.mcp.json` + `.claude/settings.local.json` Hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | `.cursor/mcp.json` + 独立 `.cursor/rules/memweave.mdc`（`alwaysApply` 跨会话自动读写） | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.13.2` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.13.3` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WorkBuddy** | `memweave init --clients workbuddy --with-rules`：`.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
 | **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`：仅导出精确 `@deepseek-ai/dsh-mcp-client` YAML 补丁块（绝不越界写 `$DSH_HOME`） | — |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
@@ -320,7 +322,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.2` 专注本地工程、离线检索、可视化审计、自动闭环、Git 团队同步与分发，未重跑云端问答）。
+> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.3` 专注本地工程、离线检索、可视化工作台、自动闭环、Git 团队同步与分发，未重跑云端问答）。
 
 ### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
 
@@ -368,7 +370,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **单机热查延迟** | CPU E5 混合检索 + 认知离线档，10k 原话热查 P95：Auto **`52.2 ms`**、MCP **`84.6 ms`**；另一项 3,600 活跃槽 / 2,100 历史版本合成库旧槽筛选 P95 **`43.8 ms`**。仅代表单机实测，**不承诺并发 QPS SLA**。 |
 | **3 分钟零 Key 实测** | `v0.10.0` 在全新隔离目录（预置依赖，不含首次联网下载）完成 venv + 安装 + `memweave doctor` + 6 步冒烟 + SDK 启停共 **`19.934 s`**（0 外联）。 |
 | **后端与安全边界** | `MEMWEAVE_MODE=local` 与 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。默认面向可信本机隔离库，勿暴露未鉴权端口（见 [SECURITY.md](SECURITY.md)）。 |
-| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验及 Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.13.2` 已扩至双后端 `1,678/1,678` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
+| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验及 Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.13.3` 已扩至双后端 `1,773/1,773` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
 
 ---
 

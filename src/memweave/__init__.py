@@ -3,6 +3,6 @@
 from .client import AsyncMemWeaveClient, ChatReply, MemWeaveAPIError, MemWeaveClient
 from .schemas import Scope
 
-__version__ = "0.13.2"
+__version__ = "0.13.3"
 
 __all__ = ["AsyncMemWeaveClient", "ChatReply", "MemWeaveAPIError", "MemWeaveClient", "Scope", "__version__"]

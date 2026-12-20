@@ -1,5 +1,16 @@
 # 更新记录
 
+## [0.13.3] - 2026-12-20
+
+- **`memweave studio` v2 安全可控本地决策工作台**：默认 100% 保持物理只读（内存 WAL 前缀重放、零写锁、不触碰 `-shm`、所有非 `GET`/`HEAD` 请求返 `405`），通过显式 `memweave studio --project . --allow-write` 解锁浏览器受控决策治理闭环（严禁搭配 `--db-path`，启动即拒退出码 `2`）：
+  - **六重本地 Web 安全防线**：仅绑定数字回环端口；显式 `--allow-write` 时于进程内存生成 256-bit CSPRNG 令牌（严禁进入 URL Query / Cookie / 本地存储 / HTML），经严格同源 `GET /api/studio/session` 下发至前端内存闭包；所有写接口强制校验回环 `Host`、唯一 `Origin`、`Sec-Fetch-Site: same-origin`、`X-MemWeave-Studio-Token` 恒定时间比对、`application/json` 媒体类型、64 KiB 流式上限与严格 JSON 解码；权威写入复用 `sync_write` 模式（兼容活跃服务本机认证转发 / 异常 `server.json` Fail-closed 拒写 / 无服务嵌入式原子写）。
+  - **三项受控治理闭环（全走 `expected_version` 乐观锁与 `human_confirmed` 溯源）**：
+    - `NEEDS_REVERIFY` 一键「确认复核」（`POST /api/studio/decisions/reverify`）：现场核验干净 Git `HEAD` 与跟踪索引（主动拒跑仓库自定义 `filter.*`/`include.*`，文件缺失或工作区有未提交脏改时 `409` 阻断并引导先提交或更正/撤回）；
+    - 槽位「更正」（`POST /api/studio/decisions/update`）：编辑正文与可选安全相对路径锚点，旧版本完整留在演化链与 `as_of` 中，版本漂移返 `409`；
+    - 槽位「撤回」（`POST /api/studio/decisions/retract`）：抽屉二次确认写入合法 `human_confirmed` `DELETE` 墓碑（事务内二次校验 `sync_ledger._withdrawal()`，与 `memweave sync export` 端到端无缝互通，未确认来源槽位返 `409 confirmation_required` 绝不伪造来源）。
+  - **两大只读增强与 UI/测试打磨**：新增第 4 顶栏页签「全局搜索」（`GET /api/studio/search`，跨会话聚合检索决策/记忆/原话，严守 `as_of` 零未来泄露与先脱敏再截片，纯文本节点 `<mark>` 高亮零 `innerHTML`）；在「决策」页顶部集成可展开的 Git 团队清单只读 diff 状态条（`GET /api/studio/sync-diff`，复用 `sync_ledger` 展示 6 类状态与一键复制 CLI 命令，绝不写盘）；修复窄屏视口下长任务标识下拉框截断问题；根治 `tests/test_memory_write_grounding.py` 随机 `uuid4()` 偶发命中 `"5000"` 的误报隐患。
+- **验收口径**：四道强制探针 `400/400`（覆盖 `390` 个独立节点，含真实无头 Chrome `159.0.8154.108` 在 1280/768/360 三视口 0 溢出与端到端写入实操）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `1,773/1,773`，基础环境 `1,754/1,773`（19 项均为可选依赖既有名单，0 意外跳过）；`src/memweave/core/**`（47 份）与 `src/memweave/storage/**`（11 份）零字节改动，同次种子公开确定性夹具 BM25 双路径 `200/200`（本轮实测 `2,590,860` 字节）逐字节一致；`sdist`/`wheel` 116 成员仓外 Python 3.12 实装冒烟通过（默认 18 标签契约不变，`--details` 38 项）。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.13.2] - 2026-12-20
 
 - **团队「活 ADR」随 Git 同步（`memweave sync`）**：新增 `memweave sync export`、`memweave sync diff` 与 `memweave sync import`，让团队把确认过的架构决策随 Git 仓库共享评审，同时把个人原话、临时 `assistant_checkpoint`、密钥与私有路径严格留在本地：
