@@ -166,6 +166,18 @@ def test_static_and_no_demo_routes(ui):
         secure(res)
 
 
+def test_read_only_session_and_search_have_the_original_security_headers(ui):
+    for route in ("session", "search?q=builds", "sync-diff"):
+        reply = ui.get(API + route)
+        assert reply.status_code == 200 and "csrf_token" not in reply.text
+        secure(reply)
+        head = ui.head(API + route)
+        assert head.status_code == 200 and head.content == b""
+        secure(head)
+    assert get(ui, "session") == {"read_only": True, "allow_write": False}
+    assert get(ui, "sync-diff") == {"present": False, "available": False}
+
+
 @pytest.mark.parametrize("suffix", ["scopes?as_of=bad", "timeline?as_of=2026-01-01", "decisions?status=abc",
                                     "timeline?limit=101", "timeline?offset=-1", "scopes?q=a&q=b",
                                     "export?format=html", "overview?scope=unknown", "timeline?query=bad"])

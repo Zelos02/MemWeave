@@ -9,7 +9,7 @@ import uvicorn
 
 def register(commands):
     parser = commands.add_parser("studio", allow_abbrev=False,
-                                 help="Browse a local project database in the read-only Studio console")
+                                 help="Browse a local project in Studio (read-only by default)")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--project", metavar="DIR", help="Project folder (default: current directory)")
     source.add_argument("--db-path", metavar="PATH", help="Existing local SQLite file, without Git checks")
@@ -17,9 +17,15 @@ def register(commands):
     parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765, use 0 for automatic)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
     parser.add_argument("--no-verify", action="store_true", help="Disable read-only Git anchor checks")
+    parser.add_argument("--allow-write", action="store_true",
+                        help="Enable controlled local decision changes with --project (default: read-only)")
 
 
 def run(args):
+    if args.allow_write and (args.db_path is not None or not args.project):
+        print("--allow-write requires --project DIR and cannot be used with --db-path.", file=sys.stderr)
+        return 2
+
     from .api.studio_console import create_app
     from .project_runtime import project_database
     from .studio_readonly import Reader, checked_path, snapshot
@@ -32,6 +38,9 @@ def run(args):
         root = checked_path(args.project or ".") if args.db_path is None else None
         if root is not None and not root.is_dir():
             raise ValueError
+        if args.allow_write:
+            from .studio_write import project_path
+            project_path(root)
         path = checked_path(project_database(root) if root else args.db_path)
         with snapshot(path) as db:
             Reader(db, {})
@@ -48,13 +57,15 @@ def run(args):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             sock.bind((host, args.port))
             port = sock.getsockname()[1]
-            app = create_app(path, root=root, verify=not args.no_verify and root is not None, port=port)
+            app = create_app(path, root=root, verify=not args.no_verify and root is not None, port=port,
+                             allow_write=args.allow_write)
             url = f"http://{'[::1]' if ipv6 else host}:{port}/"
             config = uvicorn.Config(app, host=host, port=port, proxy_headers=False, server_header=False,
                                     ws="none", http="h11", access_log=False, log_level="critical",
                                     lifespan="off", timeout_keep_alive=3)
             sock.listen(64)
-            print(f"MemWeave Studio (read-only) {url}", flush=True)
+            mode = "write-enabled" if args.allow_write else "read-only"
+            print(f"MemWeave Studio ({mode}) {url}", flush=True)
             if not args.no_browser and sys.stdin and sys.stdin.isatty() and sys.stdout.isatty():
                 try:
                     webbrowser.open(url, new=2)

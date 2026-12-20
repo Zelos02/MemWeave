@@ -1,7 +1,53 @@
 const I18N = {
   "zh": {
     "task": "任务",
-    "readonly": "严格只读",
+    "readonly": "只读快照",
+    "writeMode": "受控可写",
+    "search": "全局搜索",
+    "searchTitle": "全局搜索",
+    "searchIntro": "在所选任务的全部会话中查找决策、历史记忆和原话。",
+    "findText": "输入关键词，跨会话搜索",
+    "findStart": "输入关键词开始搜索",
+    "kindAll": "全部",
+    "kindDecisions": "决策",
+    "kindMemories": "记忆",
+    "kindTurns": "原话",
+    "reverify": "确认复核",
+    "update": "更正",
+    "retract": "撤回",
+    "reason": "审计备注（可选）",
+    "newText": "更正后的决策",
+    "paths": "代码路径（每行一条，留空移除全部锚点）",
+    "bindHint": "仅可绑定已提交的文件。新版本不会沿用旧片段摘要。",
+    "verifyHint": "请先核对下列代码。确认后将保留正文，把全部锚点绑定到当前 HEAD，移除旧片段摘要。",
+    "withdrawHint": "撤回后该决策会从当前列表消失。历史版本会保留，团队同步将导出撤回标记。",
+    "verificationDisabled": "Git 核验已关闭。可更正正文或撤回，如需复核请启用 Git 核验。",
+    "confirmationRequired": "上一版未经人工确认。请先更正或复核，确认内容后再撤回。",
+    "preview": "预览更正",
+    "confirmUpdate": "确认更正",
+    "confirmRetract": "确认撤回",
+    "confirmReverify": "确认并绑定 HEAD",
+    "back": "返回修改",
+    "noPaths": "不绑定代码路径，核验状态将为证据不足。",
+    "saved": "操作已保存",
+    "busy": "正在提交…",
+    "badInput": "请检查内容、长度和路径。请勿输入控制字符。",
+    "conflict": "该版本已变化，请刷新后重新核对。当前版本",
+    "dirty": "代码未提交、文件缺失或无法核验。请先提交代码，或更正、撤回决策。",
+    "writeError": "无法确认写入结果。请检查项目服务，刷新后核对版本。",
+    "syncOK": "与 Git 团队清单一致",
+    "syncOpen": "Git 团队清单有差异",
+    "syncInvalid": "无法验证 Git 团队清单，请在终端检查。",
+    "syncLive": "请切回项目默认任务的实时视图比对 Git 清单。",
+    "syncHint": "按钮只复制命令。请在项目终端先审阅差异，再决定是否执行。",
+    "syncCopied": "命令已复制",
+    "in_sync": "已同步",
+    "only_in_local": "仅本地",
+    "only_in_git": "仅 Git",
+    "diverged": "内容冲突",
+    "retracted_in_git": "Git 已撤回",
+    "retracted_in_local": "本地已撤回",
+    "excluded": "未纳入同步",
     "refresh": "刷新快照",
     "auto": "自动刷新",
     "autoHint": "每 3 秒检查一次数据库指纹",
@@ -100,7 +146,53 @@ const I18N = {
   },
   "en": {
     "task": "Task",
-    "readonly": "Read only",
+    "readonly": "Read-only",
+    "writeMode": "Write-enabled",
+    "search": "Search",
+    "searchTitle": "Global search",
+    "searchIntro": "Find decisions, past memories and messages across all sessions of this task.",
+    "findText": "Search across sessions",
+    "findStart": "Enter a keyword to begin",
+    "kindAll": "All",
+    "kindDecisions": "Decisions",
+    "kindMemories": "Memories",
+    "kindTurns": "Messages",
+    "reverify": "Reverify",
+    "update": "Edit",
+    "retract": "Withdraw",
+    "reason": "Audit note (optional)",
+    "newText": "Revised decision",
+    "paths": "Code paths (one per line, clear to remove all anchors)",
+    "bindHint": "Only committed files can be linked. Old snippet hashes will be removed.",
+    "verifyHint": "Review the listed code first. Confirming keeps the text and links all anchors to HEAD, removing old snippet hashes.",
+    "withdrawHint": "This removes the decision from the active list. History is kept and team sync exports a withdrawal.",
+    "verificationDisabled": "Git checks are off. You can edit text or withdraw. Enable checks to reverify.",
+    "confirmationRequired": "The last version lacks human confirmation. Edit or reverify it before withdrawing.",
+    "preview": "Preview change",
+    "confirmUpdate": "Confirm change",
+    "confirmRetract": "Confirm withdrawal",
+    "confirmReverify": "Confirm and link to HEAD",
+    "back": "Back to edit",
+    "noPaths": "No code paths will be linked. Verification will be Unknown.",
+    "saved": "Change saved",
+    "busy": "Saving…",
+    "badInput": "Check text, length and paths. Remove control characters.",
+    "conflict": "This version has changed. Refresh and check the current version",
+    "dirty": "Uncommitted, missing or unverifiable files. Commit first, edit the decision or withdraw it.",
+    "writeError": "The result could not be confirmed. Check the project service and refresh to verify the version.",
+    "syncOK": "In sync with Git",
+    "syncOpen": "Git team differences",
+    "syncInvalid": "Cannot verify the Git ledger. Check it in your terminal.",
+    "syncLive": "Switch to the default project task in live view to compare with Git.",
+    "syncHint": "These buttons copy commands. Review the differences in your project terminal before applying changes.",
+    "syncCopied": "Command copied",
+    "in_sync": "In sync",
+    "only_in_local": "Local only",
+    "only_in_git": "Git only",
+    "diverged": "Conflicts",
+    "retracted_in_git": "Withdrawn in Git",
+    "retracted_in_local": "Withdrawn locally",
+    "excluded": "Excluded",
     "refresh": "Refresh",
     "auto": "Auto-refresh",
     "autoHint": "Check the database fingerprint every 3 seconds",
@@ -203,8 +295,10 @@ const $ = id => document.getElementById(id);
 const state = {
   language: navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en",
   tab: "decisions", scope: "", status: "ALL", session: "", time: "", auto: false,
-  q: "", page: 0, selection: null, fingerprint: "", database: "", loading: false
+  q: "", kind: "all", page: 0, selection: null, fingerprint: "", database: "", loading: false
 };
+let access = {allow_write:false};
+const writable = () => access.allow_write && state.scope === access.write_scope && !state.time;
 const icons = {
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
   refresh: "M20 9a8 8 0 1 0 0 6m0-11v5h-5",
@@ -337,7 +431,7 @@ async function source(uid) {
 async function chain(item) {
   const id = drawer(t("chain"));
   try {
-    const data = await read("slots/selected/history", {slot_id:item.slot_id});
+    const data = await read("slots/selected/history", {slot_id:item.slot_id,as_of:state.time});
     if (id !== drawerVersion) return;
     $("detail").replaceChildren(node("h3","",data.slot_key));
     const list = box("");
@@ -356,13 +450,16 @@ async function chain(item) {
     if (id === drawerVersion) $("detail").textContent = t("unavailable");
   }
 }
-async function copyPrompt(text) {
+function toast(key) {
+  $("toast").textContent = t(key);
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2200);
+}
+async function copyPrompt(text, message = "copied") {
   try {
     await navigator.clipboard.writeText(text);
-    $("toast").textContent = t("copied");
-    $("toast").hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $("toast").hidden = true; }, 2200);
+    toast(message);
   } catch {
     drawer(t("copyManually"));
     const field = node("textarea");
@@ -395,7 +492,160 @@ function decision(x) {
   if (x.slot_id) actions.append(button(t("chain"),"history",()=>chain(x)));
   actions.append(trace(x.source_turn_id,true),button(t("copy"),"copy",()=>copyPrompt(x.prompt),"primary"));
   article.append(actions);
+  if (writable() && x.slot_id && x.slot_key !== "[redacted]") {
+    const governance = box("actions write-actions");
+    for (const action of ["reverify","update","retract"]) {
+      if (action === "reverify" && (x.verification !== "NEEDS_REVERIFY" || !access.git_verify_enabled)) continue;
+      const control = button(t(action),action === "reverify" ? "OK" : null,
+        () => govern(x, action), action === "retract" ? "danger" : "review");
+      control.dataset.action = action;
+      governance.append(control);
+    }
+    article.append(governance);
+  }
   return article;
+}
+function govern(x, action) {
+  if (!writable()) return;
+  const id = drawer(t(action));
+  const scope = state.scope, editing = action === "update";
+  const detail = $("detail");
+  const summary = box("meta",node("h3","",x.slot_key),badge("v"+x.version,"info"));
+  const before = node("div","quote",x.content);
+  const report = node("div","hint alert");
+  report.setAttribute("role","alert");
+  report.hidden = true;
+  const warn = message => { report.textContent = message; report.hidden = false; };
+  const text = node("textarea","edit-text");
+  text.maxLength = 2000;
+  text.value = x.content === "[redacted]" ? "" : x.content;
+  const paths = node("textarea","edit-paths");
+  paths.value = access.git_verify_enabled ? x.paths.join("\n") : "";
+  const note = node("input");
+  note.maxLength = 400;
+  function field(key, control) {
+    const label = node("label","",t(key));
+    control.autocomplete = "off";
+    control.spellcheck = false;
+    label.append(control);
+    return label;
+  }
+  function edit() {
+    detail.replaceChildren(summary,before,field("newText",text));
+    if (access.git_verify_enabled) detail.append(field("paths",paths));
+    detail.append(node("p","hint",t(access.git_verify_enabled?"bindHint":"verificationDisabled")),
+      field("reason",note),report,box("actions",button(t("preview"),"go",preview,"primary")));
+    text.focus();
+  }
+  function preview() {
+    const payload = {scope,slot_key:x.slot_key,memory_id:x.memory_id,expected_version:x.version};
+    if (editing) {
+      payload.content = text.value.trim();
+      payload.paths = paths.value.split("\n").map(v=>v.trim()).filter(Boolean);
+      if (!payload.content || payload.paths.length > 64 || /[\x00-\x1f\x7f]/.test(payload.content)) {
+        warn(t("badInput"));
+        return;
+      }
+    }
+    report.hidden = true;
+    detail.replaceChildren(summary,before);
+    if (editing) {
+      detail.append(node("h3","",t("newText")),node("div","preview value",payload.content),
+        node("div","preview",payload.paths.join("\n") || t("noPaths")));
+    } else if (action === "reverify") {
+      detail.append(node("div","preview",x.paths.join("\n")),node("p","hint",t("verifyHint")));
+    } else {
+      detail.append(node("p","hint alert",t("withdrawHint")));
+    }
+    const key = {update:"confirmUpdate",reverify:"confirmReverify",retract:"confirmRetract"}[action];
+    const send = button(t(key),null,submit,action === "retract" ? "danger" : "primary");
+    const back = button(t("back"),null,edit);
+    const actions = box("actions");
+    if (editing) actions.append(back);
+    actions.append(send);
+    detail.append(field("reason",note),report,actions);
+    async function submit() {
+      if (id !== drawerVersion || !writable() || scope !== state.scope || send.disabled) return;
+      send.disabled = back.disabled = note.disabled = true;
+      send.textContent = t("busy");
+      payload.reason = note.value.trim();
+      try {
+        const response = await fetch("/api/studio/decisions/"+action,{
+          method:"POST",mode:"same-origin",cache:"no-store",credentials:"omit",redirect:"error",
+          headers:{"Content-Type":"application/json","X-MemWeave-Studio-Token":access.csrf_token},
+          body:JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (id !== drawerVersion) return;
+        if (!response.ok) {
+          if (data.error === "stale_version") warn(t("conflict")+" · v"+data.current_version);
+          else if (data.error === "confirmation_required") warn(t("confirmationRequired"));
+          else if (data.error === "verification_disabled") warn(t("verificationDisabled"));
+          else if (response.status === 400) warn(t("badInput"));
+          else if (["working_changes","file_missing","invalid_anchor","unverified_anchor","git_unavailable"].includes(data.error)) warn(t("dirty"));
+          else warn(t("writeError"));
+          actions.replaceChildren(button(t("refresh"),"refresh",()=>{dismiss(); load(true);}));
+          return;
+        }
+        dismiss();
+        state.page = 0;
+        toast("saved");
+        await load(true);
+      } catch {
+        if (id === drawerVersion) warn(t("writeError"));
+      }
+    }
+  }
+  if (editing) edit();
+  else preview();
+}
+function ledger(data) {
+  const host = $("ledger");
+  const opened = Boolean(host.querySelector("details[open]"));
+  host.replaceChildren();
+  if (!data?.present) return;
+  if (!data.available) {
+    host.append(node("p","hint alert",t(data.error==="live_project_only"?"syncLive":"syncInvalid")));
+    return;
+  }
+  const fold = node("details","sync"+(data.in_sync?"":" pending"));
+  fold.open = opened;
+  const header = node("summary","",t(data.in_sync?"syncOK":"syncOpen"));
+  const body = box("sync-content");
+  for (const [key,count] of Object.entries(data.counts)) {
+    if (key !== "in_sync" && count) header.append(badge(t(key)+" "+count,"warn"));
+    body.append(box("row",badge(t(key)+" "+count),node("code","",data.slots[key].join(" · "))));
+  }
+  body.append(node("small","",t("excluded")+" "+data.excluded),node("p","",t("syncHint")));
+  for (const cmd of ["memweave sync diff","memweave sync import --apply","memweave sync export --apply"]) {
+    body.append(button(cmd,"copy",()=>copyPrompt(cmd,"syncCopied"),"link trace"));
+  }
+  fold.append(header,body);
+  host.append(fold);
+}
+const kinds = {all:"kindAll",decisions:"kindDecisions",memories:"kindMemories",turns:"kindTurns"};
+function showHits(data) {
+  if (!state.q.trim()) {
+    $("results").replaceChildren(node("div","empty",t("findStart")));
+    return;
+  }
+  const term = state.q.trim().replace(/[.*+?^$(){}|[\]\\]/g,"\\$&");
+  const split = new RegExp("("+term+")","ig");
+  const hits = data.results.map(x => {
+    const row = node("article","panel hit");
+    const info = meta(x);
+    info.prepend(badge(t(kinds[x.kind]),"info"));
+    if (x.slot_key) info.append(node("code","",x.slot_key+" · v"+x.version));
+    const snippet = node("div","body");
+    x.snippet.split(split).forEach((part,i)=>{
+      snippet.append(i%2 ? node("mark","",part) : document.createTextNode(part));
+    });
+    const actions = box("actions",trace(x.turn_id,true));
+    if (x.kind === "decisions" && x.slot_id) actions.append(button(t("chain"),"history",()=>chain(x)));
+    row.append(info,snippet,actions);
+    return row;
+  });
+  $("results").replaceChildren(...(hits.length ? hits : [empty()]));
 }
 function stats(counts) {
   const fields = {active_decisions:"decisions", NEEDS_REVERIFY:"NEEDS_REVERIFY", OK:"OK",
@@ -459,13 +709,15 @@ function reset() {
   state.page = 0;
   state.q = state.time = state.session = "";
   state.status = "ALL";
+  state.kind = "all";
   dismiss();
 }
 function chrome() {
   const en = state.language === "en";
   document.documentElement.lang = en ? "en" : "zh-CN";
   document.querySelectorAll("[data-label]").forEach(el => {el.textContent = t(el.dataset.label);});
-  label($("readonly"), t("readonly"), "lock");
+  label($("readonly"), t(access.allow_write?"writeMode":"readonly"), access.allow_write?"NEEDS_REVERIFY":"lock");
+  $("readonly").className = "badge " + (access.allow_write ? "enabled" : "safe");
   label($("reload"),t("refresh"),"refresh");
   label($("close"),t("close"),"close");
   $("lang").textContent = en ? "中文" : "EN";
@@ -474,12 +726,12 @@ function chrome() {
   $("auto").textContent = t("auto");
   $("auto").setAttribute("aria-checked",String(state.auto));
   $("tabs").setAttribute("aria-label", t("tabs"));
-  $("tabs").replaceChildren(...["decisions","timeline","doctor"].map(tab=>{
+  $("tabs").replaceChildren(...["decisions","timeline","doctor","search"].map(tab=>{
     const el = button(t(tab),tab,()=>{
       if (tab === state.tab) return;
       const previousTime = state.time;
       reset();
-      if (tab !== "decisions") state.time = previousTime;
+      state.time = previousTime;
       state.tab = tab;
       chrome();
       load(true);
@@ -501,7 +753,7 @@ function filters(data) {
   input.id = "search";
   input.maxLength = 256;
   input.value = state.q;
-  input.placeholder = t(state.tab === "decisions" ? "slotHint" : "messageHint");
+  input.placeholder = t(state.tab === "decisions" ? "slotHint" : state.tab === "search" ? "findText" : "messageHint");
   input.setAttribute("aria-label",input.placeholder);
   input.addEventListener("input",()=>{
     state.q = input.value;
@@ -522,7 +774,23 @@ function filters(data) {
       group.append(b);
     }
     bar.append(group);
-  } else {
+  } else if (state.tab === "search") {
+    bar.classList.add("global-search");
+    const group = box("filters");
+    for (const [k,key] of Object.entries(kinds)) {
+      const b = button(t(key),null,()=>{
+        state.kind = k;
+        state.page = 0;
+        for (const chip of group.children) chip.setAttribute("aria-pressed",String(chip===b));
+        load(false);
+      });
+      b.dataset.kind = k;
+      b.setAttribute("aria-pressed",String(k===state.kind));
+      group.append(b);
+    }
+    bar.append(group);
+  }
+  if (state.tab !== "decisions" || state.time) {
     const times = [option("",t("now")), ...data.timestamps.map(v=>option(v,date(v)+" · "+v.slice(20,26)))];
     const time = select(t("asOf"),times,state.time,v=>{
       state.time = v;
@@ -532,6 +800,8 @@ function filters(data) {
     });
     time.id = "asOf";
     controls.append(box("snapshot", icon("history"),node("strong","",t("asOf")), time));
+  }
+  if (state.tab === "timeline") {
     const sessions = [option("",t("sessions")), ...data.sessions.map(v=>option(v,v))];
     bar.append(select(t("session"),sessions,state.session,v=>{
       state.session=v;
@@ -569,6 +839,7 @@ async function load(discover, silent=false) {
     $("notice").textContent=t("loading");
     if (discover) {
       $("stats").replaceChildren();
+      $("ledger").replaceChildren();
       $("state").textContent="";
       $("controls").replaceChildren();
     }
@@ -580,16 +851,27 @@ async function load(discover, silent=false) {
       state.scope = data.scope || "";
       state.selection = data;
       const task = $("task");
-      task.replaceChildren(...data.scopes.map(s=>option(s.id,s.project_id+" / "+s.task_id+" · "+s.user_id+" · "+s.tenant_id)));
+      const full = s => [s.task_id,s.project_id,s.user_id,s.tenant_id].join(" · ");
+      task.replaceChildren(...data.scopes.map(s=>{
+        const name = s.task_id.length > 24 ? s.task_id.slice(0,12)+"…"+s.task_id.slice(-10) : s.task_id;
+        const el = option(s.id,name+" · "+s.project_id+" · "+s.user_id+" · "+s.tenant_id);
+        el.title = full(s);
+        return el;
+      }));
       if (!data.scopes.length) task.append(option("",t("noScope")));
       task.value=state.scope;
+      task.title = task.selectedOptions[0]?.title || t("noScope");
+      $("scopeName").textContent = task.title;
       task.disabled=!data.scopes.length;
       filters(data);
     }
     const fields = {offset:state.page*pageSize,limit:pageSize};
     const tasks = [];
     if (discover) tasks.push(read("overview",{as_of:state.time}));
-    if (state.tab==="decisions") tasks.push(read("decisions",{...fields,status:state.status,q:state.q}));
+    if (state.tab==="decisions") tasks.push(read("decisions",{...fields,status:state.status,q:state.q,as_of:state.time}),
+      read("sync-diff",{as_of:state.time}).catch(()=>null));
+    if (state.tab==="search") tasks.push(state.q.trim() ?
+      read("search",{...fields,kind:state.kind,q:state.q.trim(),as_of:state.time}) : {results:[]});
     if (state.tab==="timeline") tasks.push(read("timeline",{...fields,session_id:state.session,as_of:state.time,q:state.q}),
       read("knowledge",{...fields,as_of:state.time}));
     if (state.tab==="doctor") tasks.push(read("doctor"));
@@ -602,16 +884,19 @@ async function load(discover, silent=false) {
       $("database").textContent="SQLite · "+overview.database+" · v"+overview.version;
       if (state.tab==="decisions") stats(overview.counts);
       else $("stats").replaceChildren();
-      const live=state.tab==="decisions" ? (overview.git_enabled ? "gitOn":"gitOff") : (state.time ? "past":"now");
+      const live=state.time ? "past" : state.tab==="decisions" ? (overview.git_enabled ? "gitOn":"gitOff") : "now";
       label($("state"),t(live),state.tab==="decisions" ? "git" : "history");
     }
     const [data,knowledge]=items;
     $("notice").className="";
-    $("notice").textContent=state.time && state.tab==="timeline" ? t("replayNote") :
-      (state.selection && Object.values(state.selection.available).includes(false) ? t("missing") : "");
+    $("notice").textContent=state.time ? t("replayNote") :
+      writable() && !access.git_verify_enabled && state.tab==="decisions" ? t("verificationDisabled") :
+        (state.selection && Object.values(state.selection.available).includes(false) ? t("missing") : "");
     if (state.tab==="decisions") {
+      ledger(knowledge);
       $("results").replaceChildren(...(data.decisions.length ? data.decisions.map(decision) : [empty()]));
     } else if (state.tab==="timeline") showMemory(data,knowledge);
+    else if (state.tab==="search") showHits(data);
     else privacy(data);
     pages(data.more || knowledge?.more);
   } catch {
@@ -657,5 +942,13 @@ setInterval(async()=>{
     if (current===generation) $("notice").textContent=t("unavailable");
   } finally { polling=false; }
 },3000);
-chrome();
-load(true);
+async function start() {
+  try {
+    access = await read("session");
+  } catch {
+    access = {allow_write:false};
+  }
+  chrome();
+  await load(true);
+}
+start();

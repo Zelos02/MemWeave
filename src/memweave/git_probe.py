@@ -11,7 +11,7 @@ from .schemas import relative_code_path
 _OID = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
 
-def git_probe(project_root, anchors=()) -> dict:
+def git_probe(project_root, anchors=(), *, check_index=False) -> dict:
     deadline = time.monotonic() + 2
     try:
         root = local_path(project_root)
@@ -44,6 +44,12 @@ def git_probe(project_root, anchors=()) -> dict:
                 stderr=subprocess.DEVNULL, env=env,
             ).stdout
 
+        if check_index:
+            # Do not run a repository-defined clean filter during a governance check.
+            keys = git("config", "--local", "--no-includes", "--name-only", "--list").lower().splitlines()
+            if any(key.startswith((b"filter.", b"include.", b"includeif.", b"extensions.worktreeconfig",
+                                   b"core.worktree")) for key in keys):
+                return {}
         data = git("rev-parse", "--show-toplevel", "--verify", "HEAD").decode("utf8").splitlines()
         if len(data) != 2 or Path(data[0]).resolve() != root or not _OID.fullmatch(data[1]):
             return {}
@@ -58,6 +64,16 @@ def git_probe(project_root, anchors=()) -> dict:
         flags = ("--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "--ignore-submodules=all", "-z")
         dirty = names("diff", *flags, "--cached", "HEAD") | names("diff", *flags)
         dirty.update(names("ls-files", "--others", "--exclude-standard", "-z"))
+        if check_index:
+            # A clean diff alone also accepts ignored files, skipped index entries and submodules.
+            tracked = set()
+            for row in git("ls-tree", "-z", head, "--", *paths).decode("utf8").split("\0"):
+                mode, _, name = row.partition("\t")
+                if mode.startswith(("100644 blob ", "100755 blob ")):
+                    tracked.add(name)
+            normal = {line[2:] for line in git("ls-files", "-v", "-z", "--", *paths).decode("utf8").split("\0")
+                      if line.startswith("H ")}
+            dirty.update(set(paths) - (tracked & normal))
         missing = {}
         for name in paths:
             target = root / name

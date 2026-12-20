@@ -27,7 +27,14 @@ def budget_proposal(payload, value, **extra):
     ("我的预算是多少，偏好是怎样？", "我的预算是多少，偏好是怎样"),
     ("我的预算已定为 2000 元。", "我的预算已定为 2000 元"),
 ])
-def test_single_extraction_cannot_save_assistant_answer_as_user_memory(tmp_path, user_text, quote):
+def test_single_extraction_cannot_save_assistant_answer_as_user_memory(tmp_path, user_text, quote, monkeypatch):
+    from uuid import UUID, uuid4
+    from memweave.storage import sqlite_store
+
+    def marked_id():
+        return UUID(hex=uuid4().hex[:-4] + "5000")
+
+    monkeypatch.setattr(sqlite_store, "uuid4", marked_id)
     class UnreliableAssistant:
         async def stream(self, messages, *, tools, max_tokens):
             yield LLMDelta(text="预算是 5000 元。")
@@ -49,7 +56,9 @@ def test_single_extraction_cannot_save_assistant_answer_as_user_memory(tmp_path,
         assert "5000" in reply["assistant_turn"]["content"]
         drain(client, 1)
         assert extractor.payload is not None and "assistant_text" not in extractor.payload
-        assert "5000" not in json.dumps(extractor.payload)
+        assert extractor.payload["source_turn_id"].endswith("5000")
+        evidence = {k: v for k, v in extractor.payload.items() if k != "source_turn_id"}
+        assert "5000" not in json.dumps(evidence)
         assert search(client, query_mode="history")["memories"] == []
 
 

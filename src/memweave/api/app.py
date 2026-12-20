@@ -497,6 +497,16 @@ def create_app(
 
     if settings and settings.mode == "local" and settings.api_key and settings.default_project_id:
         from memweave.sync_write import ROUTE, receive
+        from memweave import studio_write
+
+        @app.post(studio_write.ROUTE, include_in_schema=False)
+        async def studio_decision(request: Request):
+            try:
+                return await studio_write.receive(request)
+            except studio_write.Rejected as exc:
+                return JSONResponse(exc.data, status_code=exc.status)
+            except Exception:
+                return JSONResponse({"error": "decision_unavailable"}, status_code=503)
 
         @app.post(ROUTE, include_in_schema=False)
         async def sync_decisions(request: Request):

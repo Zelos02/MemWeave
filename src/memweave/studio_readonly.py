@@ -5,6 +5,7 @@ import os
 import re
 import sqlite3
 import struct
+import unicodedata
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -180,6 +181,18 @@ def _display(value):
     if isinstance(value, dict):
         return {_display(k): "[redacted]" if _SENSITIVE.search(k) else _display(v) for k, v in value.items()}
     return value
+
+
+def _search_text(value):
+    """Redact before taking any substring so a prefix outside the snippet still protects the value."""
+    if not isinstance(value, str):
+        return value
+    from .cli_hook import _sensitive
+
+    normalized = unicodedata.normalize("NFKC", value)
+    if _sensitive(" ".join(normalized.splitlines())) or _display(normalized) != normalized:
+        return "[redacted]"
+    return _display(value)
 
 
 def _key(values):
@@ -380,7 +393,7 @@ class Reader:
                         path = path / part
                         if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
                             return RepoState()
-            return RepoState(**git_probe(self.root, rows))
+            return RepoState(**git_probe(self.root, rows, check_index=True))
         except (ValueError, OSError, RuntimeError, TypeError, AttributeError):
             return RepoState()
 
@@ -469,6 +482,76 @@ class Reader:
                 item["valid_to"] = None
             versions.append(_display(item))
         return dict(slot_key=_display(slot), versions=versions, audits=list(self._audits(slot)))
+
+    def search(self):
+        allowed = {"scope", *_FIELDS, "q", "as_of", "kind", "limit", "offset"}
+        kind = self.params.get("kind", "all")
+        if (not self.q or self.params.keys() - allowed or kind not in ("all", "decisions", "memories", "turns")
+                or any(ord(c) < 32 for c in self.q)):
+            raise InvalidRequest
+        # The two branches share a total order and a single page, across all sessions.
+        self.db.create_function("studio_fold", 1, lambda s: s.casefold() if isinstance(s, str) else "",
+                                deterministic=True)
+        term = self.q.casefold()
+        clauses, params = [], []
+        if kind in ("all", "turns"):
+            where, args = self._turns()
+            clauses.append(f"""SELECT 'turns' AS kind,t.turn_id,t.session_id,t.content,t.created_at,
+                NULL AS valid_from,NULL AS slot_key,NULL AS version,studio_time(t.created_at) AS stamp,
+                t.turn_id AS tie FROM turns t WHERE {where} AND instr(studio_fold(t.content),?)""")
+            params.extend([*args, term])
+        for category in ("decisions", "memories"):
+            if kind not in ("all", category):
+                continue
+            decisions = category == "decisions"
+            where, args = self._memory(chain=not decisions)
+            if decisions:
+                where += " AND m.memory_type='decision' AND m.visibility='task' AND m.scope_key=?"
+                args.append(self.key)
+            else:
+                where += " AND m.memory_type!='decision' AND NOT " + self.tombstone
+            clauses.append(f"""SELECT ? AS kind,t.turn_id,t.session_id,m.content,NULL AS created_at,
+                m.valid_from,m.slot_key,m.version,studio_time(m.valid_from) AS stamp,m.memory_id AS tie
+                FROM memories m JOIN turns t ON t.turn_id=m.source_turn_id AND t.turn_seq=m.source_turn_seq
+                WHERE {where} AND (instr(studio_fold(m.content),?) OR instr(studio_fold(m.slot_key),?))""")
+            params.extend([category, *args, term, term])
+        sql = " UNION ALL ".join(clauses) + " ORDER BY stamp DESC,kind,tie LIMIT ? OFFSET ?"
+        rows, more = _page(self.db.execute(sql, (*params, self.limit + 1, self.offset)).fetchall(), self.limit)
+        provenance = self._provenance([r["turn_id"] for r in rows])
+        results = []
+        for row in rows:
+            text = _search_text(row["content"]) or ""
+            start = max(0, text.casefold().find(term) - 70)
+            end = start + 340
+            snippet = ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
+            source = provenance.get(row["turn_id"], {}).get("source_type", "unknown")
+            item = {k: _search_text(row[k]) for k in (
+                "kind", "session_id", "turn_id", "slot_key", "version", "created_at", "valid_from")}
+            results.append(dict(item, slot_id=_id(row["slot_key"]) if row["slot_key"] else None,
+                                source_type=_search_text(source), snippet=snippet))
+        return dict(results=results, more=more)
+
+    def sync_diff(self, root):
+        from .schemas import Scope
+        from .sync_files import LOCK, read, target
+        from .sync_ledger import Invalid, compare, heads, parse
+
+        try:
+            raw = read(target(root, LOCK))
+            if raw is None:
+                return dict(present=False, available=False)
+            if self.at or self.scope != self.preferred:
+                return dict(present=True, available=False, error="live_project_only")
+            remote = parse(raw, root)
+            local = heads(self.db, Scope(**project_scope(root, agent_id="sync")), root)
+            groups = compare(local, remote)
+            return dict(present=True, available=True, counts={k: len(v) for k, v in groups.items()},
+                        slots=_display(groups), excluded=sum(h.item is None for h in local.values()),
+                        in_sync=not any(v for k, v in groups.items() if k != "in_sync"))
+        except Invalid as exc:
+            return dict(present=True, available=False, error=exc.category)
+        except (OSError, ValueError, TypeError, RuntimeError, OverflowError, sqlite3.Error):
+            return dict(present=True, available=False, error="invalid_or_unavailable")
 
     def timeline(self):
         m, a = self._memory(session=True)

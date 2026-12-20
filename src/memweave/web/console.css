@@ -19,9 +19,11 @@ header {background:white; border-bottom:1px solid var(--line)}
 .brand strong {font-size:18px; letter-spacing:-.5px; line-height:1.25}
 .brand strong span {font-weight:500; color:var(--muted)}
 .brand small {display:block; font:11px/1.6 ui-monospace,Consolas,monospace; color:var(--muted)}
-.tools {gap:8px}
+.tools {gap:8px; min-width:0; max-width:100%}
+.head,.brand,.tools,.task,.stat,.bar,.filters,.snapshot,.actions {min-width:0; overflow-wrap:anywhere}
+#scopeName {display:none; color:var(--muted); font-size:12px; overflow-wrap:anywhere}
 .task {color:var(--muted); gap:7px; margin-right:6px; max-width:100%}
-.task select {max-width:min(29vw,310px)}
+.task select {width:clamp(235px,27vw,360px); text-overflow:ellipsis}
 button,select,input,textarea,.download {
   color:inherit; font:inherit; background:white; border:1px solid #cbd7e4; border-radius:8px;
   min-height:38px; padding:7px 12px; min-width:0; max-width:100%
@@ -118,12 +120,44 @@ dialog::backdrop {background:#0e274855}
 textarea {min-height:240px; width:100%}
 #toast {position:fixed; bottom:28px; left:50%; transform:translateX(-50%); padding:11px 22px; border-radius:9px; color:white; background:#162f49; z-index:5}
 [hidden],.stats:empty,.pager:empty {display:none!important}
+.enabled {background:#fff0d9; color:#8d410b; border:1px solid #f4cd93}
+.danger {color:#a5292c; border-color:#f0bdc0}
+.danger:hover {background:#fff4f4; color:#8b1a1e; border-color:#d46b72}
+.review {color:#15599b; border-color:#abc9e9}
+.write-actions {padding-top:12px; margin-top:14px; border-top:1px dashed var(--line)}
+.write-actions .danger {margin-left:auto}
+#detail label {display:grid; gap:6px; min-width:0; font-weight:600}
+#detail input,#detail textarea {font-weight:400; width:100%}
+#detail .edit-text {min-height:145px}
+#detail .edit-paths {min-height:74px}
+#detail .actions {margin-top:0}
+#detail .hint {margin:0}
+#detail h3,.preview {overflow-wrap:anywhere; white-space:pre-wrap}
+.sync {margin-top:16px; background:white; border:1px solid var(--line); border-radius:10px; overflow-wrap:anywhere}
+.sync summary {padding:12px 16px; cursor:pointer; font-weight:600; color:var(--sea)}
+.sync.pending summary {color:#95460e}
+.sync summary::marker {color:currentColor}
+.sync summary .badge {margin-left:8px}
+.sync-content {padding:0 16px 16px; display:grid; grid-template-columns:minmax(0,1fr); gap:10px}
+.sync-content .row {justify-content:flex-start}
+.sync-content button {text-align:left; overflow-wrap:anywhere}
+.hit {padding:16px 20px}
+.hit .body {margin-top:9px}
+mark {color:#603703; background:#ffebb1; border-radius:3px}
+.global-search .search {flex:1; min-width:min(260px,100%)}
+.global-search {margin-block:12px 20px}
+.bar + .snapshot {margin-top:8px}
+#controls>.snapshot {margin-top:20px}
+.snapshot .ico {flex-shrink:0}
+.snapshot select {min-width:0; text-overflow:ellipsis}
+#toast {max-width:92%; overflow-wrap:anywhere}
 @media(max-width:1000px) {
   .stats {grid-template-columns:repeat(3,minmax(0,1fr)); row-gap:20px}
   .stat:nth-child(3) {border:0}
   .tools {width:100%}
-  .task {margin-right:auto}
-  .task select {max-width:36vw}
+  .task {margin-right:auto; flex:1; flex-wrap:nowrap}
+  .task select {width:100%; flex:1}
+  #scopeName {display:block; order:5; width:100%}
 }
 @media(max-width:750px) {
   .columns {grid-template-columns:minmax(0,1fr)}
@@ -131,7 +165,7 @@ textarea {min-height:240px; width:100%}
   nav {gap:8px; justify-content:space-between}
   nav button {font-size:13px}
   .tools {gap:5px}
-  .task {width:100%; margin-right:0}
+  .task {flex:0 0 100%; width:100%; margin-right:0}
   .task select {flex:1; max-width:100%}
   .bar,.search,.filters {width:100%}
   .filters button {padding:6px; flex:1; white-space:nowrap}
@@ -155,4 +189,12 @@ textarea {min-height:240px; width:100%}
   .actions button {font-size:12px; padding:6px 9px}
   .filters {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
   .filters button {white-space:normal}
+  .snapshot select {width:100%}
+  #detail {padding:17px}
+  .task select {width:0; padding-inline:8px}
+  #scopeName {order:0; line-height:1.4; padding-bottom:5px}
+  nav {gap:4px}
+  nav button {font-size:12px; padding-inline:1px}
+  .tools {justify-content:space-between}
+  .global-search .filters {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
