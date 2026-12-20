@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.13.1-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.13.2-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -33,7 +33,7 @@
 
 | 你想用在哪条赛道？ | 一行起步 | 立刻得到 |
 | :--- | :--- | :--- |
-| **路线 A · AI 编程助手**<br>Codex · Antigravity · Cursor · Claude Code · WorkBuddy · DeepSeek Harness | `uv tool install "memweave-ai[local-embed]"` | **[3 分钟接入编程助手 ↓](#路线-a--给编程助手加项目记忆)**<br>多端共享决策 · 自动记忆闭环 · 代码变动提醒 |
+| **路线 A · AI 编程助手**<br>Codex · Antigravity · Cursor · Claude Code · WorkBuddy · DeepSeek Harness | `uv tool install "memweave-ai[local-embed]"` | **[3 分钟接入编程助手 ↓](#路线-a--给编程助手加项目记忆)**<br>多端共享决策 · Git 活 ADR 同步 · 自动闭环与失鲜提醒 |
 | **路线 B · 聊天机器人 / 个人 Agent**<br>长对话应用 · Python SDK · 浏览器控制台 | `pip install "memweave-ai[local-embed]"` | **[3 分钟接入聊天与 Agent ↓](#路线-b--给聊天与个人-agent-加长对话记忆)**<br>3 行嵌入 SQLite · 原话防幻觉 · `as_of` 时光回放 |
 
 ![Coral → Jade 决策更正、并发拦截与时空回溯流程](docs/assets/workflow_correction_zh.png)
@@ -144,6 +144,8 @@ bash scripts/install.sh
 | 快速查看失鲜决策 / 获取非破坏式 Git 提醒钩子片段 | `memweave hook git-status --stale-only` / `--snippet` |
 | 一键接入多端 MCP + 独立规则 + 自动 Hooks（先预览） | `memweave init . --clients claude-code,cursor,workbuddy --with-automation` |
 | 导出 DeepSeek Harness (`dsh`) YAML 补丁（绝不篡改全局配置） | `memweave init . --clients deepseek-harness` |
+| 团队活 ADR：预览/导出确认决策入 Git（仅 `human_confirmed`，私人原话留本地） | `memweave sync export --markdown`（确认后加 `--apply`） |
+| 团队活 ADR：比对/导入同事提交的 Git 决策清单（默认冲突拒覆） | `memweave sync diff` / `memweave sync import --apply` |
 | 只读体检配置来源、缓存与数据外发 | `memweave doctor` |
 | 查看本地模型缓存与依赖状态 | `memweave model status` |
 | 下载离线 E5（~135 MB）或 BGE-M3（~585 MB） | `memweave model download e5` / `memweave model download bge` |
@@ -290,7 +292,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 隔离库 + 内置 `memweave hook`（`.codex/hooks.json`）+ MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | `memweave init --clients claude-code --with-automation`：`.mcp.json` + `.claude/settings.local.json` Hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | `.cursor/mcp.json` + 独立 `.cursor/rules/memweave.mdc`（`alwaysApply` 跨会话自动读写） | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.13.1` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.13.2` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
 | **WorkBuddy** | `memweave init --clients workbuddy --with-rules`：`.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
 | **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`：仅导出精确 `@deepseek-ai/dsh-mcp-client` YAML 补丁块（绝不越界写 `$DSH_HOME`） | — |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
@@ -318,7 +320,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.1` 专注本地工程、离线检索、可视化审计、自动闭环与分发，未重跑云端问答）。
+> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.13.2` 专注本地工程、离线检索、可视化审计、自动闭环、Git 团队同步与分发，未重跑云端问答）。
 
 ### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
 
@@ -366,7 +368,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **单机热查延迟** | CPU E5 混合检索 + 认知离线档，10k 原话热查 P95：Auto **`52.2 ms`**、MCP **`84.6 ms`**；另一项 3,600 活跃槽 / 2,100 历史版本合成库旧槽筛选 P95 **`43.8 ms`**。仅代表单机实测，**不承诺并发 QPS SLA**。 |
 | **3 分钟零 Key 实测** | `v0.10.0` 在全新隔离目录（预置依赖，不含首次联网下载）完成 venv + 安装 + `memweave doctor` + 6 步冒烟 + SDK 启停共 **`19.934 s`**（0 外联）。 |
 | **后端与安全边界** | `MEMWEAVE_MODE=local` 与 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。默认面向可信本机隔离库，勿暴露未鉴权端口（见 [SECURITY.md](SECURITY.md)）。 |
-| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验及 Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.13.1` 已扩至双后端 `1,608/1,608` 项，核心检索与存储内核零改动且公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
+| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验及 Docker PostgreSQL 16 + `pgvector` 对等测试。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.13.2` 已扩至双后端 `1,678/1,678` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
 
 ---
 

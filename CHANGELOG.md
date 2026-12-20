@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.13.2] - 2026-12-20
+
+- **团队「活 ADR」随 Git 同步（`memweave sync`）**：新增 `memweave sync export`、`memweave sync diff` 与 `memweave sync import`，让团队把确认过的架构决策随 Git 仓库共享评审，同时把个人原话、临时 `assistant_checkpoint`、密钥与私有路径严格留在本地：
+  - **确定性导出（`sync export`）**：默认预览、加 `--apply` 原子写出 `.memweave/decisions.lock.json`（按 `slot_key` 升序、零随机 UUID/本机路径/用户名，跨机器导出逐字节一致），可选 `--markdown` 同步生成只读人类审阅视图 `.memweave/DECISIONS.md`（绝不回读，防双源分叉）；仅准入 `slot_key != NULL` 且 `source_type="human_confirmed"` 的活跃决策与合法撤回墓碑（墓碑不留旧正文）；命中密钥/私人路径/内部域名/路径逃逸**硬拒导（Fail-closed）**且 0 写入、0 明文回显。
+  - **幂等导入与冲突裁决（`sync import`）**：默认预览、加 `--apply` 才落库，严格校验 `schema_version`、`decision_digest` 防篡改、重复键与路径安全；重复导入 100% 幂等（0 重复原话/版本）；遇本地分叉冲突默认 `--strategy fail` 原子中止（0 半截写入），支持显式 `--strategy keep-local`（跳过冲突仅导无冲突项）或 `--strategy prefer-git`（走 `expected_version` 乐观锁写入新版本或受控撤回，旧本地版本完整保留在历史链与 `as_of` 中）。
+  - **只读比对与 `SessionStart` 漂移联动**：`memweave sync diff` 全程内存 WAL 只读快照（缺库零建库、零写锁）；`memweave hook session-start` 在项目存在 `.memweave/decisions.lock.json` 且存在未同步新增或冲突时，只读追加紧凑提示（`SYNC_AVAILABLE` / `SYNC_CONFLICT`，含新克隆无库场景零建库提示，锁文件损坏全链路 fail-open）。
+- **验收口径**：四道强制探针 `276/276`；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `1,678/1,678`，基础环境 `1,659/1,678`（0 意外跳过）；`src/memweave/core/**` 与 `src/memweave/storage/**` 全部零字节改动，同次种子公开确定性夹具 BM25 双路径 `200/200`（`2,590,858` 字节）逐字节一致；`sdist`/`wheel` 115 成员仓外实装冒烟通过。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.13.1] - 2026-12-19
 
 - **内置生命周期 Hook 引擎（`memweave hook`）**：新增 `memweave hook session-start`、`memweave hook stop` 与 `memweave hook git-status`（支持 `--stale-only` 与 `--snippet`），免克隆源码、免另开 HTTP 端口，直接与 MCP / `memweave studio` 共用 `project_scope()` 本地账本：
