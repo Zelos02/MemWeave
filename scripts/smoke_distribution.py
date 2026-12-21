@@ -179,6 +179,19 @@ def smoke(version, work, *, detailed=False):
         done = json.loads(run("memweave", "restore", archive, *source, "--force", "--json"))
         yield check(done["status"] == "restored" and (work / done["pre_restore"]).is_file()
                     and hashlib.sha256(target.read_bytes()).hexdigest() == manifest["db_sha256"], "restore --force")
+        names = ("vscode", "opencode", "gemini-cli", "windsurf", "cline")
+        before = {p: p.read_bytes() if p.is_file() else None for p in work.rglob("*")}
+        preview = json.loads(run("memweave", "init", ".", "--clients", ",".join(names), "--with-rules", "--json"))
+        clients, rules = preview["clients"], preview["automation"]
+        yield check(not preview["apply"] and set(clients) == set(names)
+                    and clients["vscode"]["config"]["servers"]["memweave"]["type"] == "stdio"
+                    and clients["opencode"]["config"]["mcp"]["memweave"]["enabled"] is True
+                    and all("memweave" in clients[n]["config"]["mcpServers"] for n in names[2:])
+                    and all(clients[n]["action"] == "snippet_only" and not clients[n]["changed"] for n in names[3:])
+                    and rules["vscode"]["rules"]["file"] == ".github/instructions/memweave.instructions.md"
+                    and all(rules[n]["rules"]["action"] == "snippet_only" for n in names[1:])
+                    and before == {p: p.read_bytes() if p.is_file() else None for p in work.rglob("*")},
+                    "ecosystem clients preview")
 
 
 if __name__ == "__main__":

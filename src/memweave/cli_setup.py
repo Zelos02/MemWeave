@@ -18,6 +18,11 @@ _CHOICES = {
     "6": "claude-code",
     "7": "workbuddy",
     "8": "deepseek-harness",
+    "9": "vscode",
+    "10": "opencode",
+    "11": "gemini-cli",
+    "12": "windsurf",
+    "13": "cline",
 }
 _TRY = [
     "Use MemWeave to remember the demo project's color is Coral. Show me its timestamp.",
@@ -32,6 +37,8 @@ def _questions(default_project, default_clients):
     print("   [1] Codex + Antigravity (recommended)   [2] Antigravity   [3] Codex")
     print("   [4] Cursor   [5] Codex + Antigravity + Cursor")
     print("   [6] Claude Code   [7] WorkBuddy   [8] DeepSeek Harness (manual snippet)")
+    print("   [9] VS Code (Copilot)   [10] OpenCode   [11] Gemini CLI")
+    print("   [12] Windsurf (manual snippet)   [13] Cline (manual snippet)")
     print("   Or enter comma-separated client names.")
     choice = input("Select [Enter for default]: ").strip()
     if not choice:
@@ -151,10 +158,12 @@ def run(args):
     try:
         project, clients = _questions(args.project, args.clients) if interactive else (args.project, args.clients)
         mode, preset = _selection(args, interactive)
+        # Preserve the original interactive replacement prompt for legacy clients.
+        explicit = set(cli_init.client_names(clients)) & {"vscode", "opencode", "gemini-cli"}
 
         def prepare(automatic):
             return cli_init.prepare(project, clients, args.portable, mode=mode, preset=preset,
-                                    replace=interactive or args.replace, launcher=args.launcher,
+                                    replace=args.replace or (interactive and not explicit), launcher=args.launcher,
                                     with_rules=args.with_rules, with_hooks=args.with_hooks,
                                     with_automation=automatic, replace_automation=args.replace)
 

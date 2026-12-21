@@ -19,9 +19,18 @@ _TARGETS = {
     "generic": "mcp.json",
     "claude-code": ".mcp.json",
     "workbuddy": ".workbuddy/mcp.json",
+    "vscode": ".vscode/mcp.json",
+    "opencode": "opencode.json",
+    "gemini-cli": ".gemini/settings.json",
+}
+_SERVER_KEYS = {"codex": "mcp_servers", "vscode": "servers", "opencode": "mcp"}
+_MANUAL_JSON = {
+    "windsurf": "~/.codeium/windsurf/mcp_config.json",
+    "cline": "<VSCode globalStorage>/saoudrizwan.claude-dev/settings/cline_mcp_settings.json",
 }
 _DSH = "deepseek-harness"
-_ALIASES = {"claude": "claude-code", "codebuddy": "workbuddy", "dsh": _DSH}
+_ALIASES = {"claude": "claude-code", "codebuddy": "workbuddy", "dsh": _DSH,
+            "copilot": "vscode", "gemini": "gemini-cli"}
 _NOTICE = ("Local configuration contains machine-specific paths. Do not commit it. "
            "Consider .git/info/exclude for untracked files.")
 _ERROR = ("Check the project directory, clients and existing MCP registrations. "
@@ -104,6 +113,13 @@ def _config(name, root, launch, mode="local", preset=""):
     if prefix == ["-m", "memweave.api.mcp_server"]:
         # Keep python -m from importing a project-local package ahead of the installation.
         config["env"] = {"PYTHONSAFEPATH": "1"}
+    if name == "vscode":
+        config["type"] = "stdio"
+    elif name == "opencode":
+        local = {"type": "local", "command": [command, *config["args"]], "enabled": True}
+        if "env" in config:
+            local["environment"] = config["env"]
+        return local
     return config
 
 
@@ -248,7 +264,8 @@ def _without_server(text):
 
 def _previous(entry):
     # Never echo user-supplied arguments, commands or environment values.
-    args = entry.get("args")
+    command = entry.get("command")
+    args = command[1:] if isinstance(command, list) else entry.get("args")
     if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
         return "custom"
     options = {}
@@ -279,7 +296,7 @@ def _plan(root, name, launch=None, *, mode="local", preset="", replace=False, de
     config = _config(name, root, launch or _launcher(), mode, preset)
     text = (original or b"").decode("utf-8-sig")
     codex = name == "codex"
-    key = "mcp_servers" if codex else "mcpServers"
+    key = _SERVER_KEYS.get(name, "mcpServers")
     loads = tomllib.loads if codex else _JSON.decode
     data = loads(text) if text else {}
     if not isinstance(data, dict):
@@ -292,7 +309,8 @@ def _plan(root, name, launch=None, *, mode="local", preset="", replace=False, de
         existing = current["memweave"]
         if not isinstance(existing, dict):
             raise ValueError("Invalid registration")
-        if existing == config:
+        # JSON 1 compares equal to True in Python, but is invalid for enabled.
+        if existing == config and (name != "opencode" or existing.get("enabled") is True):
             action = "unchanged"
         elif not replace:
             raise ValueError("Conflicting registration")
@@ -355,24 +373,28 @@ def _dsh(launcher, display, prefix, mode, preset):
                 config="\n".join(lines) + "\n", notice="Paste the YAML item manually. " + notice)
 
 
+def client_names(clients):
+    return list(dict.fromkeys(_ALIASES.get(n, n) for n in map(str.strip, clients.split(","))))
+
+
 def prepare(directory, clients, portable=False, *, mode="local", preset="", replace=False, launcher="auto",
             with_rules=False, with_hooks=False, with_automation=False, replace_automation=None):
     launcher = _select(launcher, portable)
     portable = launcher == "portable"
     egress = project_modes.egress(mode, preset)
-    if with_rules or with_hooks or with_automation:
+    names = client_names(clients)
+    if with_rules or with_hooks or with_automation or set(names) & {"vscode", "opencode", "gemini-cli"}:
         from .cli_model import safe_path
 
         # Reject linked roots before local_path can resolve away their identity.
         directory = safe_path(directory)
     root = local_path(directory)
-    names = list(dict.fromkeys(_ALIASES.get(n, n) for n in map(str.strip, clients.split(","))))
-    if not root.is_dir() or not set(names) <= _TARGETS.keys() | {_DSH}:
+    if not root.is_dir() or not set(names) <= _TARGETS.keys() | _MANUAL_JSON.keys() | {_DSH}:
         raise ValueError("Invalid project or client")
     launch = _uvx(mode, preset) if launcher == "uvx" else _launcher(portable)
     details = {name: {} for name in names}
     plans = {name: _plan(root, name, launch, mode=mode, preset=preset, replace=replace,
-                         details=details[name]) for name in names if name != _DSH}
+                         details=details[name]) for name in names if name in _TARGETS}
     identity = project_id(root)
     base = ("<project-home>" if os.environ.get("MEMWEAVE_PROJECT_HOME") else
             "<codex-home>" if os.environ.get("MEMWEAVE_CODEX_HOME") else "<local-data>/MemWeave/" + identity)
@@ -390,9 +412,17 @@ def prepare(directory, clients, portable=False, *, mode="local", preset="", repl
         if name == _DSH:
             report["clients"][name] = _dsh(launcher, display, prefix, mode, preset)
             continue
+        directory = "." if name in _MANUAL_JSON and launcher != "pinned" else "<project>"
+        config = _config(name, directory, (display, prefix), mode, preset)
+        key = _SERVER_KEYS.get(name, "mcpServers")
+        snippet = _toml(config) if name == "codex" else {key: {"memweave": config}}
+        if name in _MANUAL_JSON:
+            notice = ("Replace the project and executable placeholders locally." if launcher == "pinned"
+                      else "Start in the project root or replace '.' with its absolute path.")
+            report["clients"][name] = dict(action="snippet_only", changed=False, file=_MANUAL_JSON[name],
+                                           config=snippet, notice="Merge the JSON manually. " + notice)
+            continue
         _, old, new = plans[name]
-        config = _config(name, "<project>", (display, prefix), mode, preset)
-        snippet = _toml(config) if name == "codex" else {"mcpServers": {"memweave": config}}
         report["clients"][name] = {**details[name], "file": _TARGETS[name], "config": snippet, "changed": old != new}
     if with_rules or with_hooks or with_automation:
         from . import cli_automation

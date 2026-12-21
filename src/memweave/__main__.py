@@ -52,7 +52,8 @@ def main():
         command.add_argument("--replace", action="store_true", help="Replace only an existing MemWeave registration")
         command.add_argument("--clients", default="codex,antigravity",
                              help="Comma-separated codex,antigravity,cursor,generic,claude-code (claude), "
-                                  "workbuddy (codebuddy),deepseek-harness (dsh, snippet only)")
+                                  "workbuddy (codebuddy),vscode (copilot),opencode,gemini-cli (gemini). "
+                                  "Manual snippets for deepseek-harness (dsh), windsurf and cline")
         command.add_argument("--with-rules", action="store_true", help="Include project rules or manual snippets")
         command.add_argument("--with-hooks", action="store_true", help="Include Codex or Claude Code lifecycle hooks")
         command.add_argument("--with-automation", action="store_true", help="Include both rules and lifecycle hooks")

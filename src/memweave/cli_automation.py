@@ -13,12 +13,14 @@ _RULES = {
     "claude-code": ".claude/rules/memweave.md",
     "workbuddy": ".workbuddy/rules/memweave.md",
     "antigravity": ".agents/rules/memweave.md",
+    "vscode": ".github/instructions/memweave.instructions.md",
 }
 _HOOKS = {"claude-code": ".claude/settings.local.json", "codex": ".codex/hooks.json"}
 PATHS = {**{"rules:" + k: v for k, v in _RULES.items()}, **{"hooks:" + k: v for k, v in _HOOKS.items()}}
 _EVENTS = {"SessionStart": "session-start", "Stop": "stop"}
 _MARKER = "<!-- memweave:managed-rule v1 -->"
 _MDC = "---\nalwaysApply: true\n---\n"
+_FRONTMATTER = {"cursor": _MDC, "vscode": '---\napplyTo: "**"\n---\n'}
 _BOM = b"\xef\xbb\xbf"
 
 
@@ -47,7 +49,7 @@ def _rules(name, stop):
             "Save meaningful progress directly with memweave_ingest_agent_event,",
             'memory_type="fact", source_type="assistant_checkpoint", expected_version=0 and no slot.',
         ]
-    return (_MDC if name == "cursor" else "") + "\n".join(lines) + "\n"
+    return _FRONTMATTER.get(name, "") + "\n".join(lines) + "\n"
 
 
 def _hook_launcher(launcher, portable, mode, preset):
@@ -188,7 +190,8 @@ def plan(root, names, plans, report, *, rules, hooks, replace):
             if kind == "rules":
                 updated = body.encode()
                 if original is not None and original != updated:
-                    header = original.decode("utf-8-sig").replace("\r\n", "\n").removeprefix(_MDC)
+                    header = original.decode("utf-8-sig").replace("\r\n", "\n")
+                    header = header.removeprefix(_FRONTMATTER.get(name, ""))
                     if not replace or header.split("\n", 1)[0] != _MARKER:
                         raise ValueError("Unmanaged or conflicting rules")
                     replacing = True
