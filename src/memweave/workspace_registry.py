@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import threading
+import time
 import unicodedata
 from urllib.parse import unquote
 
@@ -23,6 +25,23 @@ MAX_PROJECTS = 64
 _MAX_REGISTRY = 1024 * 1024
 _DEVICE = re.compile(r"(?i)(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(?:\..*)?")
 _FIELDS = {"project_id", "root", "mode", "alias", "registered_at", "updated_at"}
+_THREAD_LOCK = threading.RLock()
+
+
+@contextmanager
+def _workspace_mutex(directory, *, timeout=5.0):
+    """Align POSIX non-blocking flock with Windows WaitForSingleObject under brief contention."""
+    deadline = time.monotonic() + timeout
+    with _THREAD_LOCK:
+        while True:
+            try:
+                with project_runtime.runtime_mutex(directory):
+                    yield
+                    return
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
 
 
 class WorkspaceError(ValueError):
@@ -205,7 +224,7 @@ def register_project(root, *, alias=None, mode="local"):
     home = workspace_home()
     _outside(home, [entry.root])
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with project_runtime.runtime_mutex(_directory(home)):
+    with _workspace_mutex(_directory(home)):
         entries = _load(home)
         old = entries.get(entry.project_id)
         now = datetime.now(UTC).isoformat()
@@ -229,7 +248,7 @@ def unregister_project(identifier):
     home = workspace_home()
     _require(home.is_dir(), "No registered projects")
     name = os.fspath(identifier)
-    with project_runtime.runtime_mutex(home):
+    with _workspace_mutex(home):
         entries = _load(home)
         matches = [k for k, item in entries.items() if item.alias == name]
         if name in entries:
@@ -251,7 +270,7 @@ def discover_projects(*, include_unregistered=True, mode="local"):
     home = workspace_home()
     if not home.exists():
         return []
-    with project_runtime.runtime_mutex(home):
+    with _workspace_mutex(home):
         entries = _load(home)
     if include_unregistered:
         for candidate in home.glob("project-*"):
