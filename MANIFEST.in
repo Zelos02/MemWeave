@@ -20,6 +20,7 @@ include src/memweave/cli_backup.py
 include src/memweave/cli_decisions.py
 include src/memweave/cli_hook.py
 include src/memweave/cli_init.py
+include src/memweave/cli_lifecycle.py
 include src/memweave/cli_model.py
 include src/memweave/cli_setup.py
 include src/memweave/cli_studio.py
@@ -78,6 +79,7 @@ include src/memweave/git_probe.py
 include src/memweave/integrations/__init__.py
 include src/memweave/integrations/langgraph.py
 include src/memweave/integrations/openai_agents.py
+include src/memweave/lifecycle_ops.py
 include src/memweave/llm.py
 include src/memweave/local_embed.py
 include src/memweave/local_rerank.py

@@ -48,3 +48,38 @@ docker compose exec -T postgres psql -U postgres -d mw_drill -v ON_ERROR_STOP=1 
 ```
 
 Compare counts and sample histories with the source at the dump point. Validate vector retrieval and `/readyz` against the isolated drill before a planned cutover. Stop writers, take a final dump, and retain the original database for rollback. A live dump excludes subsequent writes. Back up token configuration independently.
+
+## Memory Lifecycle (`gc`) & Compliance Redaction (`redact`)
+
+Both commands operate on one existing local SQLite database. Stop the project daemon, Studio and other readers and writers before applying changes. Confirm the runtime directory has no `server.json`. A stale or damaged descriptor also blocks writes. Use `--project .` for the project's local-mode database, or `--db-path FILE` for an explicit file. A project selects the file. Use `--task ID` or `--session ID` to narrow rows within it. Both commands default to a read-only preview. Add `--json` for automation. Exit code 2 indicates a rejected or incomplete operation.
+
+### Collect expired activity
+
+```sh
+memweave gc --project . --older-than 90d --json
+memweave gc --project . --older-than 90d --apply --json
+memweave gc --db-path demo.sqlite3 --before 2026-01-01T00:00:00Z --task demo
+memweave gc --db-path demo.sqlite3 --vacuum-only --apply
+```
+
+The cutoff is exclusive. Use exactly one time selector, or choose `--vacuum-only` without any filters to compact the file without deleting rows. GC preserves all memory versions, decision sources, audits, code anchors and core blocks. It also protects human confirmations, unfinished work and sources required by retained episodes. It removes eligible unreferenced turns, finished jobs, expired episodes, unused graph data, empty scenes and their index entries. Review the proposed counts before applying.
+
+Before changing the file, GC creates a private `<database>.pre-gc.<UTC timestamp>.tar.gz` in the same directory. Select a fresh path with `--backup-out FILE` or explicitly opt out with `--no-backup`. A no-op GC does not create an archive. Run `memweave backup verify FILE` before using the restore procedure above. Budget space for the archive, WAL and SQLite's VACUUM work file.
+
+### Mask sensitive content
+
+```sh
+memweave redact --project . --match-file - --json
+memweave redact --project . --match-file - --apply --json
+memweave redact --db-path demo.sqlite3 --turn-id turn_123 --json
+```
+
+Provide one nonempty literal per line on stdin and finish with EOF. Prefer a protected input stream over command-line secrets, which can remain in process listings and shell history. Repeated `--match` and `--regex` options are supported. Regular expressions use a restricted subset with bounded complexity. Empty matches, lookarounds, backreferences and nested repetition are rejected. The default mask is `[REDACTED]`. Use a nonempty `--replacement` of at most 128 characters.
+
+A turn ID masks the whole turn and clears its provenance metadata. Check `related_derived_rows` and supply patterns for copies in derived text. Patterns cover turn and episode content, memory content and values, scene titles, content and summaries, dossier names and summaries, core block values, audit reasons, provenance metadata and anchor test summaries. JSON keys and identifiers remain structural. Task-wide dossiers and shared blocks are outside a single-session filter. Review other scopes, archived tools and other stores separately. A match outside editable fields can block an unrestricted operation.
+
+Redaction creates **no unmasked backup by default**. An explicit `--backup-out FILE` deliberately preserves original secrets. Secure or retire that archive and any older backups under the applicable retention policy. Maintenance rebuilds affected search indexes, invalidates affected vectors, runs VACUUM and truncates the WAL. Files with vector collections require sqlite-vec. Rebuild missing vectors from the sanitized source when needed. If cleanup fails after commit, keep the database offline and check it before reopening. Compaction addresses the live database files. It cannot erase filesystem snapshots, previously freed device blocks or copies held elsewhere.
+
+The team ledger `.memweave/decisions.lock.json` is read-only. If `decisions_lock_warning` is true, rerun `memweave sync export`, inspect the resulting changes and Git history, and rotate exposed credentials. Direct database mode cannot check a project ledger.
+
+For PostgreSQL, use the database administrator's retention, audited maintenance and backup procedures. Review replicas, WAL archives and recovery snapshots independently. Neither command connects to PostgreSQL.

@@ -192,6 +192,31 @@ def smoke(version, work, *, detailed=False):
                     and all(rules[n]["rules"]["action"] == "snippet_only" for n in names[1:])
                     and before == {p: p.read_bytes() if p.is_file() else None for p in work.rglob("*")},
                     "ecosystem clients preview")
+        life = work / "lifecycle.sqlite3"
+        marker = "lifecycleerasemarker"
+        from memweave.storage.sqlite_store import SQLiteRepository
+        from memweave.schemas import Scope
+
+        repo = SQLiteRepository(life)
+        repo.initialize()
+        try:
+            repo.append_user_turn(Scope(tenant_id="smoke", user_id="demo", project_id="wheel",
+                                        task_id="offline", session_id="local", agent_id="demo"), marker, 5)
+        finally:
+            repo.close()
+        source = ("--db-path", str(life))
+        before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in work.glob(life.name + "*")}
+        plan = json.loads(run("memweave", "gc", *source, "--older-than", "0d", "--json"))
+        unchanged = before == {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in work.glob(life.name + "*")}
+        clean = json.loads(run("memweave", "gc", *source, "--vacuum-only", "--apply", "--json"))
+        yield check(unchanged and plan["status"] == "dry_run" and plan["deleted"]["turns"] == 1
+                    and clean["status"] == "applied" and clean["integrity_check"] == "ok"
+                    and marker.encode() in life.read_bytes(), "gc dry-run & apply")
+        reply = run("memweave", "redact", *source, "--match", marker, "--apply", "--json")
+        masked = json.loads(reply)
+        yield check(masked["status"] == "applied" and masked["affected_rows"]["turns"] == 1
+                    and marker.encode() not in reply and all(marker.encode() not in p.read_bytes()
+                    for p in work.glob(life.name + "*")), "redact zero-residue")
 
 
 if __name__ == "__main__":
