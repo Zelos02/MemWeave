@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "memweave-ai"
-version = "0.14.1"
+version = "0.14.2"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Local-first memory for coding agent decisions and long conversations with source provenance on SQLite or PostgreSQL 16"

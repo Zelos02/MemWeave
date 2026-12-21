@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.14.2] - 2026-12-21
+
+- **记忆生命周期治理与合规脱敏（方向 H）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/api/**` 与全部 18 张既有截图零字节改动前提下，新增离线 SQLite 专用维护层（`src/memweave/lifecycle_ops.py` 与延迟导入 CLI `src/memweave/cli_lifecycle.py`），复用 `backup_ops` 停服守卫与跨进程 `runtime_mutex` 互斥锁：
+  - **溯源零破坏垃圾回收（`memweave gc`）**：默认只读 `--dry-run`（活跃 WAL 零写入），须显式传 `--apply` 落盘；支持 `--older-than <Nd>` / `--before <UTC>` / `--task` / `--session` 与 `--vacuum-only`；**永不删除任何 `memories`、`memory_sources`、`memory_audit_logs`、`memory_code_anchors`、`core_blocks` 行**，并严格保护一切被记忆、审计、`human_confirmed`、未完成任务、会话摘要、工具归档或保留 `episodes` 引用的原始 `turns`，100% 守住决策版本链与 `as_of` 回放；仅清理超期无引用闲聊/日志 `turns`、已完成 `consolidation_jobs`、过期无引用 `episodes`、孤立图节点与空壳 `session_scenes` 并同步 FTS5/`mw_vec_*` 索引；`--apply` 默认先生成 `<db>.pre-gc.<ts>.tar.gz` 安全备份（支持 `--backup-out` 或 `--no-backup`），提交前原样恢复 append-only 双触发器并核验 `PRAGMA foreign_key_check` / `integrity_check` 与 `VACUUM` 空间回收。
+  - **合规优先物理页零残留脱敏（`memweave redact`）**：默认只读预览，支持 `--turn-id`、`--match`、`--match-file`（支持 `-` 从 stdin 读入避免密钥留痕于命令行历史）与受限有界复杂度 `--regex`（拒非法/可空/高复杂度模式）；覆盖全 9 张含文本表（JSON 字段递归脱敏并严格保真 `json_valid` 约束）与全部 5 张 FTS5 索引（含无正文 `turns_stem_fts` `delete-all` 全量重建），同步删除受影响 `mw_vec_*` 向量行（缺 `sqlite-vec` 扩展遇向量库自动 fail-closed 拒写）；事务内保护 `PRAGMA data_version` 并在 `NORMAL` 锁下先映射 `-shm` 再升/降 `EXCLUSIVE` 锁，确保 `VACUUM` + `wal_checkpoint(TRUNCATE)` 后库文件与伴随文件均无孤立 `-shm` 且原始字节扫描原秘密 0 残留；**输出与错误诊断全程零密钥回显**，`--apply` 默认不落盘未脱敏副本（如需留底显式传 `--backup-out`）；在 `--project` 模式下只读扫描 `.memweave/decisions.lock.json`（绝不静默改写 Git 账本），命中即发零回显告警并提示重跑 `memweave sync export` 及核查 Git 历史/轮换密钥。
+  - **发行与运维同步**：`__main__.py` 延迟导入守住 `memweave doctor --json` 首次导入 `READ_ONLY` 审计；`MANIFEST.in` 增至 121 行（双构件 122 成员）；`scripts/smoke_distribution.py` 默认 18 标签契约不变，`--details` 扩至 45 项（新增 `gc dry-run & apply` 与 `redact zero-residue`）；[deploy/OPERATIONS.md](deploy/OPERATIONS.md) 补充离线生命周期维护、合规边界与 PostgreSQL 等价说明。
+- **验收口径**：M1 四道强制探针 `507/507`（Probe 1–3）+ Probe 4 `12/12`（默认 18 标签原字节契约不变，`--details` `45/45`）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,023/2,023`，基础环境 `2,004/2,023`（19 项均为可选依赖既有名单，0 新增跳过）；`core/**`（47 份）与 `storage/**`（11 份）等 166 项保护资产零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（本轮实测 `2,590,858` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.14.1] - 2026-12-21
 
 - **分发触达与生态扩展（方向 J）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）与 `docker-compose.postgres.yml` 零字节改动的前提下，补齐官方容器镜像自动分发、五款新兴主流编码客户端接入与四份断网可运行实战示例：
