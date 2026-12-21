@@ -17,6 +17,7 @@ services:
     networks: [database]
 
   memweave:
+    image: ${MEMWEAVE_IMAGE:-ghcr.io/zelos02/memweave:latest}
     build: .
     restart: unless-stopped
     depends_on:

@@ -4,6 +4,26 @@ Supply a strong database password and a private JSON token file readable by UID 
 
 The default mode needs all three provider routes. Use `fake` for an offline PG rehearsal. Mode `local` selects SQLite even with a PG DSN. The single-container example uses local mode. For a new PG volume the init script installs vector and grants the application role schema creation rights within public. Superuser access is local to the container socket. Existing volumes require explicit role provisioning and password rotation by an operator. Changing the environment alone cannot rotate a stored PG password.
 
+## Choose a container image
+
+After supplying the password, tokens and provider settings above, run from the repository root.
+Compose defaults to `ghcr.io/zelos02/memweave:latest`. For repeatable deployments, set
+`MEMWEAVE_IMAGE` to a published version such as `ghcr.io/zelos02/memweave:0.14.1` once available.
+Verify the image provenance and pin the verified manifest digest for an immutable deployment.
+
+```sh
+docker compose pull && docker compose up -d --no-build
+```
+
+For a source build, use a separate local tag to keep the cached registry image intact.
+Prepare the PostgreSQL image first when running with pulls disabled.
+
+```sh
+export MEMWEAVE_IMAGE=memweave:local
+docker compose build memweave
+docker compose up -d --no-build --pull never
+```
+
 ## SQLite
 
 Use `memweave backup --project . --output daily.tar.gz --include-lock`, then `memweave backup verify daily.tar.gz`. Omit the lock option if there is no project ledger. For a stand-alone file use `--db-path` in place of the project and omit lock flags. Backups contain plaintext. Store them privately with a separately authenticated digest. Verify the source before restoring. The default payload ceiling is 2 GiB, adjustable with `MEMWEAVE_BACKUP_MAX_BYTES`.

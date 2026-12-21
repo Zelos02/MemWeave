@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import pytest
 import yaml
 
 from memweave.config import Settings
@@ -45,6 +46,8 @@ def test_configuration_and_secrets():
     assert "# docker run " in config and "127.0.0.1:8000:8000" in config
     values = dict(line.split("=", 1) for line in config.splitlines() if line and not line.startswith("#"))
     assert not values["MEMWEAVE_PG_PASSWORD"] and values["MEMWEAVE_PORT"] == "8000"
+    assert values["MEMWEAVE_IMAGE"] == "ghcr.io/zelos02/memweave:latest"
+    assert "ghcr.io/zelos02/memweave:0.14.1" in config and "memweave:local" in config
     assert values["MEMWEAVE_MODE"] == "openai" and values["MEMWEAVE_TOKENS_HOST_FILE"].endswith("tokens.example.json")
     for group in ("CHAT", "EMBEDDING", "CONSOLIDATION"):
         assert all(not values[group + "_" + name] for name in ("MODEL", "API_KEY", "BASE_URL"))
@@ -52,27 +55,39 @@ def test_configuration_and_secrets():
     assert "CREATE EXTENSION IF NOT EXISTS vector" in init and "NOSUPERUSER" in init
     assert "ALTER ROLE postgres PASSWORD NULL" in init
     runbook = (ROOT / "deploy/OPERATIONS.md").read_text("utf8")
+    assert all(item in runbook for item in (values["MEMWEAVE_IMAGE"], "MEMWEAVE_IMAGE",
+               "ghcr.io/zelos02/memweave:0.14.1", "docker compose pull && docker compose up -d --no-build",
+               "docker compose build memweave"))
     assert all(s in runbook for s in ("pg_dump", "pg_restore", "--single-transaction", "mw_drill"))
 
 
-def test_compose_config(tmp_path, record_property):
+@pytest.mark.parametrize("image", [None, "memweave:local"], ids=["default", "override"])
+def test_compose_config(tmp_path, record_property, image):
     name = "docker-compose.yml"
     shutil.copyfile(ROOT / name, tmp_path / name)
-    shutil.copytree(ROOT / "deploy", tmp_path / "deploy")
+    (tmp_path / "deploy").mkdir()
+    for asset in ("tokens.example.json", "init-postgres.sql"):
+        shutil.copyfile(ROOT / "deploy" / asset, tmp_path / "deploy" / asset)
     (tmp_path / "empty.conf").write_bytes(b"")
     raw = yaml.safe_load((tmp_path / name).read_text("utf8"))
     assert raw["services"]["postgres"]["environment"]["POSTGRES_PASSWORD"].startswith(
         "$" + "{MEMWEAVE_PG_PASSWORD:?")
     assert raw["services"]["memweave"]["build"] == "."
+    assert raw["services"]["memweave"]["image"] == "${MEMWEAVE_IMAGE:-ghcr.io/zelos02/memweave:latest}"
     env = {k: v for k, v in os.environ.items() if k.upper() in {
         "HOME", "USERPROFILE", "PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA",
         "PROGRAMFILES", "PROGRAMDATA", "COMSPEC", "SYSTEMDRIVE", "PATHEXT"}}
     env.update(COMPOSE_DISABLE_ENV_FILE="1", MEMWEAVE_PG_PASSWORD="fixture-only:/@?pass")
+    if image:
+        env["MEMWEAVE_IMAGE"] = image
     result = subprocess.run(["docker", "compose", "--env-file", "empty.conf", "-f", name, "config", "--format", "json"],
                             cwd=tmp_path, env=env, capture_output=True, check=True, timeout=45)
     config = json.loads(result.stdout)
     assert set(config["services"]) == {"memweave", "postgres"}
     pg, app = (config["services"][k] for k in ("postgres", "memweave"))
+    assert app["image"] == (image or "ghcr.io/zelos02/memweave:latest")
+    assert Path(app["build"]["context"]).resolve() == tmp_path.resolve()
+    record_property("compose_image", app["image"])
     assert pg["image"] == "pgvector/pgvector:pg16-bookworm" and not pg.get("ports")
     assert "pg_isready" in pg["healthcheck"]["test"] and config["networks"]["database"]["internal"]
     assert pg["environment"]["POSTGRES_PASSWORD"] == env["MEMWEAVE_PG_PASSWORD"]

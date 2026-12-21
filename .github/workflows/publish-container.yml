@@ -1,0 +1,149 @@
+name: Publish container
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a commit-specific image from main after verification
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify-image:
+    if: github.repository == 'Zelos02/MemWeave' && (github.event_name == 'push' || github.ref == 'refs/heads/main') && github.event.deleted != true
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.release.outputs.tags }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate the release ref and derive image tags
+        id: release
+        run: |
+          python -I - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+
+          image = "ghcr.io/zelos02/memweave"
+          version = tomllib.loads(Path("pyproject.toml").read_text("utf-8"))["project"]["version"]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+              raise SystemExit("Expected a stable version")
+          event, ref = os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"]
+          sha = os.environ["GITHUB_SHA"]
+          if not re.fullmatch("[0-9a-f]{40}", sha):
+              raise SystemExit("Invalid revision")
+          if event == "push" and ref == "refs/tags/v" + version:
+              tags = [version, version.rsplit(".", 1)[0], "latest"]
+          elif event == "workflow_dispatch" and ref == "refs/heads/main":
+              tags = ["sha-" + sha]
+          else:
+              raise SystemExit("Unexpected ref or version mismatch")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("version=" + version, "tags<<END", sep="\n", file=output)
+              for tag in tags:
+                  print(image + ":" + tag, file=output)
+              print("END", file=output)
+          PY
+      - name: Build release candidate
+        run: docker build -t memweave:release-smoke .
+      - name: Check non-root runtime, readiness and metrics permissions
+        run: |
+          set -euo pipefail
+          MEMWEAVE_API_TOKENS="$(python -I - <<'PY'
+          import json
+          from secrets import token_hex
+          print(json.dumps([dict(id=role, role=role, token=token_hex(24), tenants=["*"])
+                            for role in ("read", "admin")]))
+          PY
+          )"
+          export MEMWEAVE_API_TOKENS
+          cid="$(docker run -d --network none --read-only --tmpfs /tmp \
+            --tmpfs /data:uid=10001,gid=10001,mode=0700 --cap-drop ALL \
+            --security-opt no-new-privileges:true -e MEMWEAVE_MODE=local \
+            -e MEMWEAVE_API_TOKENS -e MEMWEAVE_METRICS_PUBLIC=false memweave:release-smoke)"
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          test "$(docker exec "$cid" id -u)" = "10001"
+          docker exec -i "$cid" python -I - <<'PY'
+          import json, os, time
+          from http.client import HTTPConnection
+
+          tokens = {t["role"]: t["token"] for t in json.loads(os.environ["MEMWEAVE_API_TOKENS"])}
+
+          def get(path, role=None):
+              conn = HTTPConnection("127.0.0.1", 8000, timeout=3)
+              try:
+                  headers = {"Authorization": "Bearer " + tokens[role]} if role else {}
+                  conn.request("GET", path, headers=headers)
+                  response = conn.getresponse()
+                  return response.status, response.read().decode("utf-8")
+              finally:
+                  conn.close()
+
+          for attempt in range(60):
+              try:
+                  status, body = get("/readyz")
+                  if status == 200:
+                      ready = json.loads(body)
+                      assert ready["status"] == "ready" and ready["checks"]["database"] == "ok"
+                      break
+              except OSError:
+                  pass
+              time.sleep(0.5)
+          else:
+              raise SystemExit("Readiness timed out")
+          assert get("/metrics")[0] == 401
+          assert get("/metrics", "read")[0] == 403
+          status, metrics = get("/metrics", "admin")
+          assert status == 200 and "memweave_ready_status 1\n" in metrics and "memweave_info{" in metrics
+          PY
+
+  publish-ghcr:
+    needs: verify-image
+    if: >-
+      github.repository == 'Zelos02/MemWeave' &&
+      ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        id: build
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ needs.verify-image.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/Zelos02/MemWeave
+            org.opencontainers.image.version=${{ needs.verify-image.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/zelos02/memweave
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
