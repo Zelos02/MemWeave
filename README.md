@@ -8,7 +8,7 @@
 
 **简体中文** · [English](README_EN.md)
 
-[![Version](https://img.shields.io/badge/version-0.14.0-2055a0.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.14.1-2055a0.svg)](pyproject.toml)
 [![PyPI](https://img.shields.io/pypi/v/memweave-ai.svg)](https://pypi.org/project/memweave-ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-087766.svg)](LICENSE)
 [![CI](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/Zelos02/MemWeave/actions/workflows/ci.yml)
@@ -33,8 +33,8 @@
 
 | 你想用在哪条赛道？ | 一行起步 | 立刻得到 |
 | :--- | :--- | :--- |
-| **路线 A · AI 编程助手**<br>Codex · Antigravity · Cursor · Claude Code · WorkBuddy · DeepSeek Harness | `uv tool install "memweave-ai[local-embed]"` | **[3 分钟接入编程助手 ↓](#路线-a--给编程助手加项目记忆)**<br>多端共享决策 · Git 活 ADR 同步 · 自动闭环与失鲜提醒 |
-| **路线 B · 聊天机器人 / 个人 Agent**<br>长对话应用 · Python SDK · 浏览器控制台 | `pip install "memweave-ai[local-embed]"` | **[3 分钟接入聊天与 Agent ↓](#路线-b--给聊天与个人-agent-加长对话记忆)**<br>3 行嵌入 SQLite · 原话防幻觉 · `as_of` 时光回放 |
+| **路线 A · AI 编程助手**<br>Codex · Antigravity · Cursor · Claude Code · VS Code · OpenCode · Gemini CLI · WorkBuddy | `uv tool install "memweave-ai[local-embed]"` | **[3 分钟接入编程助手 ↓](#路线-a--给编程助手加项目记忆)**<br>多端共享决策 · Git 活 ADR 同步 · 自动闭环与失鲜提醒 |
+| **路线 B · 聊天机器人 / 个人 Agent**<br>长对话应用 · Python SDK · [4 份离线示例](examples/README.md) · Studio | `pip install "memweave-ai[local-embed]"` | **[3 分钟接入聊天与 Agent ↓](#路线-b--给聊天与个人-agent-加长对话记忆)**<br>3 行嵌入 SQLite · 原话防幻觉 · `as_of` 时光回放 |
 
 ![Coral → Jade 决策更正、并发拦截与时空回溯流程](docs/assets/workflow_correction_zh.png)
 
@@ -294,10 +294,15 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **Codex** | Windows 启动器（[Start MemWeave.cmd](<Start MemWeave.cmd>)）+ 隔离库 + 内置 `memweave hook`（`.codex/hooks.json`）+ MCP | [integrations/codex/README.md](integrations/codex/README.md) |
 | **Claude Code** | `memweave init --clients claude-code --with-automation`：`.mcp.json` + `.claude/settings.local.json` Hooks + `.claude/rules/memweave.md` | [integrations/claude-code/README.md](integrations/claude-code/README.md) |
 | **Cursor** | `.cursor/mcp.json` + 独立 `.cursor/rules/memweave.mdc`（`alwaysApply` 跨会话自动读写） | [integrations/cursor/README.md](integrations/cursor/README.md) |
-| **Antigravity** | 插件 `v0.14.0` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **Antigravity** | 插件 `v0.14.1` · `memweave init` 项目级 stdio + `.agents/rules/memweave.md` 共享决策与原话 | [integrations/antigravity-plugin/README.md](integrations/antigravity-plugin/README.md) |
+| **VS Code / Copilot** | `memweave init --clients vscode --with-rules`：`.vscode/mcp.json`（`servers`/`stdio`）+ 独立 `.github/instructions/memweave.instructions.md` | — |
+| **OpenCode** | `memweave init --clients opencode`：项目根 `opencode.json`（`mcp`/`local`）+ 安全规则片段 | — |
+| **Gemini CLI** | `memweave init --clients gemini-cli`：`.gemini/settings.json`（`mcpServers`）+ 安全规则片段 | — |
 | **WorkBuddy** | `memweave init --clients workbuddy --with-rules`：`.workbuddy/mcp.json` + `.workbuddy/rules/memweave.md` | — |
+| **Windsurf / Cline** | `memweave init --clients windsurf,cline`：仅输出全局配置安全 JSON 片段（绝不越界写家目录） | — |
 | **DeepSeek Harness (`dsh`)** | `memweave init --clients deepseek-harness`：仅导出精确 `@deepseek-ai/dsh-mcp-client` YAML 补丁块（绝不越界写 `$DSH_HOME`） | — |
 | **WPS Comate** | MCP 工具接入配置 | [integrations/wps-comate/README.md](integrations/wps-comate/README.md) |
+| **Python / LangGraph / OpenAI Agents** | 4 份零 Key 断网可运行实战脚本（嵌入对话、LangGraph 节点、OpenAI Agents 工具、多租户 RBAC） | [examples/README.md](examples/README.md) |
 
 <details>
 <summary><strong>展开查看全部 11 个 MCP 工具速查表</strong></summary>
@@ -322,7 +327,7 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 
 ## 历史基准与真实成本账
 
-> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.14.0` 专注本地工程、离线检索、可视化工作台、自动闭环、Git 团队同步、生产自托管运维与分发，未重跑云端问答）。
+> 我们不刷榜、不藏短板：代码仓确定性对比基准 **Ext-2a / Ext-2b** 可在本地 ¥0 离线复现；长对话云端问答盲测来自 **`v0.9` 系列冻结实验**（`v0.10.0` 至 `v0.14.1` 专注本地工程、离线检索、可视化工作台、自动闭环、Git 团队同步、生产自托管运维与分发，未重跑云端问答）。
 
 ### 1. 代码仓决策演进与防污染对比（Ext-2a / Ext-2b · ¥0 离线可复现）
 
@@ -370,8 +375,8 @@ MemWeave 将**不可变原话表、FTS5 词法索引和可选 `sqlite-vec` 向�
 | **单机热查延迟** | CPU E5 混合检索 + 认知离线档，10k 原话热查 P95：Auto **`52.2 ms`**、MCP **`84.6 ms`**；另一项 3,600 活跃槽 / 2,100 历史版本合成库旧槽筛选 P95 **`43.8 ms`**。仅代表单机实测，**不承诺并发 QPS SLA**。 |
 | **3 分钟零 Key 实测** | `v0.10.0` 在全新隔离目录（预置依赖，不含首次联网下载）完成 venv + 安装 + `memweave doctor` + 6 步冒烟 + SDK 启停共 **`19.934 s`**（0 外联）。 |
 | **后端与安全边界** | `MEMWEAVE_MODE=local` 与 7 档预设限定 **SQLite**；**PostgreSQL 16 + `pgvector`** 通过 `fake` / `openai` 服务端模式使用。支持单密钥 `MEMWEAVE_API_KEY` 或多租户读写分离 `MEMWEAVE_API_TOKENS` / `MEMWEAVE_API_TOKENS_FILE`（`read` / `write` / `admin` + 每 Token 独立 `tenants`，覆盖 REST 与 MCP），切勿在公网暴露未鉴权端口（见 [SECURITY.md](SECURITY.md)）。 |
-| **生产自托管与运维（`v0.14.0`）** | 提供 SQLite 零依赖在线热备与演练恢复（`memweave backup` / `backup verify` / `restore --dry-run` / `restore --force`）、免鉴权真实探库 `/readyz`、零依赖 Prometheus `/metrics`（默认仅 `admin` Token，可选 `MEMWEAVE_METRICS_PUBLIC=true`），以及多阶段非 root [Dockerfile](Dockerfile) + PG16/`pgvector` [docker-compose.yml](docker-compose.yml)（详细演练与 PG16 备份步骤见 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)）。 |
-| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验、Docker PostgreSQL 16 + `pgvector` 对等测试以及真实非 root `docker build` + `/readyz` + RBAC `/metrics` 冒烟。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.14.0` 已扩至双后端 `1,873/1,873` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
+| **生产自托管与运维（`v0.14.x`）** | 提供 SQLite 零依赖在线热备与演练恢复（`memweave backup` / `backup verify` / `restore --dry-run` / `restore --force`）、免鉴权真实探库 `/readyz`、零依赖 Prometheus `/metrics`（默认仅 `admin` Token，可选 `MEMWEAVE_METRICS_PUBLIC=true`）、预构建双架构官方镜像 `ghcr.io/zelos02/memweave`（`linux/amd64` / `linux/arm64` + provenance 证明），以及非 root [Dockerfile](Dockerfile) + PG16/`pgvector` [docker-compose.yml](docker-compose.yml)（详见 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)）。 |
+| **CI 与本地验收口径** | [GitHub Actions](.github/workflows/ci.yml) 覆盖 Python 3.11–3.13 基础测试、许可与四端版本校验、Docker PostgreSQL 16 + `pgvector` 对等测试、真实非 root `docker build` + `/readyz` + RBAC `/metrics` 冒烟及 Tag 自动发布 GHCR 双架构镜像。`v0.11.0` M1 本地验收中，`local-embed` 扩展与 Docker PG16 各通过 `1,234/1,234` 项（含 61 项显式 `postgres` 用例）；`v0.14.1` 已扩至双后端 `1,951/1,951` 项，`core/` 与 `storage/` 全量零改动且同次种子公开确定性 BM25 双路径 `200/200` 逐字节一致。 |
 
 <details>
 <summary><strong>展开：本地备份恢复 &amp; Docker 生产自托管常用命令</strong></summary>
@@ -383,11 +388,11 @@ memweave backup verify daily.tar.gz
 memweave restore daily.tar.gz --project . --dry-run
 memweave restore daily.tar.gz --project . --force
 
-# 2. 团队自托管：先复制并替换 deploy/tokens.example.json 里的占位符 Token，再启动 PG16 + MemWeave
+# 2. 团队自托管：先复制并替换 deploy/tokens.example.json 里的占位符 Token，再直接拉取 GHCR 镜像启动（或加 --build 本地构建）
 cp deploy/tokens.example.json /path/to/private/tokens.json
 MEMWEAVE_PG_PASSWORD="replace-with-strong-password" \
 MEMWEAVE_TOKENS_HOST_FILE="/path/to/private/tokens.json" \
-docker compose up -d --build
+docker compose pull && docker compose up -d --no-build
 ```
 
 完整容器安全配置、单容器 SQLite `docker run` 命令与 PostgreSQL 16 `pg_dump / pg_restore` 演练手册见 [deploy/OPERATIONS.md](deploy/OPERATIONS.md)。

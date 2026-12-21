@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.14.1] - 2026-12-21
+
+- **分发触达与生态扩展（方向 J）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）与 `docker-compose.postgres.yml` 零字节改动的前提下，补齐官方容器镜像自动分发、五款新兴主流编码客户端接入与四份断网可运行实战示例：
+  - **GHCR 官方双架构预构建镜像自动发布（`.github/workflows/publish-container.yml`）**：Tag 推送（`vX.Y.Z`）先经 `verify-image` 验证版本一致性、非 root UID `10001`、只读根文件系统、`/readyz` 与 RBAC `/metrics` 权限矩阵，通过后由 `publish-ghcr` 自动构建并推送 `linux/amd64,linux/arm64` 双架构镜像至 `ghcr.io/zelos02/memweave`（附 OCI 标签与 `actions/attest-build-provenance` 构建溯源证明，仅使用原生 `GITHUB_TOKEN`、零自定义密钥）；`docker-compose.yml` 同步支持默认拉取预构建镜像（`MEMWEAVE_IMAGE` 可覆盖）与本地 `build: .` 双模式，并更新 `deploy/.env.docker.example` 与 `deploy/OPERATIONS.md`。
+  - **5 款新主流客户端一等接入（最小写入面原则）**：`memweave init` / `memweave setup` 新增 **`vscode`**（别名 `copilot`，写入 `.vscode/mcp.json` `"servers"` 与 `"type": "stdio"`；`--with-rules` 写入带 `applyTo: "**"` 与托管标记的独立 `.github/instructions/memweave.instructions.md`，绝不碰 `.github/copilot-instructions.md`）、**`opencode`**（写入 `opencode.json` `"mcp"` 与数组型 `command`、严格校验布尔 `enabled is True`）、**`gemini-cli`**（别名 `gemini`，写入 `.gemini/settings.json` `"mcpServers"`），以及严格 `snippet_only` 的 **`windsurf`** 与 **`cline`**（绝不越界写家目录；除 `vscode` 外 4 端 `--with-rules` 均输出安全片段保护已有 `AGENTS.md` / `GEMINI.md`）；交互式 `setup` 原有编号 `1`～`8` 保持不变，新增 `9`～`13`。
+  - **4 份零 Key 断网可运行实战示例（`examples/`）**：新增 [examples/README.md](examples/README.md) 与 `01_embedded_chatbot.py`、`02_langgraph_workflow.py`、`03_openai_agents_memory.py`、`04_selfhosted_rbac_client.py`（均默认在临时目录零残留离线运行，支持 `--json` 与 `--db-path`，不打进 PyPI wheel，纳入 `tests/test_examples_runnable.py` 自动化回归）。
+- **验收口径**：M1 四道强制探针 `457/457`（Probe 1–3）+ Probe 4 `12/12`（默认 18 标签契约不变，`--details` 43/43 新增 `ecosystem clients preview`，sdist/wheel 120 成员均不含 `examples/` 与 `.github/`）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `1,951/1,951`，基础环境 `1,932/1,951`（19 项均为可选依赖既有名单，0 新增跳过）；`core/**`（47 份）与 `storage/**`（11 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（本轮实测 `2,590,864` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.14.0] - 2026-12-20
 
 - **生产自托管与运维套件（方向 G 收官 `E → A → G` 路线图）**：在保持 `src/memweave/core/**`（47 份）与 `src/memweave/storage/**`（11 份）零字节改动前提下，补齐单机本地与团队生产自托管所需的四大核心能力：

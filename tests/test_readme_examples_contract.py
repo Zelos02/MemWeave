@@ -116,7 +116,7 @@ def test_onboarding_and_portable_stdio(filename, tmp_path):
     prompts = re.findall(r"^\d\. “([^”]+)”", demo.split("### ")[0], re.M)
     assert len(prompts) == 3
     assert all(word in item for word, item in zip(("Coral", "Jade", "as_of"), prompts))
-    assert all(x in md for x in ("--portable", "version-0.14.0-", "`v0.14.0` ·", "`v0.9`",
+    assert all(x in md for x in ("--portable", "version-0.14.1-", "`v0.14.1` ·", "`v0.9`",
                                   "`v0.10.0`", "19.934 s", "`v0.11.0` M1", "1,234/1,234"))
     cursor = (ROOT / "integrations/cursor/README.md").read_text("utf8")
     assert "memweave init . --clients cursor --apply" in cursor
