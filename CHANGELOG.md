@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.15.0] - 2026-12-21
+
+- **跨项目全局工作区与多仓 Studio（方向 I 收官 `J → H → I` 路线图）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、既有业务 API/MCP 与 18 张既有截图零字节改动前提下，将 MemWeave 从单项目记忆引擎升级为多项目开发者工作台（严格维持各项目记忆物理隔离，绝不跨仓注入上下文）：
+  - **本机私有项目注册表与批量只读体检（`memweave projects`）**：新增 `src/memweave/workspace_registry.py` 与延迟导入 CLI `src/memweave/cli_projects.py`（支持 `projects add/remove/list/status`）。私有注册表存放在本机数据目录 `<LOCALAPPDATA>/MemWeave/projects.json`（或 `~/.local/share/MemWeave/projects.json`，支持 `MEMWEAVE_WORKSPACE_HOME` 独立隔离，绝不写入 Git 仓），采用 `runtime_mutex` 互斥锁与原子落盘；`memweave init --apply` / `setup --apply` 在成功落盘后自动 fail-open 顺手登记（预览模式与所有只读命令严格零写盘）；`projects list/status` 同时只读发现未登记的历史 `project-*` 库，并逐仓容错统计活跃决策、真实 Git `NEEDS_REVERIFY` 失鲜数、`.memweave/decisions.lock.json` 同步漂移数与最近活跃时间，默认脱敏隐藏宿主绝对路径（`--show-paths` 可显式显示）；`remove` 仅移注册表绝不删数据库。
+  - **多仓物理只读 Studio（`memweave studio --all` / `--projects DIR1 DIR2`）**：新增 `create_workspace_app` 及工作区端点 `GET /api/studio/workspace/overview`、`GET /api/studio/workspace/search` 与受冻结白名单 `workspace_project=<project_id>` 路由保护的单仓透传视图。硬性禁止 `--all`/`--projects` 搭配 `--allow-write`（启动即拒退出码 `2`），全站非 `GET`/`HEAD` 返 `405`，拒绝任何任意文件路径参数与宿主绝对路径泄露，单仓缺库/损坏安全降级返 `503` 不拖垮其余项目。前端 `console.html/css/js` 升级为单仓零退化 + 多仓全局总览看板（全局 KPI + 逐仓状态卡片 + 顶栏项目切换器 + 跨仓聚合只读搜索带项目徽章与纯文本 `<mark>` 高亮，零 `innerHTML`、零外部 CDN，支持中/英切换）；单仓 `memweave studio --project DIR --allow-write` 100% 向后兼容。
+  - **发行与视觉同步**：`MANIFEST.in` 增至 123 行（双构件 124 成员）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 47 项（新增 `projects registry & status` 与 `studio multi-project read-only`）；新增 2 张多仓 Studio 全局总览中/英 Retina 截图（`docs/assets/studio_workspace_zh.png`、`studio_workspace_en.png`），原有 18 张截图保持零改动。
+- **验收口径**：M1 四道强制探针 `545/545`（Probe 1–3）+ Probe 4 `12/12`（默认 18 标签原字节一致，`--details` `47/47`），真实无头 Chrome `159.0.8154.108` 多仓三视口（`1280/768/360`）14 项布局测量 0 溢出、跨仓搜索 3 仓命中、95 次响应 0 报错/0 外联，单仓 `--allow-write` 回归全绿；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,063/2,063`，基础环境 `2,044/2,063`（19 项均为可选依赖既有名单，0 新增跳过）；`core/**`（47 份）与 `storage/**`（11 份）等 162 项保护资产零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（本轮实测 `2,590,860` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.14.2] - 2026-12-21
 
 - **记忆生命周期治理与合规脱敏（方向 H）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/api/**` 与全部 18 张既有截图零字节改动前提下，新增离线 SQLite 专用维护层（`src/memweave/lifecycle_ops.py` 与延迟导入 CLI `src/memweave/cli_lifecycle.py`），复用 `backup_ops` 停服守卫与跨进程 `runtime_mutex` 互斥锁：
