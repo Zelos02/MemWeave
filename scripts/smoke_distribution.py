@@ -218,6 +218,75 @@ def smoke(version, work, *, detailed=False):
                     and marker.encode() not in reply and all(marker.encode() not in p.read_bytes()
                     for p in work.glob(life.name + "*")), "redact zero-residue")
 
+        import asyncio
+        import httpx
+        from memweave import project_runtime, workspace_registry
+        from memweave.api.studio_console import create_workspace_app
+
+        home = work / "workspace"
+        os.environ["MEMWEAVE_WORKSPACE_HOME"] = str(home)
+
+        def projects(*args):
+            return json.loads(run("memweave", "projects", *args, "--json"))
+
+        def inventory():
+            return {p: (p.stat().st_mtime_ns, p.read_bytes()) if p.is_file() else None for p in work.rglob("*")}
+
+        original = inventory()
+        empty = projects("list")
+        pristine = original == inventory()
+        roots, ids = [], []
+        for name in ("Amber", "Indigo"):
+            root = work / name
+            root.mkdir()
+            roots.append(root)
+            key = projects("add", root, "--name", name)["project_id"]
+            ids.append(key)
+            db = home / key / "local" / "memweave.sqlite3"
+            db.parent.mkdir(parents=True)
+            repo = SQLiteRepository(db)
+            repo.initialize()
+            try:
+                repo.append_user_turn(Scope(**project_runtime.project_scope(root)), "Jade " + name, 3)
+            finally:
+                repo.close()
+        before = inventory()
+        listed, status = projects("list"), projects("status")
+        entries = workspace_registry.discover_projects()
+        unchanged = before == inventory()
+        removed = projects("remove", ids[0])
+        after = inventory()
+        rediscovered = projects("list")
+        yield check(pristine and not empty["projects"] and unchanged and after == inventory()
+                    and listed == status and status["healthy_count"] == 2
+                    and {x["project_id"] for x in listed["projects"] if x["registered"]} == set(ids)
+                    and removed["status"] == "removed" and rediscovered["healthy_count"] == 2
+                    and sum(x["registered"] for x in rediscovered["projects"]) == 1
+                    and before.keys() == after.keys() and all(before[p] == after[p] for p in before
+                                                               if p != home / "projects.json")
+                    and {p: v for p, v in after.items() if not p.is_relative_to(home) and p not in roots} == original,
+                    "projects registry & status")
+
+        async def browse():
+            app = create_workspace_app(entries, port=8765, verify=False)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                         base_url="http://127.0.0.1:8765/api/studio/") as client:
+                session = (await client.get("session")).json()
+                overview = (await client.get("workspace/overview")).json()
+                hits = (await client.get("workspace/search", params={"q": "Jade"})).json()["results"]
+                codes = [(await client.request(method, "decisions/update")).status_code
+                         for method in ("POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE")]
+                return (session["mode"] == "workspace" and session["read_only"] and not session["allow_write"]
+                        and "csrf_token" not in session and overview["healthy_count"] == 2
+                        and {x["workspace_project_id"] for x in hits} == set(ids) and set(codes) == {405})
+
+        denied = [subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-m", "memweave", "studio",
+                                  *args, "--allow-write", "--no-browser", "--port", "0"],
+                                 cwd=work, capture_output=True, timeout=30).returncode
+                  for args in (["--all"], ["--projects", *roots])]
+        yield check(denied == [2, 2] and asyncio.run(browse()) and after == inventory(),
+                    "studio multi-project read-only")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:

@@ -483,7 +483,7 @@ class Reader:
             versions.append(_display(item))
         return dict(slot_key=_display(slot), versions=versions, audits=list(self._audits(slot)))
 
-    def search(self):
+    def search(self, *, redact=_search_text):
         allowed = {"scope", *_FIELDS, "q", "as_of", "kind", "limit", "offset"}
         kind = self.params.get("kind", "all")
         if (not self.q or self.params.keys() - allowed or kind not in ("all", "decisions", "memories", "turns")
@@ -520,15 +520,15 @@ class Reader:
         provenance = self._provenance([r["turn_id"] for r in rows])
         results = []
         for row in rows:
-            text = _search_text(row["content"]) or ""
+            text = redact(row["content"]) or ""
             start = max(0, text.casefold().find(term) - 70)
             end = start + 340
             snippet = ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
             source = provenance.get(row["turn_id"], {}).get("source_type", "unknown")
-            item = {k: _search_text(row[k]) for k in (
+            item = {k: redact(row[k]) for k in (
                 "kind", "session_id", "turn_id", "slot_key", "version", "created_at", "valid_from")}
             results.append(dict(item, slot_id=_id(row["slot_key"]) if row["slot_key"] else None,
-                                source_type=_search_text(source), snippet=snippet))
+                                source_type=redact(source), snippet=snippet))
         return dict(results=results, more=more)
 
     def sync_diff(self, root):

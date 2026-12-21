@@ -17,6 +17,9 @@ def main():
         from .cli_lifecycle import main as lifecycle
 
         return lifecycle(sys.argv[1:])
+    if sys.argv[1:2] == ["projects"]:
+        from .cli_projects import main as projects
+        return projects(sys.argv[2:])
 
     if (sys.argv[1:2] and sys.argv[1].startswith(("--host", "--port"))
             and any(arg in ("gc", "redact") for arg in sys.argv[2:])):
@@ -47,6 +50,7 @@ def main():
     commands.add_parser("restore", help="Preview or restore a SQLite archive")
     commands.add_parser("gc", help="Preview or reclaim unreferenced SQLite history")
     commands.add_parser("redact", help="Preview or mask sensitive local SQLite content")
+    commands.add_parser("projects", help="List, inspect or register local projects")
     commands.add_parser("hook", help="Project SessionStart, Stop and read-only Git checks")
     commands.add_parser("sync", help="Export, diff or import project decisions")
     cli_model.register(commands)
@@ -86,7 +90,7 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
-    if args.command in {"hook", "sync", "backup", "restore", "gc", "redact"}:
+    if args.command in {"hook", "sync", "backup", "restore", "gc", "redact", "projects"}:
         parser.error(f"Use memweave {args.command} without server options")
     if args.command == "studio":
         return cli_studio.run(args)

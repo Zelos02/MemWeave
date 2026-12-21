@@ -147,6 +147,26 @@ mark {color:#603703; background:#ffebb1; border-radius:3px}
 .global-search .search {flex:1; min-width:min(260px,100%)}
 .global-search {margin-block:12px 20px}
 .bar + .snapshot {margin-top:8px}
+.workspace-stats {grid-template-columns:repeat(5,minmax(0,1fr))}
+.workspace-stats .stat:nth-child(2) :is(strong,.ico) {color:var(--sea)}
+.workspace-stats .stat:nth-child(3) :is(strong,.ico) {color:var(--ink)}
+.workspace-stats .stat.attention :is(strong,.ico) {color:var(--red)}
+#allProjects,#workspacePicker select {color:var(--blue)}
+#workspacePicker select {max-width:min(100%,280px)}
+.project-grid {display:grid; grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr)); gap:16px}
+.project-card {display:flex; flex-direction:column; gap:16px}
+.project-card .row {align-items:flex-start; gap:8px}
+.project-card .row>div {flex:1; min-width:min(128px,100%)}
+.project-card h2 {margin:0 0 4px}
+.project-card code,.project-card small {color:var(--muted); font-size:12px}
+.project-state::before {content:""; width:7px; height:7px; border-radius:50%; background:currentColor}
+.project-metrics {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:13px 0;
+  border-block:1px solid var(--line); gap:8px; margin-top:auto; color:var(--muted); font-size:12px}
+.project-metrics strong {display:block; font-size:21px; color:var(--ink)}
+.project-metrics .attention strong {color:var(--red)}
+.project-card button {width:100%}
+.workspace-help {display:flex; flex-wrap:wrap; align-items:center; gap:8px; overflow-wrap:anywhere; margin:0 0 4px}
+.project-badge {color:#154f78; background:#e2f3fa}
 #controls>.snapshot {margin-top:20px}
 .snapshot .ico {flex-shrink:0}
 .snapshot select {min-width:0; text-overflow:ellipsis}

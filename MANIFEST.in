@@ -22,6 +22,7 @@ include src/memweave/cli_hook.py
 include src/memweave/cli_init.py
 include src/memweave/cli_lifecycle.py
 include src/memweave/cli_model.py
+include src/memweave/cli_projects.py
 include src/memweave/cli_setup.py
 include src/memweave/cli_studio.py
 include src/memweave/cli_sync.py
@@ -119,3 +120,4 @@ include src/memweave/web/studio.js
 include src/memweave/web/styles.css
 include src/memweave/worker/__init__.py
 include src/memweave/worker/consolidation.py
+include src/memweave/workspace_registry.py

@@ -13,6 +13,8 @@ def register(commands):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--project", metavar="DIR", help="Project folder (default: current directory)")
     source.add_argument("--db-path", metavar="PATH", help="Existing local SQLite file, without Git checks")
+    source.add_argument("--all", action="store_true", help="Browse the local workspace (read-only)")
+    source.add_argument("--projects", metavar="DIR", nargs="+", help="Open selected projects without registering")
     parser.add_argument("--host", dest="studio_host", choices=("127.0.0.1", "::1"), help="Numeric loopback only")
     parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765, use 0 for automatic)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser")
@@ -22,11 +24,15 @@ def register(commands):
 
 
 def run(args):
+    multi = args.all or args.projects is not None
+    if multi and args.allow_write:
+        print("Workspaces are read-only. Use memweave studio --project DIR --allow-write.", file=sys.stderr)
+        return 2
     if args.allow_write and (args.db_path is not None or not args.project):
         print("--allow-write requires --project DIR and cannot be used with --db-path.", file=sys.stderr)
         return 2
 
-    from .api.studio_console import create_app
+    from .api.studio_console import create_app, create_workspace_app
     from .project_runtime import project_database
     from .studio_readonly import Reader, checked_path, snapshot
 
@@ -35,16 +41,26 @@ def run(args):
         print("Use numeric loopback and a port between 0 and 65535.", file=sys.stderr)
         return 2
     try:
-        root = checked_path(args.project or ".") if args.db_path is None else None
-        if root is not None and not root.is_dir():
-            raise ValueError
-        if args.allow_write:
-            from .studio_write import project_path
-            project_path(root)
-        path = checked_path(project_database(root) if root else args.db_path)
-        with snapshot(path) as db:
-            Reader(db, {})
+        if multi:
+            from . import workspace_registry as workspace
+            workspace.workspace_home()
+            entries = workspace.freeze(workspace.discover_projects() if args.all else
+                                       (workspace.project_entry(item) for item in args.projects))
+        else:
+            root = checked_path(args.project or ".") if args.db_path is None else None
+            if root is not None and not root.is_dir():
+                raise ValueError
+            if args.allow_write:
+                from .studio_write import project_path
+                project_path(root)
+            path = checked_path(project_database(root) if root else args.db_path)
+            with snapshot(path) as db:
+                Reader(db, {})
     except (OSError, ValueError, RuntimeError, sqlite3.Error, TypeError, OverflowError):
+        if multi:
+            print("Cannot open workspace. Check projects.json and local directories. "
+                  "Use memweave projects add DIR or --projects DIR.", file=sys.stderr)
+            return 2
         print("Cannot read a complete local MemWeave database. Check the database and WAL, "
               "run memweave setup --project . or use memweave for the demo.", file=sys.stderr)
         return 2
@@ -57,8 +73,11 @@ def run(args):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             sock.bind((host, args.port))
             port = sock.getsockname()[1]
-            app = create_app(path, root=root, verify=not args.no_verify and root is not None, port=port,
-                             allow_write=args.allow_write)
+            if multi:
+                app = create_workspace_app(entries, port=port, verify=not args.no_verify)
+            else:
+                app = create_app(path, root=root, verify=not args.no_verify and root is not None, port=port,
+                                 allow_write=args.allow_write)
             url = f"http://{'[::1]' if ipv6 else host}:{port}/"
             config = uvicorn.Config(app, host=host, port=port, proxy_headers=False, server_header=False,
                                     ws="none", http="h11", access_log=False, log_level="critical",

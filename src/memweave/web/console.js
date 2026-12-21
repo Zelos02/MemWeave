@@ -1,5 +1,28 @@
 const I18N = {
   "zh": {
+    "project": "项目",
+    "allProjects": "全部项目",
+    "workspace": "项目总览",
+    "workspaceTitle": "项目总览",
+    "workspaceIntro": "检查每个项目的决策、代码变更和同步状态。各仓库的记忆独立保存。",
+    "cross": "跨仓搜索",
+    "crossTitle": "跨仓搜索",
+    "crossIntro": "在可读取项目的默认任务中搜索。点击结果中的原话或版本链进入对应项目。",
+    "crossHint": "输入关键词搜索所有项目",
+    "crossMore": "只显示部分结果，请缩小搜索范围。",
+    "skippedProjects": "无法搜索的项目数",
+    "project_count": "项目数",
+    "healthy_count": "可读取",
+    "stale_decisions": "需复核",
+    "drift_projects": "同步有差异",
+    "drift": "同步差异",
+    "missing_db": "缺少数据库",
+    "missing_dir": "目录已移走",
+    "unreadable": "无法读取",
+    "openProject": "进入项目",
+    "unregistered": "未登记",
+    "verifyHintShort": "破折号表示未核验或无锁文件。单仓修改请使用",
+    "redactedSource": "工作区隐藏敏感内容和本机路径。",
     "task": "任务",
     "readonly": "只读快照",
     "writeMode": "受控可写",
@@ -145,6 +168,29 @@ const I18N = {
     "rerank": "问题与候选文档"
   },
   "en": {
+    "project": "Project",
+    "allProjects": "All Projects",
+    "workspace": "Overview",
+    "workspaceTitle": "Project overview",
+    "workspaceIntro": "Review decisions, code changes and sync status. Each project keeps its own memory.",
+    "cross": "Search projects",
+    "crossTitle": "Search projects",
+    "crossIntro": "Search the default task in each available project. Open a source or history to visit its project.",
+    "crossHint": "Search across projects",
+    "crossMore": "Showing partial results. Narrow your search to see more.",
+    "skippedProjects": "Unavailable projects",
+    "project_count": "Projects",
+    "healthy_count": "Available",
+    "stale_decisions": "To reverify",
+    "drift_projects": "Out of sync",
+    "drift": "Sync issues",
+    "missing_db": "No database",
+    "missing_dir": "Missing folder",
+    "unreadable": "Unreadable",
+    "openProject": "Open project",
+    "unregistered": "Unregistered",
+    "verifyHintShort": "A dash means no check or lock file. To edit one project, run",
+    "redactedSource": "The workspace hides sensitive content and local paths.",
     "task": "Task",
     "readonly": "Read-only",
     "writeMode": "Write-enabled",
@@ -293,13 +339,16 @@ const I18N = {
 
 const $ = id => document.getElementById(id);
 const state = {
+  project: "", projects: [],
   language: navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en",
   tab: "decisions", scope: "", status: "ALL", session: "", time: "", auto: false,
   q: "", kind: "all", page: 0, selection: null, fingerprint: "", database: "", loading: false
 };
 let access = {allow_write:false};
+const globalView = () => access.mode === "workspace" && !state.project;
 const writable = () => access.allow_write && state.scope === access.write_scope && !state.time;
 const icons = {
+  workspace: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
   refresh: "M20 9a8 8 0 1 0 0 6m0-11v5h-5",
   decisions: "M6 8h12M6 13h12M6 18h7M4 3h16v18H4z",
@@ -380,6 +429,7 @@ function empty(message = "emptyHelp") {
 }
 function api(route, params = {}) {
   const query = new URLSearchParams();
+  if (state.project) query.set("workspace_project",state.project);
   if (state.scope) query.set("scope", state.scope);
   for (const [k,v] of Object.entries(params)) if (v !== "" && v != null) query.set(k, v);
   return "/api/studio/" + route + "?" + query.toString();
@@ -421,7 +471,7 @@ async function source(uid) {
     quote.tabIndex = -1;
     $("detail").replaceChildren(node("code","","[turn:" + x.turn_id + "]"), meta(x),
       node("small","",t("session") + " · " + x.session_id + " · " + t(x.role)),
-      quote, node("p","hint alert",t("sourceNote")));
+      quote, node("p","hint alert",t(state.project ? "redactedSource" : "sourceNote")));
     if (x.event_time) $("detail").append(node("p","",t("time") + " · " + date(x.event_time)));
     quote.focus();
   } catch (e) {
@@ -626,7 +676,7 @@ function ledger(data) {
 const kinds = {all:"kindAll",decisions:"kindDecisions",memories:"kindMemories",turns:"kindTurns"};
 function showHits(data) {
   if (!state.q.trim()) {
-    $("results").replaceChildren(node("div","empty",t("findStart")));
+    $("results").replaceChildren(node("div","empty",t(globalView() ? "crossHint" : "findStart")));
     return;
   }
   const term = state.q.trim().replace(/[.*+?^$(){}|[\]\\]/g,"\\$&");
@@ -640,8 +690,15 @@ function showHits(data) {
     x.snippet.split(split).forEach((part,i)=>{
       snippet.append(i%2 ? node("mark","",part) : document.createTextNode(part));
     });
-    const actions = box("actions",trace(x.turn_id,true));
-    if (x.kind === "decisions" && x.slot_id) actions.append(button(t("chain"),"history",()=>chain(x)));
+    const actions = box("actions");
+    const id = x.workspace_project_id;
+    if (id) {
+      info.prepend(badge(x.project_alias+" · "+id.slice(-8),"project-badge","workspace"));
+      actions.append(button(t("source"),"timeline",()=>switchProject(id,x)));
+    } else actions.append(trace(x.turn_id,true));
+    if (x.kind === "decisions" && x.slot_id) {
+      actions.append(button(t("chain"),"history",()=>id ? switchProject(id,x,true) : chain(x)));
+    }
     row.append(info,snippet,actions);
     return row;
   });
@@ -705,6 +762,88 @@ function privacy(d) {
 }
 
 
+async function switchProject(id,hit,history=false) {
+  reset();
+  state.project = id;
+  state.tab = id ? "decisions" : "workspace";
+  state.scope = hit?.scope || "";
+  state.auto = false;
+  state.selection = null;
+  state.fingerprint = state.database = "";
+  $("task").replaceChildren();
+  $("task").title = $("scopeName").textContent = $("database").textContent = "";
+  chrome();
+  const expected = generation + 1;
+  await load(true);
+  if (hit && generation === expected && state.selection && !$("notice").classList.contains("error")) {
+    if (history) await chain(hit);
+    else await source(hit.turn_id);
+  }
+}
+function projectOptions() {
+  const picker = $("project");
+  picker.replaceChildren(option("",t("allProjects")));
+  for (const p of state.projects) {
+    const labels = [p.alias,p.project_id.slice(-8)];
+    if (p.status !== "ready") labels.push(t(p.status));
+    if (p.stale_decisions) labels.push(t("stale_decisions")+" "+p.stale_decisions);
+    if (p.sync_drift) labels.push(t("drift")+" "+p.sync_drift);
+    const item = option(p.project_id,labels.join(" · "));
+    item.disabled = p.status !== "ready";
+    picker.append(item);
+  }
+  picker.value = state.project;
+}
+function dashboard(data) {
+  const metrics = {project_count:"workspace",healthy_count:"OK",active_decisions:"decisions",
+    stale_decisions:"NEEDS_REVERIFY",drift_projects:"git"};
+  $("stats").replaceChildren(...Object.entries(metrics).map(([key,image])=>
+    box(data[key] && ["stale_decisions","drift_projects"].includes(key) ? "stat attention" : "stat",
+      label(node("span"),t(key),image),node("strong","",data[key]))));
+  const grid = box("project-grid");
+  for (const p of data.projects) {
+    const live = p.status === "ready";
+    const card = node("article","panel project-card");
+    card.dataset.status = p.status;
+    const heading = box("",node("h2","",p.alias),node("code","",p.project_id.slice(-8)+" · "+p.mode));
+    const tag = badge(t(live ? "healthy_count" : p.status),"project-state "+(live ? "good" : "warn"));
+    const numbers = box("project-metrics");
+    for (const [key,n] of [["active_decisions",p.active_decisions],
+                            ["stale_decisions",p.verify_available ? p.stale_decisions : null],["drift",p.sync_drift]]) {
+      numbers.append(box(n && key !== "active_decisions" ? "attention" : "",
+        node("strong","",live ? n ?? "—" : "—"),t(key)));
+    }
+    const open = button(t("openProject"),"go",()=>switchProject(p.project_id));
+    open.disabled = !live;
+    card.append(box("row",heading,tag),numbers,
+      node("small","",(p.registered ? "" : t("unregistered")+" · ")+t("turns")+" "+p.turns_count+" · "+date(p.last_activity_at)),open);
+    grid.append(card);
+  }
+  $("results").replaceChildren(box("workspace-help",icon("lock"),t("verifyHintShort"),
+    node("code","","memweave studio --project <dir> --allow-write")),grid);
+}
+async function loadWorkspace(discover,current) {
+  if (discover) {
+    const data = await read("workspace/overview");
+    if (current !== generation) return;
+    state.projects = data.projects;
+    projectOptions();
+    $("database").textContent = "SQLite · "+t("allProjects");
+    label($("state"),data.healthy_count+" / "+data.project_count+" "+t("healthy_count"),"workspace");
+    if (state.tab === "workspace") dashboard(data);
+    else filters({});
+  }
+  $("notice").textContent = "";
+  if (state.tab === "search") {
+    const page = state.q.trim() ? await read("workspace/search",{q:state.q.trim(),kind:state.kind,limit:pageSize}) : {};
+    if (current !== generation) return;
+    showHits(page);
+    const notes = [];
+    if (page.unavailable) notes.push(t("skippedProjects")+" "+page.unavailable);
+    if (page.more) notes.push(t("crossMore"));
+    $("notice").textContent = notes.join(" · ");
+  }
+}
 function reset() {
   state.page = 0;
   state.q = state.time = state.session = "";
@@ -714,6 +853,14 @@ function reset() {
 }
 function chrome() {
   const en = state.language === "en";
+  $("workspacePicker").hidden = access.mode !== "workspace";
+  $("allProjects").hidden = !state.project;
+  $("task").closest("label").hidden = $("scopeName").hidden = $("auto").hidden = globalView();
+  $("stats").classList.toggle("workspace-stats",globalView());
+  if (access.mode === "workspace") {
+    label($("allProjects"),t("allProjects"),"workspace");
+    projectOptions();
+  }
   document.documentElement.lang = en ? "en" : "zh-CN";
   document.querySelectorAll("[data-label]").forEach(el => {el.textContent = t(el.dataset.label);});
   label($("readonly"), t(access.allow_write?"writeMode":"readonly"), access.allow_write?"NEEDS_REVERIFY":"lock");
@@ -726,8 +873,10 @@ function chrome() {
   $("auto").textContent = t("auto");
   $("auto").setAttribute("aria-checked",String(state.auto));
   $("tabs").setAttribute("aria-label", t("tabs"));
-  $("tabs").replaceChildren(...["decisions","timeline","doctor","search"].map(tab=>{
-    const el = button(t(tab),tab,()=>{
+  const tabs = globalView() ? ["workspace","search"] : ["decisions","timeline","doctor","search"];
+  const name = tab => globalView() && tab === "search" ? "cross" : tab;
+  $("tabs").replaceChildren(...tabs.map(tab=>{
+    const el = button(t(name(tab)),tab,()=>{
       if (tab === state.tab) return;
       const previousTime = state.time;
       reset();
@@ -739,7 +888,7 @@ function chrome() {
     if (tab===state.tab) el.setAttribute("aria-current","page");
     return el;
   }));
-  const stem = state.tab === "decisions" ? "decision" : state.tab;
+  const stem = state.tab === "decisions" ? "decision" : name(state.tab);
   $("title").textContent = t(stem+"Title");
   $("subtitle").textContent = t(stem+"Intro");
 }
@@ -754,6 +903,7 @@ function filters(data) {
   input.maxLength = 256;
   input.value = state.q;
   input.placeholder = t(state.tab === "decisions" ? "slotHint" : state.tab === "search" ? "findText" : "messageHint");
+  if (globalView()) input.placeholder = t("crossHint");
   input.setAttribute("aria-label",input.placeholder);
   input.addEventListener("input",()=>{
     state.q = input.value;
@@ -790,7 +940,7 @@ function filters(data) {
     }
     bar.append(group);
   }
-  if (state.tab !== "decisions" || state.time) {
+  if (!globalView() && (state.tab !== "decisions" || state.time)) {
     const times = [option("",t("now")), ...data.timestamps.map(v=>option(v,date(v)+" · "+v.slice(20,26)))];
     const time = select(t("asOf"),times,state.time,v=>{
       state.time = v;
@@ -845,6 +995,10 @@ async function load(discover, silent=false) {
     }
   }
   try {
+    if (globalView()) {
+      await loadWorkspace(discover,current);
+      return;
+    }
     if (discover) {
       const data = await read("scopes",{as_of:state.time});
       if (current !== generation) return;
@@ -911,6 +1065,8 @@ async function load(discover, silent=false) {
     }
   }
 }
+$("project").addEventListener("change",()=>switchProject($("project").value));
+$("allProjects").addEventListener("click",()=>switchProject(""));
 $("task").addEventListener("change",()=>{
   reset();
   state.scope=$("task").value;
@@ -945,6 +1101,7 @@ setInterval(async()=>{
 async function start() {
   try {
     access = await read("session");
+    if (globalView()) state.tab = "workspace";
   } catch {
     access = {allow_write:false};
   }

@@ -217,6 +217,8 @@ def run(args):
             return cli_init.failure(args.as_json, "Local checks failed. Check provider variables, memweave model "
                                     "status, installation and portable PATH. No registrations written.")
         cli_init.publish(root, plans, report)
+        if args.apply or args.yes:
+            cli_init.register_applied(project, report)
     except cli_init.LauncherError as error:
         return cli_init.failure(args.as_json, str(error))
     except (EOFError, KeyboardInterrupt):

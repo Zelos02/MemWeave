@@ -5,12 +5,14 @@ import hmac
 import json
 import re
 import sqlite3
+from contextlib import ExitStack
+from datetime import UTC, datetime
 from importlib.resources import files
 from urllib.parse import parse_qsl
 
 from starlette.responses import JSONResponse, Response
 
-from ..studio_readonly import InvalidRequest, Reader, diagnostics, fingerprint, markdown, snapshot
+from ..studio_readonly import InvalidRequest, Reader, _integer, _time, diagnostics, fingerprint, markdown, snapshot
 
 _HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -51,7 +53,7 @@ def _allowed(scope, port, *, strict=False, writing=False):
     return (origin in ([], [b"http://" + hosts[0]]) and site in ([], [b"same-origin"], [b"none"]))
 
 
-def _query(data):
+def _query(data, *, multi=False):
     if len(data) > 8192:
         raise InvalidRequest
     try:
@@ -60,7 +62,8 @@ def _query(data):
     except ValueError:
         raise InvalidRequest from None
     parsed = dict(pairs)
-    if (len(parsed) != len(pairs) or parsed.keys() - _QUERY
+    allowed = _QUERY | {"workspace_project"} if multi else _QUERY
+    if (len(parsed) != len(pairs) or parsed.keys() - allowed
             or any("\0" in v or len(v) > 1024 for v in parsed.values())):
         raise InvalidRequest
     return parsed
@@ -129,14 +132,77 @@ async def _post(scope, receive, token, root, path, verify):
         return _error(503, "decision_unavailable")
 
 
+def _public(value):
+    from ..workspace_registry import public_text
+
+    if isinstance(value, dict):
+        return {public_text(k): _public(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_public(item) for item in value]
+    return public_text(value)
+
+
+def _aggregate(entries, home, params):
+    from .. import workspace_registry as workspace
+
+    term = params.get("q", "").strip()
+    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    at = _time(params.get("as_of", now))
+    if (params.keys() - {"q", "kind", "limit", "as_of"} or not at or not 1 <= len(term) <= 256
+            or any(ord(c) < 32 for c in params["q"])
+            or params.get("kind", "all") not in {"all", "turns", "memories", "decisions"}):
+        raise InvalidRequest
+    limit = _integer(params, "limit", 20, 1, 100)
+    query = dict(params, limit=str(min(limit, 40)), as_of=min(at, now))
+    ranked, unavailable, more = [], 0, False
+    for entry in entries:
+        try:
+            with workspace.view(entry, home, query) as reader:
+                page = reader.search(redact=workspace.public_text)
+                if any(isinstance(v, str) and len(v) > 1024 for row in page["results"] for v in row.values()):
+                    raise ValueError("Invalid search metadata")
+                alias = entry.public()["alias"]
+                hits = [dict(_public(item), workspace_project_id=entry.project_id,
+                             project_alias=alias, scope=reader.selected)
+                        for item in page["results"]]
+                # A malformed value must only invalidate its own project.
+                json.dumps(hits, ensure_ascii=False, allow_nan=False).encode("utf8")
+            ranked.extend((rank, entry.project_id, item) for rank, item in enumerate(hits))
+            more |= page["more"]
+        except Exception:
+            unavailable += 1
+    # Interleave the independently ordered pages so one busy project cannot
+    # displace every other project on the first page.
+    ranked.sort(key=lambda row: row[:2])
+    return JSONResponse(dict(results=[item for _, _, item in ranked[:limit]],
+                             more=more or len(ranked) > limit, unavailable=unavailable))
+
+
+def create_workspace_app(entries, *, port, verify=True):
+    from .. import workspace_registry as workspace
+
+    members = {e.project_id: e for e in workspace.freeze(entries)}
+    return _assemble(None, port=port, root=None, verify=verify, allow_write=False,
+                     members=members, home=workspace.workspace_home())
+
+
 def create_app(path, *, port, root=None, verify=False, allow_write=False):
+    return _assemble(path, port=port, root=root, verify=verify, allow_write=allow_write)
+
+
+def _assemble(path, *, port, root, verify, allow_write, members=None, home=None):
     if not 1 <= port <= 65535:
         raise ValueError("Bind the loopback socket first")
     assets = {key: (files("memweave").joinpath("web", name).read_bytes(), media)
               for key, (name, media) in _ASSETS.items()}
     database = hashlib.sha256(str(path).encode()).hexdigest()[:12]
     session = dict(read_only=True, allow_write=False)
-    if allow_write:
+    multi = members is not None
+    if multi:
+        if allow_write:
+            raise ValueError("Workspaces are read-only")
+        session.update(mode="workspace", project_count=len(members), git_verify_enabled=bool(verify))
+    elif allow_write:
         import secrets
         from ..studio_readonly import checked_path
         from ..studio_write import project, project_path, scope_id
@@ -151,6 +217,8 @@ def create_app(path, *, port, root=None, verify=False, allow_write=False):
 
     def get(url, params):
         if url in assets:
+            if multi and params:
+                raise InvalidRequest
             data, media = assets[url]
             return Response(data, media_type=media)
         if not url.startswith(_BASE):
@@ -160,23 +228,43 @@ def create_app(path, *, port, root=None, verify=False, allow_write=False):
             if params:
                 raise InvalidRequest
             return JSONResponse(session)
+        if multi:
+            from .. import workspace_registry as workspace
+            if route == "workspace/overview":
+                if params:
+                    raise InvalidRequest
+                return JSONResponse(workspace.workspace_status(entries=members.values(), home=home, verify=verify))
+            if route == "workspace/search":
+                return _aggregate(members.values(), home, params)
+            key = params.pop("workspace_project", "")
+            if not workspace.PROJECT_ID.fullmatch(key):
+                raise InvalidRequest
+            if key not in members:
+                raise LookupError
+            entry = members[key]
         if "kind" in params and route != "search":
             raise InvalidRequest
-        if route == "sync-diff" and root is None:
+        if not multi and route == "sync-diff" and root is None:
             return JSONResponse(dict(present=False, available=False))
         slot = re.fullmatch(r"slots/(.{1,512})/history", route)
         turn = re.fullmatch(r"turns/([^/]{1,256})", route)
         if not (slot or turn or route in _ROUTES):
             raise LookupError
-        if route == "doctor":
-            return JSONResponse(diagnostics())
-        if route == "overview" and params.get("fingerprint") == "1":
-            return JSONResponse(dict(fingerprint=fingerprint(path)))
-        stamp = fingerprint(path) if route == "overview" and "as_of" not in params else None
-        with snapshot(path) as db:
-            reader = Reader(db, params, root, verify)
+        with ExitStack() as stack:
+            target, project = path, root
+            if multi:
+                reader = stack.enter_context(workspace.view(entry, home, params, verify))
+                target, project = workspace.database(entry, home), entry.root
+            if route == "doctor":
+                return JSONResponse(_public(diagnostics()) if multi else diagnostics())
+            if route == "overview" and params.get("fingerprint") == "1":
+                return JSONResponse(dict(fingerprint=fingerprint(target)))
+            stamp = fingerprint(target) if route == "overview" and "as_of" not in params else None
+            if not multi:
+                reader = Reader(stack.enter_context(snapshot(path)), params, root, verify)
             if route == "sync-diff":
-                return JSONResponse(reader.sync_diff(root))
+                sync = reader.sync_diff(project) if project else dict(present=False, available=False)
+                return JSONResponse(_public(sync) if multi else sync)
             if route == "export":
                 fmt = params.get("format", "markdown")
                 if fmt not in {"markdown", "json"} or params.keys() - {
@@ -188,14 +276,16 @@ def create_app(path, *, port, root=None, verify=False, allow_write=False):
             elif slot:
                 data = reader.history(slot[1])
             elif route == "overview":
-                data = dict(database=database, fingerprint=stamp, **reader.overview())
+                data = dict(database=key if multi else database, fingerprint=stamp, **reader.overview())
                 data["read_only"] = not allow_write or bool(reader.at) or reader.selected != session["write_scope"]
+            elif multi and route == "search":
+                data = reader.search(redact=workspace.public_text)
             else:
                 data = {"scopes": reader.scopes, "timeline": reader.timeline, "knowledge": reader.knowledge,
                         "decisions": reader.decisions, "search": reader.search}[route]()
             data.update(scope=reader.selected,
                         available=reader.available, as_of=reader.at)
-            return JSONResponse(data)
+            return JSONResponse(_public(data) if multi else data)
 
     async def app(scope, receive, send):
         if scope["type"] == "lifespan":
@@ -225,13 +315,17 @@ def create_app(path, *, port, root=None, verify=False, allow_write=False):
             response.headers["Allow"] = "GET, HEAD"
         else:
             try:
-                response = await asyncio.to_thread(get, scope["path"], _query(scope["query_string"]))
+                response = await asyncio.to_thread(get, scope["path"], _query(scope["query_string"], multi=multi))
             except InvalidRequest:
                 response = _error(400, "Invalid filter, time or ambiguous scope")
             except LookupError:
                 response = _error(404, "Unavailable")
             except (ValueError, TypeError, OSError, sqlite3.Error, RuntimeError, OverflowError):
                 response = _error(503, "Read-only snapshot unavailable. Check the file or checkpoint with the writer.")
+            except Exception:
+                if not multi:
+                    raise
+                response = _error(503, "Workspace project unavailable")
         response.headers.update(_HEADERS)
         if method == "HEAD":
             response.body = b""

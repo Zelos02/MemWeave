@@ -478,6 +478,17 @@ def failure(as_json, message=_ERROR):
     return 2
 
 
+def register_applied(directory, report):
+    if not report["apply"]:
+        return
+    try:
+        from .workspace_registry import try_register_project
+        try_register_project(directory, mode=report["mode"])
+    except Exception:
+        # Even a failed optional import must not invalidate a successful setup.
+        pass
+
+
 def run(args):
     try:
         root, _, plans, report = prepare(args.directory, args.clients, args.portable,
@@ -486,6 +497,7 @@ def run(args):
                                          with_automation=args.with_automation)
         if args.apply:
             publish(root, plans, report)
+            register_applied(args.directory, report)
     except LauncherError as error:
         return failure(args.as_json, str(error))
     except (ValueError, OSError, RuntimeError, TypeError):
