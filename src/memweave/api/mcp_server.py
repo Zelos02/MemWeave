@@ -1,4 +1,4 @@
-"""Expose MemWeave tools through shared MCP dispatch for stdio and HTTP."""
+"""Shared MCP tools, resources and prompts for stdio and HTTP."""
 
 import argparse
 import asyncio
@@ -14,9 +14,11 @@ from typing import BinaryIO, Literal
 
 import httpx
 from fastapi.encoders import jsonable_encoder
-from pydantic import ConfigDict, Field, JsonValue, ValidationError, field_validator, model_validator
+from pydantic import Field, JsonValue, ValidationError, field_validator, model_validator
 
 from memweave.agent.chat import state_change
+from memweave.api import mcp_resources as resources
+from memweave.api.mcp_resources import RPCError, ScopedArguments
 from memweave.api.provenance import SourcedTurn, describe
 from memweave.auth import AuthPrincipal
 from memweave.core.budget import TokenCounter, can_cite_source, memory_evidence
@@ -54,13 +56,7 @@ SUPPORTED_VERSIONS = (MODERN_VERSION, *LEGACY_VERSIONS)
 MCP_META = "io.modelcontextprotocol/"
 MAX_FRAME = 4 * 1024 * 1024
 MAX_PENDING = 16
-
-
-class ScopedArguments(Scope):
-    model_config = ConfigDict(extra="forbid")
-
-    def scope(self) -> Scope:
-        return Scope.model_validate(self.model_dump(include=set(Scope.model_fields)))
+_READ_METHODS = {"resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get"}
 
 
 class TimedArguments(ScopedArguments):
@@ -168,12 +164,6 @@ class ContextRelationsArguments(ScopedArguments):
     include_dossiers: bool = True
     include_scenes: bool = True
     limit: int = Field(default=6, ge=1, le=20, strict=True)
-
-
-class RPCError(Exception):
-    def __init__(self, code: int, message: str, data: dict | None = None):
-        super().__init__(message)
-        self.code, self.message, self.data = code, message, data
 
 
 class ToolError(ValueError):
@@ -1190,6 +1180,8 @@ def unsupported_protocol(version: str) -> RPCError:
 
 
 class MCPHandler:
+    _CAPABILITIES = {"tools": {}, "resources": {}, "prompts": {}}
+
     def __init__(self, tools: MemoryTools, version: str):
         self.memory_tools = tools
         self.tools = tools.tools
@@ -1226,22 +1218,8 @@ class MCPHandler:
         except ValueError as exc:
             return tool_content({"error": str(exc)}, True, structured=structured)
 
-    async def dispatch(
-        self, method: str, params: dict, *, legacy_version: str | None, already_initialized: bool = False,
-        principal: AuthPrincipal | None = None, metrics=None,
-    ) -> tuple[dict, bool]:
-        if method == "initialize":
-            requested = params.get("protocolVersion")
-            if not isinstance(requested, str) or not isinstance(params.get("capabilities"), dict):
-                raise RPCError(-32602, "Initialization requires protocolVersion and capabilities.")
-            info = params.get("clientInfo")
-            if not isinstance(info, dict) or not all(isinstance(info.get(key), str) for key in ("name", "version")):
-                raise RPCError(-32602, "Initialization requires clientInfo.name and clientInfo.version.")
-            if already_initialized:
-                raise RPCError(-32600, "This connection already initialized.")
-            negotiated = requested if requested in LEGACY_VERSIONS else LEGACY_VERSIONS[0]
-            return {"protocolVersion": negotiated, "serverInfo": self.server_info, "capabilities": {"tools": {}}}, False
-
+    @staticmethod
+    def _modern(method, params, legacy_version):
         meta = params.get("_meta", {})
         if not isinstance(meta, dict):
             raise RPCError(-32602, "_meta must be an object.")
@@ -1256,12 +1234,49 @@ class MCPHandler:
                 raise unsupported_protocol(protocol)
         elif legacy_version is None and method != "ping":
             raise RPCError(-32600, "Initialize the MCP connection before calling tools.")
+        return modern
 
+    async def dispatch(
+        self, method: str, params: dict, *, legacy_version: str | None, already_initialized: bool = False,
+        principal: AuthPrincipal | None = None, metrics=None,
+    ) -> tuple[dict, bool]:
+        if method == "initialize":
+            requested = params.get("protocolVersion")
+            if not isinstance(requested, str) or not isinstance(params.get("capabilities"), dict):
+                raise RPCError(-32602, "Initialization requires protocolVersion and capabilities.")
+            info = params.get("clientInfo")
+            if not isinstance(info, dict) or not all(isinstance(info.get(key), str) for key in ("name", "version")):
+                raise RPCError(-32602, "Initialization requires clientInfo.name and clientInfo.version.")
+            if already_initialized:
+                raise RPCError(-32600, "This connection already initialized.")
+            negotiated = requested if requested in LEGACY_VERSIONS else LEGACY_VERSIONS[0]
+            return {"protocolVersion": negotiated, "serverInfo": self.server_info, "capabilities": self._CAPABILITIES}, False
+
+        modern = self._modern(method, params, legacy_version)
         tenant_denied = False
         if method == "ping":
             result = {}
         elif method == "server/discover":
-            result = {"supportedVersions": list(SUPPORTED_VERSIONS), "capabilities": {"tools": {}}}
+            result = {"supportedVersions": list(SUPPORTED_VERSIONS), "capabilities": self._CAPABILITIES}
+        elif method in {"resources/list", "resources/templates/list", "prompts/list"}:
+            if params.get("cursor") is not None:
+                raise RPCError(-32602, "This static list has no additional pages.")
+            if method == "resources/list":
+                result = {"resources": resources.list_resources(self.default_scope)}
+            elif method == "resources/templates/list":
+                result = {"resourceTemplates": resources.list_resource_templates()}
+            else:
+                result = {"prompts": resources.list_prompts()}
+        elif method == "prompts/get":
+            result = resources.get_prompt(params.get("name"), params.get("arguments", {}), self.default_scope)
+        elif method == "resources/read":
+            try:
+                result = await resources.read_resource(self.memory_tools, params, principal=principal)
+            except TenantDenied as exc:
+                tenant_denied = True
+                if metrics:
+                    metrics.reject("tenant_denied")
+                raise RPCError(-32003, str(exc)) from None
         elif method == "tools/list":
             if params.get("cursor") is not None:
                 raise RPCError(-32602, "This static tool list has no additional pages.")
@@ -1380,7 +1395,7 @@ class MCPStdio:
                     continue
                 if request_id in pending:
                     write_frame(output, error_frame(request_id, -32600, "Duplicate in-flight request ID."))
-                elif method == "tools/call":
+                elif method in {"tools/call", "resources/read"}:
                     if len(pending) >= MAX_PENDING:
                         write_frame(output, error_frame(request_id, -32603, "Too many in-flight tool calls."))
                         continue
@@ -1419,9 +1434,13 @@ class MCPHttpProxy:
         return headers
 
     async def forward(self, raw: bytes, client: httpx.AsyncClient) -> dict | None:
-        request_id, method, _ = decode_frame(raw)
+        request_id, method, params = decode_frame(raw)
+        headers = self._headers()
+        meta = params.get("_meta") if isinstance(params, dict) else None
+        if isinstance(meta, dict) and meta.get(f"{MCP_META}protocolVersion") == MODERN_VERSION:
+            headers["MCP-Protocol-Version"] = MODERN_VERSION
         try:
-            response = await client.post(self.endpoint, content=raw, headers=self._headers())
+            response = await client.post(self.endpoint, content=raw, headers=headers)
         except httpx.HTTPError as exc:
             if request_id is None:
                 return None
@@ -1524,9 +1543,22 @@ async def run_project(args):
     })
     service = None if args.db_path else await asyncio.to_thread(discover_running_service, root, None)
 
-    async def prepare(method, params):
-        if method != "tools/call" or not isinstance(params, dict):
-            return params
+    async def prepare(method, params, legacy_version):
+        if not isinstance(params, dict):
+            return params, None
+        if method in _READ_METHODS:
+            MCPHandler._modern(method, params, legacy_version)
+        if method == "resources/read":
+            resource = resources.parse_resource_uri(params.get("uri"), scope, project_bound=True)
+            meta = params.get("_meta", {})
+            if resource.route in {"decisions/stale", "project/overview"} and resources.REPO_KEY not in meta:
+                state = await asyncio.to_thread(project_state, root, path, scope)
+                if state:
+                    meta = {**meta, resources.REPO_KEY: state}
+            resources.repo_state(meta)
+            return {**params, "uri": resource.uri, "_meta": meta}, resource
+        if method != "tools/call":
+            return params, None
         supplied = params.get("arguments", {})
         if not isinstance(supplied, dict):
             raise RPCError(-32602, "Tool arguments must be an object.")
@@ -1536,7 +1568,7 @@ async def run_project(args):
         if (params.get("name") in ("memweave_recall_context", "memweave_search_memory", "memweave_search_turns")
                 and not RepoState.model_fields.keys() & arguments.keys()):
             arguments.update(await asyncio.to_thread(project_state, root, path, arguments))
-        return {**params, "arguments": arguments}
+        return {**params, "arguments": arguments}, None
 
     def decorate(method, result):
         if method == "server/discover":
@@ -1554,16 +1586,26 @@ async def run_project(args):
             raise ValueError("Incompatible project daemon")
 
         class ProjectProxy(MCPHttpProxy):
+            initialized = False
+
             async def forward(self, raw, client):
                 request_id, method, params = decode_frame(raw)
+                if method == "notifications/initialized" and request_id is None and self.protocol_version:
+                    self.initialized = True
+                if method in _READ_METHODS and request_id is None:
+                    return None
                 try:
-                    scoped = await prepare(method, params)
+                    scoped, resource = await prepare(method, params, self.protocol_version if self.initialized else None)
+                    if resource:
+                        scoped["uri"] = resource.scoped_uri()
                 except RPCError as exc:
-                    return error_frame(request_id, exc.code, exc.message)
+                    return error_frame(request_id, exc.code, exc.message, exc.data)
                 if scoped is not params:
                     raw = json_text({**json.loads(raw), "params": scoped}).encode()
                 response = await super().forward(raw, client)
                 if response and isinstance(response.get("result"), dict):
+                    if resource:
+                        response["result"]["contents"][0]["uri"] = resource.uri
                     decorate(method, response["result"])
                 return response
 
@@ -1574,7 +1616,8 @@ async def run_project(args):
 
     class ProjectStdio(MCPStdio):
         async def dispatch(self, method, params):
-            result = await super().dispatch(method, await prepare(method, params))
+            scoped, _ = await prepare(method, params, self.legacy_version if self.legacy_initialized else None)
+            result = await super().dispatch(method, scoped)
             return decorate(method, result)
 
     app = create_app(config, start_worker=False)

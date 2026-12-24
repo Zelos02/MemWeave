@@ -1,5 +1,17 @@
 # 更新记录
 
+## [0.15.1] - 2026-12-24
+
+- **MCP 协议深化：只读 Resources 与 Prompts（方向 Q）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、11 个既有 MCP Tools 及全部 20 张既有截图零退化的前提下，补齐 MCP 原生 `resources` 与 `prompts` 协议能力（覆盖 stdio、项目代理 `ProjectProxy` 与 Streamable HTTP `POST /mcp`，兼容 `2026-07-28` 及 `2025-11-25`～`2024-11-05` 协议日期）：
+  - **统一能力声明与 5 项只读分发方法**：`initialize` 与 `server/discover` 统一声明 `{"tools": {}, "resources": {}, "prompts": {}}`；新增 `resources/list`、`resources/templates/list`、`resources/read`、`prompts/list` 与 `prompts/get`，全部严格只读（零数据库写入），`MCPStdio` 支持 `resources/read` 并发与取消保护；Prometheus `/metrics` 保持原有 7 个低基数指标家族不变。
+  - **4 个静态只读 Resources + 6 个 URI Templates（`src/memweave/api/mcp_resources.py`）**：
+    - 绑定完整默认作用域时列出 4 个 `application/json` 静态资源：`memweave://decisions/current`、`memweave://decisions/stale`、`memweave://task/state`、`memweave://project/overview`（未绑定默认作用域时 `resources/list` 返回空列表）；
+    - 始终暴露 6 个作用域与原话模板：`memweave://turns/{turn_id}` 与 `memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/{decisions/current|decisions/stale|task/state|project/overview|turns/{turn_id}}`（不暴露跨仓 URI，严守项目物理隔离）；
+    - 严格 URI 安全解码与白名单校验（覆盖 48 组恶意 URI 矩阵防路径遍历/空字节/双编码/控制字符注入）；`ProjectStdio` 与 `ProjectProxy` 均执行四维作用域锁定并自动注入经 `RepoState` 校验的 Git 状态，精准检出真实 `NEEDS_REVERIFY`；远程独立 HTTP 在无 `RepoState` 时如实返回 `repo_verified: false` 与 `unverified_count`；HTTP 端允许 `read` 角色访问并强制租户授权交集，越权返回 HTTP `403` + JSON-RPC `-32003` + `tenant_denied` 指标；内置来源剥离、递归脱敏与响应容量保护。
+  - **3 个无状态确定性只读 Prompts**：新增 `reverify-stale`、`decision-review` 与 `session-handoff` 三个标准化提示工作流，零数据库写入、输出可直接串联 `memweave://` 只读资源与核验/审阅/交接步骤。
+  - **发行同步**：`MANIFEST.in` 增至 124 行（`sdist`/`wheel` 双构件各 125 成员）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 49 项（新增 `MCP resources & templates` 与 `MCP prompts`）。
+- **验收口径**：M1 四道强制探针 `463/463`（Probe 1–3：`122`/`121`/`220`，含 48 项恶意 URI 安全矩阵与 `ProjectStdio`/`ProjectProxy` 真实 Git 失鲜对拍）+ Probe 4 `12/12`（默认 18 标签原字节一致，`--details` `49/49`）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,150/2,150`，基础环境 `2,131/2,150`（19 项均为可选依赖既有名单，0 新增跳过）；`core/**`（47 份）与 `storage/**`（11 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.15.0] - 2026-12-21
 
 - **跨项目全局工作区与多仓 Studio（方向 I 收官 `J → H → I` 路线图）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、既有业务 API/MCP 与 18 张既有截图零字节改动前提下，将 MemWeave 从单项目记忆引擎升级为多项目开发者工作台（严格维持各项目记忆物理隔离，绝不跨仓注入上下文）：

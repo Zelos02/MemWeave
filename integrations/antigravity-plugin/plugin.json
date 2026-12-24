@@ -1,6 +1,6 @@
 {
   "name": "memweave",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "description": "Local-first project memory for coding agents. Review decisions, trace corrections and retrieve their source records across sessions.",
   "mcpServers": "./mcp.json",
   "skills": "./skills"

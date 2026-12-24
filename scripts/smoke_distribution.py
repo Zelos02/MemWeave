@@ -286,6 +286,71 @@ def smoke(version, work, *, detailed=False):
                   for args in (["--all"], ["--projects", *roots])]
         yield check(denied == [2, 2] and asyncio.run(browse()) and after == inventory(),
                     "studio multi-project read-only")
+        yield from mcp_extensions(work, scripts, hello)
+
+
+def mcp_extensions(work, scripts, hello):
+    exe = scripts / ("memweave-mcp.exe" if os.name == "nt" else "memweave-mcp")
+    with ThreadPoolExecutor(1) as pool, subprocess.Popen(
+        [exe, "--project", str(work)], cwd=work, stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as proc:
+        serial = 0
+
+        def request(method, params=None, *, notify=False):
+            nonlocal serial
+            serial += 1
+            frame = dict(jsonrpc="2.0", method=method, params=params or {})
+            if not notify:
+                frame["id"] = serial
+            proc.stdin.write(json.dumps(frame).encode() + b"\n")
+            proc.stdin.flush()
+            if not notify:
+                reply = json.loads(pool.submit(proc.stdout.readline).result(timeout=45))
+                check(reply["jsonrpc"] == "2.0" and reply["id"] == serial, method)
+                return reply
+
+        try:
+            info = request("initialize", hello["params"])["result"]
+            request("notifications/initialized", notify=True)
+            event = request("tools/call", {"name": "memweave_ingest_agent_event", "arguments": {
+                "content": "Use Jade for the wheel.", "memory_type": "decision",
+                "slot_key": "wheel_choice", "expected_version": 0,
+            }})["result"]["structuredContent"]
+            tid = event["source_turn"]["turn_id"]
+            listed = request("resources/list")["result"]["resources"]
+            templates = request("resources/templates/list")["result"]["resourceTemplates"]
+            paths = ["decisions/current", "decisions/stale", "task/state", "project/overview"]
+            uris = ["memweave://" + path for path in paths]
+            bodies = []
+            for uri in [*uris, "memweave://turns/" + tid]:
+                item, = request("resources/read", {"uri": uri})["result"]["contents"]
+                check(item["uri"] == uri and item["mimeType"] == "application/json", "resource format")
+                bodies.append(json.loads(item["text"]))
+            yield check(info["capabilities"] == {"tools": {}, "resources": {}, "prompts": {}}
+                        and [r["uri"] for r in listed] == uris and len(templates) == 6
+                        and all(t["uriTemplate"] for t in templates)
+                        and all(r["mimeType"] == "application/json" for r in listed + templates)
+                        and bodies[0]["decisions"][0]["source_turn_id"] == tid
+                        and bodies[1]["stale_decisions"] == [] and bodies[2]["version"] == 0
+                        and bodies[3]["active_decision_count"] == 1
+                        and bodies[4]["turn_id"] == tid and bodies[4]["content"] == "Use Jade for the wheel.",
+                        "MCP resources & templates")
+            names = [p["name"] for p in request("prompts/list")["result"]["prompts"]]
+            messages = [request("prompts/get", {"name": n})["result"]["messages"][0] for n in names]
+            denied = request("prompts/get", {"name": "missing"})
+            yield check(names == ["reverify-stale", "decision-review", "session-handoff"]
+                        and all(m["role"] == "user" and m["content"]["type"] == "text"
+                                and "memweave://" in m["content"]["text"] for m in messages)
+                        and denied["error"]["code"] == -32602, "MCP prompts")
+        finally:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                raise
+        check(proc.returncode == 0, "MCP exit")
 
 
 if __name__ == "__main__":

@@ -100,7 +100,7 @@ def test_phase4_mcp_agent_handoff_with_verbatim_source(tmp_path, monkeypatch):
             "clientInfo": {"name": "MemWeave integration test", "version": "1"},
         })["result"]
         assert hello["protocolVersion"] == "2025-11-25"
-        assert hello["capabilities"] == {"tools": {}}
+        assert hello["capabilities"] == {"tools": {}, "resources": {}, "prompts": {}}
         assert hello["serverInfo"] == {"name": "memweave", "version": __version__}
         request("notifications/initialized", notify=True)
         tools = request("tools/list")["result"]["tools"]
@@ -207,7 +207,7 @@ def test_phase4_modern_mcp_discovery_and_invalid_arguments(tmp_path):
     with mcp_process(tmp_path) as request:
         result = request("server/discover", modern)["result"]
         assert result["resultType"] == "complete" and MODERN_VERSION in result["supportedVersions"]
-        assert result["capabilities"] == {"tools": {}}
+        assert result["capabilities"] == {"tools": {}, "resources": {}, "prompts": {}}
         assert result["_meta"][f"{MCP_META}serverInfo"] == {"name": "memweave", "version": __version__}
         assert request("ping", modern)["result"]["resultType"] == "complete"
         unsupported = request("tools/list", {"_meta": {

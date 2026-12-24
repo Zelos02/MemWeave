@@ -65,7 +65,7 @@ def test_http_handshake_discovery_and_rest_share_one_memory(tmp_path):
             "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"},
         }).json()["result"]
         assert hello == {
-            "protocolVersion": "2025-11-25", "capabilities": {"tools": {}},
+            "protocolVersion": "2025-11-25", "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
             "serverInfo": {"name": "memweave", "version": __version__},
         }
         headers = {"MCP-Protocol-Version": "2025-11-25", "Mcp-Session-Id": "legacy-client-ignorable"}
