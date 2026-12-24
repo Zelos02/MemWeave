@@ -1,5 +1,12 @@
 # 更新记录
 
+## [0.15.4] - 2026-12-24
+
+- **WPS Comate EDU 真机审核合规与实时 MCP 写槽位打磨**：基于 WPS Comate EDU 桌面端云端技能审核扫描与真实 `local-hybrid`（CPU E5）MCP 跨会话实测反馈，零改动 `src/memweave/core/**`、`storage/**`、`api/**`、`profiles/**` 与全部 CLI，完成四项真机打磨并固化回归测试：
+  - **零 SQL 字符串拼接静态合规（`integrations/wps-comate/scripts/memweave_skill.py`）**：将离线兜底脚本中的全部 5 处 SQL（`SCHEMA` 建表与不可变触发器、`PRAGMA application_id`、`SELECT` 预定义查询表、`UPDATE` 与 `INSERT ON CONFLICT`）全部改写为 100% 纯静态字面量常量 + `?` 参数化占位符，彻底消除 WPS Comate 技能审核拦截项 `SQL_INJECTION_STRING_FORMAT`；
+  - **技能触发描述精准合规与 MCP 写槽位最佳实践（`integrations/wps-comate/SKILL.md`）**：将 frontmatter `description` 优化至 `176` 字符 / `20` 词（同时满足 WPS Comate `>= 10–20` 词触发下限与 `<= 200` 字符调度上限，零拦截、零告警）；明确同一 `slot_key` 保持一致 `memory_type`（优先 `task_state` / `decision`）、优先使用内置画像标准槽位键（如 `budget_limit`、`baseline`、`tech_stack`）以及按目标槽位当前版本填 `expected_version`（新建为 `0`），减少大模型实测中的重复活跃项与无谓 `REJECTED_STALE`；
+  - **桌面端双栏助理人设与防回归测试（`expert_persona_and_sop.md`、`tests/test_wps_comate_skill.py`）**：操作卡新增适配 WPS Comate EDU「数字员工 → 助理人设」的「我是谁 / 行为规范」双栏模板；单测新增 AST 静态断言（严禁 SQL f-string 与动态 `.execute()` 参数）及 `SKILL.md` 描述 `20+` 词且 `<= 200` 字符双契约守卫。
+
 ## [0.15.3] - 2026-12-24
 
 - **WPS Comate 全场景 5 画像泛化与香港 ECS `local-hybrid` 部署套件（方向 W2）**：在保持 `src/memweave/**` 全量源码（含 `core/**` 47 份、`storage/**` 11 份、`web/**` 7 份、`api/**`、`profiles/**` 与全部 CLI）、根 `Dockerfile`/`docker-compose*.yml`/`deploy/**`、`MANIFEST.in`（124 行、双构件 125 成员）与 `scripts/smoke_distribution.py` 零字节改动前提下，完成单技能包「一核多景」泛化与云端 CPU E5 语义检索叠加部署：

@@ -171,29 +171,83 @@ PROFILES = {
     }
 }
 
-DIMS = "tenant_id user_id project_id task_id".split()
-WHERE = " AND ".join(name + "=?" for name in DIMS)
-SCOPE_SQL = "tenant_id TEXT, user_id TEXT, project_id TEXT, task_id TEXT"
-KEYS = ", ".join(DIMS)
+DIMS = ("tenant_id", "user_id", "project_id", "task_id")
 SCHEMA = (
-    f"""CREATE TABLE turns (
-        {SCOPE_SQL}, turn_id TEXT PRIMARY KEY, content TEXT NOT NULL, source_type TEXT NOT NULL,
-        created_at TEXT NOT NULL, seq INTEGER NOT NULL, UNIQUE ({KEYS},seq))""",
-    f"""CREATE TABLE slot_versions (
-        {SCOPE_SQL}, version_id TEXT PRIMARY KEY, slot_key TEXT NOT NULL, value_text TEXT NOT NULL,
+    """CREATE TABLE turns (
+        tenant_id TEXT, user_id TEXT, project_id TEXT, task_id TEXT,
+        turn_id TEXT PRIMARY KEY, content TEXT NOT NULL, source_type TEXT NOT NULL,
+        created_at TEXT NOT NULL, seq INTEGER NOT NULL,
+        UNIQUE (tenant_id, user_id, project_id, task_id, seq))""",
+    """CREATE TABLE slot_versions (
+        tenant_id TEXT, user_id TEXT, project_id TEXT, task_id TEXT,
+        version_id TEXT PRIMARY KEY, slot_key TEXT NOT NULL, value_text TEXT NOT NULL,
         status TEXT NOT NULL CHECK(status IN ('active','superseded')), version_num INTEGER NOT NULL,
         source_turn_id TEXT NOT NULL REFERENCES turns(turn_id), valid_from TEXT NOT NULL, valid_to TEXT,
-        created_at TEXT NOT NULL, UNIQUE ({KEYS},slot_key,version_num))""",
-    f"CREATE UNIQUE INDEX live ON slot_versions ({KEYS},slot_key) WHERE status='active'",
-    f"CREATE TABLE task_meta ({SCOPE_SQL}, task_version INTEGER NOT NULL, PRIMARY KEY ({KEYS}))",
-    f"""CREATE TABLE audit_logs (
-        {SCOPE_SQL}, action TEXT NOT NULL, expected_version INTEGER, actual_version INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (tenant_id, user_id, project_id, task_id, slot_key, version_num))""",
+    "CREATE UNIQUE INDEX live ON slot_versions (tenant_id, user_id, project_id, task_id, slot_key) WHERE status='active'",
+    """CREATE TABLE task_meta (
+        tenant_id TEXT, user_id TEXT, project_id TEXT, task_id TEXT,
+        task_version INTEGER NOT NULL, PRIMARY KEY (tenant_id, user_id, project_id, task_id))""",
+    """CREATE TABLE audit_logs (
+        tenant_id TEXT, user_id TEXT, project_id TEXT, task_id TEXT,
+        action TEXT NOT NULL, expected_version INTEGER, actual_version INTEGER NOT NULL,
         slot_key TEXT, turn_id TEXT NOT NULL REFERENCES turns(turn_id), created_at TEXT NOT NULL)""",
-    *(f"""CREATE TRIGGER immutable_{table}_{operation} BEFORE {operation} ON {table}
-          BEGIN SELECT RAISE(ABORT,'immutable record'); END"""
-      for table in ("turns", "audit_logs") for operation in ("UPDATE", "DELETE")),
+    "CREATE TRIGGER immutable_turns_UPDATE BEFORE UPDATE ON turns BEGIN SELECT RAISE(ABORT,'immutable record'); END",
+    "CREATE TRIGGER immutable_turns_DELETE BEFORE DELETE ON turns BEGIN SELECT RAISE(ABORT,'immutable record'); END",
+    "CREATE TRIGGER immutable_audit_logs_UPDATE BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT,'immutable record'); END",
+    "CREATE TRIGGER immutable_audit_logs_DELETE BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT,'immutable record'); END",
+)
+QUERIES = {
+    "task_meta": (
+        "SELECT * FROM task_meta WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=?"
+    ),
+    "turns_latest": (
+        "SELECT * FROM turns WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "ORDER BY seq DESC LIMIT 1"
+    ),
+    "turns_all": (
+        "SELECT * FROM turns WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? ORDER BY seq"
+    ),
+    "turns_by_id": (
+        "SELECT * FROM turns WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? AND turn_id=?"
+    ),
+    "active_slot": (
+        "SELECT * FROM slot_versions WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "AND slot_key=? AND status='active'"
+    ),
+    "versions_all": (
+        "SELECT * FROM slot_versions WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "ORDER BY valid_from, rowid"
+    ),
+    "versions_by_slot": (
+        "SELECT * FROM slot_versions WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "AND slot_key=? ORDER BY valid_from, rowid"
+    ),
+    "audits_all": (
+        "SELECT * FROM audit_logs WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "ORDER BY created_at, rowid"
+    ),
+    "audits_by_slot": (
+        "SELECT * FROM audit_logs WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "AND slot_key=? ORDER BY created_at, rowid"
+    ),
+    "audits_rejected": (
+        "SELECT * FROM audit_logs WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? "
+        "AND action='REJECTED_STALE'"
+    ),
+}
+SQL_SUPERSEDE_SLOT = (
+    "UPDATE slot_versions SET status='superseded', valid_to=? "
+    "WHERE tenant_id=? AND user_id=? AND project_id=? AND task_id=? AND version_id=?"
+)
+SQL_UPSERT_META = (
+    "INSERT INTO task_meta VALUES (?,?,?,?,?) "
+    "ON CONFLICT (tenant_id, user_id, project_id, task_id) "
+    "DO UPDATE SET task_version=excluded.task_version"
 )
 APP_ID = 0x4D57434D
+SQL_SET_APP_ID = "PRAGMA application_id=1297564493"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -262,7 +316,7 @@ def open_ledger(raw, write):
         if not marker and not db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
             for statement in SCHEMA:
                 db.execute(statement)
-            db.execute(f"PRAGMA application_id={APP_ID}")
+            db.execute(SQL_SET_APP_ID)
         elif marker != APP_ID:
             raise Invalid("not_a_demo_ledger")
         if not write:
@@ -292,17 +346,15 @@ class Ledger:
     def __init__(self, db, scope):
         self.db, self.scope = db, scope
 
-    def rows(self, table, tail="", *params):
-        # Table names and SQL fragments are internal constants. Bind all external values.
-        return [dict(r) for r in self.db.execute(
-            f"SELECT * FROM {table} WHERE {WHERE} {tail}", (*self.scope, *params))]
+    def query(self, name, *params):
+        return [dict(r) for r in self.db.execute(QUERIES[name], (*self.scope, *params))]
 
     def version(self):
-        meta = self.rows("task_meta")
+        meta = self.query("task_meta")
         return meta[0]["task_version"] if meta else 0
 
     def ingest(self, content, slots, when, source_type, expected=None):
-        previous = self.rows("turns", "ORDER BY seq DESC LIMIT 1")
+        previous = self.query("turns_latest")
         seq = previous[0]["seq"] + 1 if previous else 1
         turn = identifier(self.scope, seq, when, content)
         self.db.execute("INSERT INTO turns VALUES (?,?,?,?,?,?,?,?,?)",
@@ -322,14 +374,13 @@ class Ledger:
             return dict(result, ok=False, status="REJECTED_STALE", error="version_mismatch",
                         expected_version=expected, actual_version=actual)
         for key, value in slots.items():
-            active = self.rows("slot_versions", "AND slot_key=? AND status='active'", key)
+            active = self.query("active_slot", key)
             number = 1
             if active:
                 old = active[0]
                 if when < old["valid_from"]:
                     raise Invalid("out_of_order_version")
-                self.db.execute(f"UPDATE slot_versions SET status='superseded', valid_to=? "
-                                f"WHERE {WHERE} AND version_id=?", (when, *self.scope, old["version_id"]))
+                self.db.execute(SQL_SUPERSEDE_SLOT, (when, *self.scope, old["version_id"]))
                 audit("SUPERSEDED", key)
                 number = old["version_num"] + 1
                 result["superseded_version_id"] = old["version_id"]
@@ -338,25 +389,27 @@ class Ledger:
                             (*self.scope, vid, key, value, "active", number, turn, when, None, when))
             audit("CREATED", key)
             result.update(slot_version=number, version_id=vid)
-        self.db.execute(f"INSERT INTO task_meta VALUES (?,?,?,?,?) ON CONFLICT ({KEYS}) "
-                        "DO UPDATE SET task_version=excluded.task_version", (*self.scope, actual + 1))
+        self.db.execute(SQL_UPSERT_META, (*self.scope, actual + 1))
         return dict(result, task_version=actual + 1)
 
     def history(self, key=None):
-        clause, args = ("AND slot_key=?", (key,)) if key else ("", ())
-        return dict(task_version=self.version(),
-                    slot_versions=self.rows("slot_versions", clause + " ORDER BY valid_from,rowid", *args),
-                    audit_logs=self.rows("audit_logs", clause + " ORDER BY created_at,rowid", *args))
+        if key is None:
+            versions = self.query("versions_all")
+            audits = self.query("audits_all")
+        else:
+            versions = self.query("versions_by_slot", key)
+            audits = self.query("audits_by_slot", key)
+        return dict(task_version=self.version(), slot_versions=versions, audit_logs=audits)
 
     def source(self, turn):
-        result = self.rows("turns", "AND turn_id=?", turn)
+        result = self.query("turns_by_id", turn)
         if not result:
             raise Invalid("not_found")
         return result[0]
 
     def recall(self, query="", as_of=None):
         at = utc(as_of) if as_of is not None else None
-        versions = self.rows("slot_versions", "ORDER BY valid_from,rowid")
+        versions = self.query("versions_all")
         if at:
             live = [v for v in versions if v["valid_from"] <= at and (not v["valid_to"] or at < v["valid_to"])]
         else:
@@ -370,11 +423,11 @@ class Ledger:
             folded = fragment.casefold()
             return not any(v in folded for v in obsolete)
 
-        rejected = {r["turn_id"] for r in self.rows("audit_logs", "AND action='REJECTED_STALE'")}
+        rejected = {r["turn_id"] for r in self.query("audits_rejected")}
         assigned = {v["source_turn_id"] for v in versions}
         visible = {v["source_turn_id"] for v in live}
         sources, turns = {}, []
-        for row in self.rows("turns", "ORDER BY seq"):
+        for row in self.query("turns_all"):
             tid = row["turn_id"]
             if tid in rejected or (at and row["created_at"] > at) or (tid in assigned and tid not in visible):
                 continue
@@ -582,7 +635,7 @@ def demo(db, scope, selected):
         task = (*scope[:3], "demo-" + case["id"])
         ledger = Ledger(db, task)
         profile_id = case["profile_id"]
-        turns = ledger.rows("turns", "ORDER BY seq")
+        turns = ledger.query("turns_all")
         if turns:
             if ([t["content"] for t in turns] != case["turns"]
                     or any(t["source_type"] != "demo" for t in turns)):
@@ -594,7 +647,7 @@ def demo(db, scope, selected):
                 slots = extract(content, PROFILES[profile_id], known, seeding=True)
                 ledger.ingest(content, slots, stamp, "demo")
                 known.update(slots)
-            turns = ledger.rows("turns", "ORDER BY seq")
+            turns = ledger.query("turns_all")
         results.append(dict(id=case["id"], scope=scope_dict(task), title=case["title"], turns=turns,
                             **ledger.analyze(profile_id)))
     return dict(scenarios=results)

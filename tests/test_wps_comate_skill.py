@@ -69,6 +69,12 @@ def test_no_network_or_dependency_and_profile_parity(record_property):
         if isinstance(node, ast.Call):
             assert getattr(node.func, "id", None) not in {"__import__", "eval", "exec"}
             assert getattr(node.func, "attr", None) not in {"system", "popen", "import_module", "startfile"}
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "execute" and node.args:
+                assert not isinstance(node.args[0], (ast.JoinedStr, ast.BinOp))
+        if isinstance(node, ast.JoinedStr):
+            text = "".join(v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str))
+            assert not any(k in text.upper() for k in (
+                "SELECT ", "INSERT ", "UPDATE ", "DELETE ", "CREATE ", "DROP ", "ALTER ", "PRAGMA "))
     assert modules <= sys.stdlib_module_names
     assert modules.isdisjoint({"urllib", "http", "socket", "ssl", "subprocess", "httpx", "requests"})
     assert modules <= {"argparse", "contextlib", "datetime", "decimal", "hashlib", "json", "os", "pathlib",
@@ -87,6 +93,8 @@ def test_dual_mode_handoff():
     _, header, instructions = (WPS / "SKILL.md").read_text("utf8").split("---", 2)
     config = yaml.safe_load(header)
     assert config["name"] == "memweave-campus-context" and config["description"]
+    desc = config["description"].strip()
+    assert 20 <= len(desc.split()) and len(desc) <= 200
     for name in ("recall_context", "analyze_context_relations", "get_source_turn", "get_task_history",
                  "get_task_state", "update_task_state", "ingest_agent_event"):
         assert "memweave_" + name in instructions

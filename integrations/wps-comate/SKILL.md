@@ -1,6 +1,6 @@
 ---
 name: memweave-campus-context
-description: 面向中国石油大学（华东）2026 年“金山杯”赛道一赛题 2 的上下文关联关系分析。处理校园办事与项目协作中的条件变更、预算与行程冲突、缺口追问和逐字溯源，也支持论文、研发和通用办公。优先使用 MemWeave MCP，未挂载时用随包的 Python 账本演示。
+description: MemWeave 上下文关联关系分析：覆盖校园办事、项目协作、论文研发与办公。Track versioned decisions, detect budget schedule compliance conflicts, clarify missing info, and cite turn_id via MCP or offline SQLite.
 ---
 
 # 校园上下文助手
@@ -32,7 +32,7 @@ description: 面向中国石油大学（华东）2026 年“金山杯”赛道�
 1. **召回**。调用 `memweave_recall_context`，建议 token_budget 为 1800。回答现状时只用当前值。回放时显式指定 query_mode 为 as_of 以及带时区的 as_of 时间，不混入当前摘要。
 2. **关联和审计**。调用 `memweave_analyze_context_relations`，传入 query，按上表和服务声明的能力选择画像。检查 version_chains 与 clarification.items。先查 L1 数值、流程、行程、技术约束和缺口。仅在服务支持、获得额外授权且允许数据出域时才启用 L2 语义复核。检查 semantic_checked，未执行就明确说明。歧义或冲突待确认，缺口每轮最多问两项。
 3. **核验**。先用 `memweave_get_task_history` 查改动，再用 `memweave_get_source_turn` 核对逐字原话与 turn_id。缺失、越权或已遮蔽的来源不可补造。将历史值与现行结论分栏，未提交的提议标为「本轮假设」。
-4. **写入**。只有用户明确确认变更才读 `memweave_get_task_state` 的 version。已有来源用 `memweave_update_task_state`，附 source_turn_id、source_turn_seq 和 expected_version。新原话用 `memweave_ingest_agent_event` 写入对应 slot_key、value 和 expected_version。只选一种路径，陈旧写拒绝后先重读再确认。
+4. **写入**。只有用户明确确认变更才写入：优先保持同一 `slot_key` 使用一致的 `memory_type`（条件与状态类优先用 `task_state` 或统一 `decision`，切勿在同一槽位混用 `fact` 与 `decision` 造成重复活跃项）；命中内置画像时优先使用标准槽位键（如 `budget_limit`、`expense_amount`、`planned_cost`、`baseline`、`tech_stack`）以便自动触发 L1 规则。`expected_version` 须取目标槽位当前版本（从 `memweave_get_task_state` 或 `memweave_get_task_history` 核实，新建槽位为 `0`）。已有来源用 `memweave_update_task_state`（附 `source_turn_id`、`source_turn_seq` 与 `expected_version`），新原话用 `memweave_ingest_agent_event`（写入对应 `slot_key`、`value` 与 `expected_version`）。只选一种路径，陈旧写 `REJECTED_STALE` 拒绝后先重读再确认。
 
 ### v0.15.1 只读联动
 
