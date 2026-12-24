@@ -53,5 +53,43 @@
         "l1_missing_prerequisite: campus"
       ]
     }
+  ],
+  "generalization_scenarios": [
+    {
+      "id": "academic_paper_evolution",
+      "title": "论文实验记录与基线变更",
+      "profile_id": "academic",
+      "turns": [
+        "论文题目是合成问答的检索评估，实验基线先用 Naive-RAG。",
+        "实验基线改为 BM25。",
+        "数据集为合成问答集 A，写作约束是区分实测结果与假设。",
+        "截止日期为 2026-02-10，待解决风险是样本量不足。"
+      ],
+      "query": "当前生效的实验基线是什么？请回溯最初的基线并给出两次确认的原话和 turn_id。",
+      "expected_checks": [
+        "version_chain: baseline Naive-RAG -> BM25",
+        "current: BM25",
+        "as_of: 2026-01-01T00:00:00Z Naive-RAG",
+        "source: verify both turn_id values"
+      ]
+    },
+    {
+      "id": "coding_decision_evolution",
+      "title": "后端服务的技术选型与接口约束",
+      "profile_id": "coding",
+      "turns": [
+        "工程目标是实现合成工单查询，后端技术栈用 FastAPI。",
+        "后端技术栈改为 Go Gin。",
+        "核心约束是禁止修改外部兼容接口，API 约定为保持响应字段不变。",
+        "截止日期为 2026-02-16，编码风格是显式处理错误。"
+      ],
+      "query": "现在后端用什么技术栈？请按时间列出演进链、逐字原话与 turn_id，并说明接口约束。",
+      "expected_checks": [
+        "version_chain: tech_stack FastAPI -> Go Gin",
+        "current: Go Gin",
+        "as_of: 2026-01-01T00:00:00Z FastAPI",
+        "source: verify both turn_id values"
+      ]
+    }
   ]
 }

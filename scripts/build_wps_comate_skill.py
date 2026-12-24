@@ -108,6 +108,63 @@ def check_cases(result):
             == ["applicant_identity", "campus"])
 
 
+def check_evolution(run, task, analysis, slot, values, contents):
+    chain = analysis["version_chains"][slot]
+    require(not analysis["conflicts"] and not analysis["missing_prerequisites"])
+    require(analysis["active_slots"][slot] == values[-1])
+    require([v["value_text"] for v in chain] == values)
+    require([v["status"] for v in chain] == ["superseded", "active"])
+    require([v["version_num"] for v in chain] == [1, 2] and chain[0]["valid_to"] == chain[1]["valid_from"])
+    for i, version in enumerate(chain):
+        at = ["--as-of", version["valid_from"]] if i == 0 else []
+        view = run("recall", "--task", task, *at)
+        require(view["mode"] == ("as_of" if at else "current") and view["active_slots"][slot] == values[i])
+        rendered = json.dumps(view, ensure_ascii=False)
+        require(values[1 - i] not in rendered)
+        if at:
+            require(chain[1]["source_turn_id"] not in rendered and "valid_to" not in rendered)
+        turn_id = version["source_turn_id"]
+        require(any(v["slot_key"] == slot and v["source_turn_id"] == turn_id and v["value_text"] == values[i]
+                    for v in view["items"]))
+        source = run("source", "--task", task, "--turn-id", turn_id)
+        require(source["turn_id"] == turn_id and source["content"] == contents[i])
+
+
+def check_extracted(work, env):
+    def run(*args):
+        proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "scripts/memweave_skill.py",
+                               *args, "--db", "demo.db"],
+                              cwd=work, env=env, capture_output=True, check=True, timeout=60)
+        result = json.loads(proc.stdout)
+        require(result["ok"] and result["engine_mode"] == "embedded_fallback")
+        return result
+
+    core = run("init-demo", "--scenario", "all")
+    check_cases(core)
+    extended = run("init-demo", "--scenario", "all-extended")["scenarios"]
+    require(extended[:3] == core["scenarios"] and len(extended) == 5)
+    samples = json.loads((work / "references/sample_campus_data.json").read_bytes())["generalization_scenarios"]
+    expected = (("academic_paper_evolution", "academic", "baseline", ["Naive-RAG", "BM25"]),
+                ("coding_decision_evolution", "coding", "tech_stack", ["FastAPI", "Go Gin"]))
+    for case, sample, (name, profile, slot, values) in zip(extended[3:], samples, expected, strict=True):
+        task = "demo-" + name
+        require(case["id"] == sample["id"] == name and case["scope"]["task_id"] == task)
+        require(case["profile_id"] == profile and [t["content"] for t in case["turns"]] == sample["turns"])
+        check_evolution(run, task, case, slot, values, sample["turns"])
+
+    task, slot = "memo", "approval_stage"
+    values = ["初审", "复核"]
+    contents = ["  公文进入初审。", "公文转到复核。"]
+    for i, value in enumerate(values):
+        change = run("ingest", "--task", task, "--content", contents[i], "--slot", slot, "--value", value,
+                     "--expected-version", str(i), "--timestamp", f"2026-01-0{i + 1}T00:00:00Z")
+        require(change["task_version"] == change["slot_version"] == i + 1)
+    state = run("analyze", "--task", task, "--profile", "general")
+    require(state["profile_id"] == "general" and state["active_slots"] == {slot: values[1]})
+    check_evolution(run, task, state, slot, values, contents)
+    return {"all": len(core["scenarios"]), "extended": len(extended), "general": state["task_version"]}
+
+
 def verify(blob, payload):
     require(len(blob) < LIMIT)
     with zipfile.ZipFile(BytesIO(blob)) as archive:
@@ -134,10 +191,7 @@ def verify(blob, payload):
                 require(regular(target).read_bytes() == payload[name])
             env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE") if k in os.environ}
             env.update(HOME=str(work), USERPROFILE=str(work), TEMP=str(work), TMP=str(work), PATH="")
-            proc = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "scripts/memweave_skill.py",
-                                   "init-demo", "--scenario", "all", "--db", str(work / "demo.db")],
-                                  cwd=work, env=env, capture_output=True, check=True, timeout=60)
-            check_cases(json.loads(proc.stdout))
+            return check_extracted(work, env)
         finally:
             require(work.parent == temp and work.resolve(strict=True) == work and plain(work.lstat())
                     and os.path.samestat(work.lstat(), initial))
@@ -169,8 +223,7 @@ def build(output, *, verify_build=True):
     require(output.suffix.lower() == ".zip")
     payload = inputs()
     blob = package(payload)
-    if verify_build:
-        verify(blob, payload)
+    checks = verify(blob, payload) if verify_build else None
     destination = regular(output, output=True)
     with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as f:
         scratch = Path(f.name)
@@ -181,7 +234,7 @@ def build(output, *, verify_build=True):
         os.replace(scratch, destination)
     finally:
         scratch.unlink(missing_ok=True)
-    return dict(ok=True, verified=verify_build, members=sorted(payload),
+    return dict(ok=True, verified=verify_build, checks=checks, members=sorted(payload),
                 bytes=len(blob), sha256=hashlib.sha256(blob).hexdigest())
 
 

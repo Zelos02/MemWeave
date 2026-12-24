@@ -1,0 +1,19 @@
+services:
+  memweave:
+    image: ${MEMWEAVE_HYBRID_IMAGE:-memweave-comate-hybrid:local}
+    build:
+      context: .
+      dockerfile: Dockerfile.comate-hybrid
+      args:
+        BASE_IMAGE: "${MEMWEAVE_IMAGE:-ghcr.io/zelos02/memweave:latest}"
+    environment:
+      MEMWEAVE_LOCAL_PRESET: local-hybrid
+      MEMWEAVE_LOCAL_EMBED_CACHE_DIR: /models
+      MEMWEAVE_LOCAL_EMBED_THREADS: "${MEMWEAVE_LOCAL_EMBED_THREADS:-2}"
+    volumes:
+      - type: bind
+        source: ${MEMWEAVE_MODELS_HOST_DIR:-./models}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false

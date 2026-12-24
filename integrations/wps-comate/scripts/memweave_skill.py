@@ -1,4 +1,4 @@
-"""Portable, offline campus ledger. Use a private, trusted directory for the SQLite file."""
+"""Portable, offline context ledger. Use a private, trusted directory for the SQLite file."""
 import argparse
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -14,10 +14,48 @@ import sys
 
 MODE = "embedded_fallback"
 DEFAULTS = dict(tenant="upc-campus", user="demo-user", project="jinshan-cup-2026", task="campus-demo-1")
-SCENARIOS = ("campus_reimbursement_conflict", "project_collab_implicit_conflict", "campus_missing_prerequisite")
+CORE_SCENARIOS = ("campus_reimbursement_conflict", "project_collab_implicit_conflict", "campus_missing_prerequisite")
+EXTENDED_SCENARIOS = ("academic_paper_evolution", "coding_decision_evolution")
 MAX_MISSING_PREREQUISITES = 2
-# Offline subset of the two shipped profiles. A contract test checks every field against its source.
+# Portable snapshot of the five official profiles, checked field by field in the contract tests.
 PROFILES = {
+    "general": {
+        "slot_aliases": {},
+        "numeric_slots": [],
+        "required_slots": {},
+        "slot_conflicts": [],
+        "recommended_slots": {}
+    },
+    "academic": {
+        "slot_aliases": {},
+        "numeric_slots": [],
+        "required_slots": {},
+        "slot_conflicts": [],
+        "recommended_slots": {
+            "paper_topic": "当前论文题目",
+            "baseline": "已选实验基线",
+            "dataset": "已确认的数据集",
+            "deadline": "约定截止日期",
+            "open_risk": "尚待解决的风险",
+            "writing_constraint": "适用于当前论文的写作约束"
+        }
+    },
+    "coding": {
+        "slot_aliases": {
+            "tech_stack": ["backend_stack", "后端技术栈", "技术栈"]
+        },
+        "numeric_slots": [],
+        "required_slots": {},
+        "slot_conflicts": [],
+        "recommended_slots": {
+            "project_goal": "当前工程目标",
+            "tech_stack": "已确认的技术栈",
+            "api_spec": "已确认的 API 约定",
+            "deadline": "约定截止日期",
+            "constraint": "已确定的任务约束",
+            "code_style_preference": "跨项目适用的编码协作习惯"
+        }
+    },
     "campus_service": {
         "slot_aliases": {
             "service_type": ["办理事项", "业务类型", "办事类型", "matter_type"],
@@ -35,6 +73,17 @@ PROFILES = {
             "service_type": "您具体要办理哪一项校园业务（如差旅/实验耗材报销、学籍证明、医保备案等）？",
             "applicant_identity": "您的申请人身份口径是本科生、研究生还是在职教职工？不同身份适用流程与审批口径不同。",
             "campus": "您目前在唐岛湾校区还是古镇口校区办理？以便为您匹配对应线下窗口或审批节点。"
+        },
+        "recommended_slots": {
+            "service_type": "当前咨询或办理的校园业务事项（如差旅报销、学籍异动、助学金申请、医保报销）",
+            "applicant_identity": "申请人身份口径（如本科生、研究生、在职教职工、博士后）",
+            "campus": "所在校区（如唐岛湾校区、古镇口校区）",
+            "funding_source": "经费来源或项目类别（如大创经费、导师科研经费、学院专项）",
+            "budget_limit": "已批准的经费或报销预算上限（元）",
+            "expense_amount": "拟报销或计划支出的金额（元）",
+            "submission_channel": "办理渠道（如纯线上审批、线下窗口提交）",
+            "deadline": "材料提交或审批截止时间",
+            "special_constraint": "特殊办理限制或硬性要求（如必须提交纸质发票原件签字、涉密材料限内网）"
         },
         "slot_conflicts": [
             {
@@ -75,6 +124,19 @@ PROFILES = {
         "required_slots": {
             "project_goal": "请先确认本阶段的核心项目目标是什么，以便对齐分工与里程碑。",
             "deadline": "请问本阶段交付或评审的明确截止时间是哪一天？"
+        },
+        "recommended_slots": {
+            "project_name": "项目名称或代号",
+            "project_goal": "当前核心项目目标",
+            "tech_stack": "已确认的技术栈或部署形态",
+            "budget_limit": "项目经费预算上限（元）",
+            "planned_cost": "当前方案预计开销（元）",
+            "deadline": "阶段交付或提交截止时间",
+            "milestone": "当前关键里程碑或待办",
+            "meeting_mode": "会议或答辩组织方式（线上/线下及地点）",
+            "member_availability": "核心成员的行程或参会可用性",
+            "constraint": "项目硬性约束（如纯离线、禁止上传涉密数据）",
+            "deliverable": "明确要求提交的核心交付物"
         },
         "slot_conflicts": [
             {
@@ -302,6 +364,12 @@ class Ledger:
         active = {v["slot_key"]: v["value_text"] for v in live}
         expired = {v["value_text"] for v in versions if v["valid_to"] and (not at or v["valid_to"] <= at)}
         expired.difference_update(active.values())
+        obsolete = {v.casefold() for v in expired}
+
+        def safe(fragment):
+            folded = fragment.casefold()
+            return not any(v in folded for v in obsolete)
+
         rejected = {r["turn_id"] for r in self.rows("audit_logs", "AND action='REJECTED_STALE'")}
         assigned = {v["source_turn_id"] for v in versions}
         visible = {v["source_turn_id"] for v in live}
@@ -313,14 +381,14 @@ class Ledger:
             raw = row["content"]
             # One utterance may still own a different live slot. Quote only intact, safe clauses.
             quotes = [raw]
-            if any(val in raw for val in expired):
+            if not safe(raw):
                 quotes = [c for c in re.split(r"[，。！？；,\n]", raw)
-                          if c.strip() and not any(val in c for val in expired)]
+                          if c.strip() and safe(c)]
                 if tid not in visible:
                     continue
                 if not quotes:
                     quotes = [v["value_text"] for v in live if v["source_turn_id"] == tid
-                              and v["value_text"] in raw and not any(x in v["value_text"] for x in expired)]
+                              and v["value_text"] in raw and safe(v["value_text"])]
             for quote in quotes:
                 evidence = dict(source_turn_id=tid, source_content=quote, excerpt=quote != raw)
                 sources.setdefault(tid, []).append(evidence)
@@ -418,7 +486,51 @@ SIGNALS = {
 }
 
 
+# Recognition hints only. They do not add aliases, defaults or rules to the profiles.
+LABELS = {
+    "paper_topic": ("论文题目", "论文主题", "研究主题", "题目", "paper title"),
+    "baseline": ("实验基线", "基线模型", "基线", "experimental baseline"),
+    "dataset": ("实验数据集", "数据集", "data set"),
+    "deadline": ("截止日期", "截止时间", "提交期限", "截止日", "截止", "due date"),
+    "open_risk": ("待解决风险", "未解决风险", "开放风险", "待解决的风险", "风险", "risk"),
+    "writing_constraint": ("写作约束", "写作要求", "写作限制", "writing constraints"),
+    "project_goal": ("工程目标", "项目目标", "开发目标", "engineering goal"),
+    "tech_stack": ("后端栈", "技术选型", "backend tech stack", "technology stack"),
+    "api_spec": ("API 约定", "API 规范", "接口约定", "接口规范", "API specification"),
+    "constraint": ("核心约束", "任务约束", "硬约束", "约束", "core constraint"),
+    "code_style_preference": ("编码风格", "代码风格", "编码协作习惯", "code style"),
+}
+ASSIGN = rf"(?:改成了|{UPDATE}|先用|使用|采用|选用|用|确认(?:为)?|确定为|设为|is\b|(?:changed?|updated?) to\b)"
+
+
+def labeled_slots(text, profile):
+    labels = {}
+    for key, description in profile["recommended_slots"].items():
+        for label in (key, description, *profile["slot_aliases"].get(key, ()), *LABELS.get(key, ())):
+            labels[label] = key
+    if not labels:
+        return {}
+    names = {re.sub(r"[-_ ]", "", label.casefold()): key for label, key in labels.items()}
+    pattern = "|".join(re.escape(label).replace("_", "[-_ ]").replace(r"\ ", "[-_ ]?")
+                       for label in sorted(labels, key=len, reverse=True))
+    # An update may repeat the previous value. Only capture the replacement.
+    assignment = rf"(?:{ASSIGN}|(?:从|由).+?(?:改为|换成|改用|调整为|变更为)|from\s+.+?\s+to\b)"
+    rule = re.compile(rf"(?<![a-z0-9_-])({pattern})\s*{assignment}\s*(.+)", re.I)
+    found = {}
+    for clause in re.split(r"[，。；,;\n]|(?<=[?!！？])|(?<=\.)\s+", text):
+        if clause.rstrip().endswith(("?", "？")):
+            continue
+        if match := rule.search(clause):
+            key = names[re.sub(r"[-_ ]", "", match[1].casefold())]
+            value = match[2].strip().removesuffix(".").strip()
+            if value and value not in {"什么", "多少", "哪天", "什么时间", "哪个"}:
+                found[key] = value
+    return found
+
+
 def extract(text, profile, existing, *, seeding=False):
+    if not profile["slot_conflicts"] and not profile["required_slots"]:
+        return labeled_slots(text, profile)
     found = {}
     for key, names in profile["slot_aliases"].items():
         pattern = "|".join(map(re.escape, [key, *names]))
@@ -453,12 +565,19 @@ def demo(db, scope, selected):
         sample = base / "sample_campus_data.json"
     if not check_file(local_path(str(sample))):
         raise Invalid("missing_sample")
-    cases = json.loads(sample.read_bytes())["scenarios"]
-    if tuple(case["id"] for case in cases) != SCENARIOS:
+    data = json.loads(sample.read_bytes())
+    cases = data["scenarios"]
+    if tuple(case["id"] for case in cases) != CORE_SCENARIOS:
         raise Invalid("invalid_sample")
+    if selected == "all-extended" or selected in EXTENDED_SCENARIOS:
+        extra = data["generalization_scenarios"]
+        if (tuple(c["id"] for c in extra) != EXTENDED_SCENARIOS
+                or [c["profile_id"] for c in extra] != ["academic", "coding"]):
+            raise Invalid("invalid_sample")
+        cases = [*cases, *extra]
     results = []
     for case in cases:
-        if selected not in ("all", case["id"]):
+        if selected not in ("all", "all-extended", case["id"]):
             continue
         task = (*scope[:3], "demo-" + case["id"])
         ledger = Ledger(db, task)
@@ -500,7 +619,9 @@ def arguments(argv):
     def command(name):
         return commands.add_parser(name, parents=[common])
 
-    command("init-demo").add_argument("--scenario", choices=("all", *SCENARIOS), default="all")
+    command("init-demo").add_argument(
+        "--scenario", choices=("all", "all-extended", *CORE_SCENARIOS, *EXTENDED_SCENARIOS), default="all"
+    )
     ingest = command("ingest")
     ingest.add_argument("--content", required=True)
     ingest.add_argument("--slot")

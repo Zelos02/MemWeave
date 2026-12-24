@@ -1,5 +1,13 @@
 # 更新记录
 
+## [0.15.3] - 2026-12-24
+
+- **WPS Comate 全场景 5 画像泛化与香港 ECS `local-hybrid` 部署套件（方向 W2）**：在保持 `src/memweave/**` 全量源码（含 `core/**` 47 份、`storage/**` 11 份、`web/**` 7 份、`api/**`、`profiles/**` 与全部 CLI）、根 `Dockerfile`/`docker-compose*.yml`/`deploy/**`、`MANIFEST.in`（124 行、双构件 125 成员）与 `scripts/smoke_distribution.py` 零字节改动前提下，完成单技能包「一核多景」泛化与云端 CPU E5 语义检索叠加部署：
+  - **全 5 套官方画像零外联兜底引擎（`integrations/wps-comate/scripts/memweave_skill.py`）**：`PROFILES` 扩至全部 5 套官方画像（`general`、`academic`、`coding`、`campus_service`、`project_collab`），逐字段 5/5 严格对齐 `src/memweave/profiles/*.json`；保持纯 Python 3.11+ 标准库、零第三方依赖与零网络/子进程导入；`init-demo --scenario all` 保持原有 3 套赛题核心场景零退化，新增 `academic_paper_evolution`（`Naive-RAG → BM25`）与 `coding_decision_evolution`（`FastAPI → Go Gin`）及 `--scenario all-extended`（5 场全跑）与 `general` 自由槽位演进回溯；
+  - **「一核多景」双模操作指引与确定性打包验签**：升级 `SKILL.md`、`references/expert_persona_and_sop.md` 与 `integrations/wps-comate/README.md`（按对话主题自适应路由 5 套画像，并补充日常全场景 `local-hybrid` 接入指引）；`scripts/build_wps_comate_skill.py --verify` 保持精确 4 成员确定性 `.zip`（`20,671` 字节，远低于 80 MB 限额），仓外解压同时实跑 `all`（3 场）+ `all-extended`（5 场）+ `general` 自由槽位核验；
+  - **阿里云香港 ECS `local-hybrid`（CPU E5）可叠加部署层（`integrations/wps-comate/deploy/`）**：新增薄派生非 root 镜像 `Dockerfile.comate-hybrid`（基于 `ghcr.io/zelos02/memweave` 仅追加 `local-embed` 4 项依赖并保持 `USER memweave` UID `10001`）与叠加配置 `docker-compose.comate.hybrid.yml`（启用 `MEMWEAVE_LOCAL_PRESET=local-hybrid` + 只读挂载 `/models:ro` 存放约 135 MB 离线 E5 INT8 权重），同步更新 `.env.comate.example` 与 `COMATE_STUDIO_GUIDE.md`（评委侧 0 安装模型，模型驻留香港 2核2G ECS）。
+- **验收口径**：M1 首次串行零停机全通——Probe 1–2 `260/260`（`130`/`130`）+ Probe 3 `32/32`（默认 18 标签原字节一致、`--details` `49/49`、`sdist`/`wheel` 各 125 成员、4 成员 `.zip` 双构建逐字节一致、基础与叠加 Compose 解析退出码 0）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,186/2,186`，基础环境 `2,167/2,186`（19 项均为可选依赖既有名单，0 新增跳过）；`790/790` 项保护资产零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.15.2] - 2026-12-24
 
 - **WPS Comate EDU 深度接入与赛题 2 交付套件（方向 W）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/api/**`、根 `Dockerfile`/`docker-compose*.yml`/`deploy/**`、`MANIFEST.in`（124 行、双构件 125 成员）与全部 20 张既有截图零字节改动前提下，补齐 WPS Comate EDU 桌面端与 Comate Studio 云端平台的一等接入与零部署离线兜底套件：

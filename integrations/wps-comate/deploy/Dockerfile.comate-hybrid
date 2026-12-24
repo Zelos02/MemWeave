@@ -1,0 +1,11 @@
+ARG BASE_IMAGE=ghcr.io/zelos02/memweave:latest
+FROM ${BASE_IMAGE}
+
+USER root
+RUN /opt/venv/bin/pip install --no-cache-dir \
+        "sqlite-vec>=0.1.9,<0.2" \
+        "onnxruntime>=1.20,<2" \
+        "tokenizers>=0.21,<1" \
+        "numpy>=1.26,<3" \
+    && install -d -m 0755 -o memweave -g memweave /models
+USER memweave
