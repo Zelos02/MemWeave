@@ -1,0 +1,26 @@
+[
+  {
+    "id": "campus-write",
+    "token": "REPLACE_WITH_WRITE_TOKEN_32_HEX",
+    "role": "write",
+    "tenants": [
+      "upc-campus"
+    ]
+  },
+  {
+    "id": "campus-read",
+    "token": "REPLACE_WITH_READ_TOKEN_32_HEX",
+    "role": "read",
+    "tenants": [
+      "upc-campus"
+    ]
+  },
+  {
+    "id": "campus-admin",
+    "token": "REPLACE_WITH_ADMIN_TOKEN_32_HEX",
+    "role": "admin",
+    "tenants": [
+      "upc-campus"
+    ]
+  }
+]

@@ -18,8 +18,9 @@ PROJECT = {
     "gemini-cli": (".gemini/settings.json", "mcpServers"),
 }
 MANUAL = {"windsurf": "~/.codeium/windsurf/mcp_config.json",
-          "cline": "<VSCode globalStorage>/saoudrizwan.claude-dev/settings/cline_mcp_settings.json"}
-CLIENTS = "copilot,vscode,opencode,gemini,gemini-cli,windsurf,cline"
+          "cline": "<VSCode globalStorage>/saoudrizwan.claude-dev/settings/cline_mcp_settings.json",
+          "wps-comate": "~/.wpscomate/agent/mcp.json"}
+CLIENTS = "copilot,vscode,opencode,gemini,gemini-cli,windsurf,cline,comate,wps-comate"
 RULE = ".github/instructions/memweave.instructions.md"
 HEADER = '---\napplyTo: "**"\n---\n<!-- memweave:managed-rule v1 -->\n'
 
@@ -224,14 +225,38 @@ def test_manual_only_never_writes(command, launcher, tmp_path, monkeypatch, caps
         monkeypatch.setenv(variable, str(home))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli_setup, "_self_check", lambda *_: pytest.fail("manual client launched a server"))
-    monkeypatch.setattr(sys, "argv", ["memweave", command, "--clients", "windsurf,cline",
+    monkeypatch.setattr(sys, "argv", ["memweave", command, "--clients", "windsurf,cline,wps-comate,comate",
                                      "--launcher", launcher, "--preset", "local-fast",
                                      "--replace", "--with-rules", "--apply", "--json"])
     assert main() == 0
     report = json.loads(capsys.readouterr().out)
     private(report, tmp_path)
     assert not report["apply"] and list(tmp_path.rglob("*")) == [home]
+    assert list(report["clients"]) == list(MANUAL)
     assert all(c["action"] == "snippet_only" and not c["changed"] for c in report["clients"].values())
+
+
+@pytest.mark.parametrize("command", ["init", "setup"])
+@pytest.mark.parametrize("client,options", [("wps-comate", []), ("comate", ["--replace", "--with-automation"]),
+                                             ("wps-comate", ["--with-hooks", "--mode", "openai"])])
+def test_comate_standalone(command, client, options, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "MEMWEAVE_WORKSPACE_HOME"):
+        monkeypatch.setenv(key, str(tmp_path / key))
+    monkeypatch.setenv("CHAT_API_KEY", "secret-marker")
+    monkeypatch.setattr(cli_setup, "_self_check", lambda *_: pytest.fail("unexpected self-check"))
+    monkeypatch.setattr(sys, "argv", ["memweave", command, "--clients", client, "--apply", "--json", *options])
+    assert main() == 0
+    output = capsys.readouterr()
+    assert not output.err and not list(tmp_path.iterdir())
+    report = json.loads(output.out)
+    private(report, tmp_path)
+    assert not report["apply"] and "self_check" not in report and list(report["clients"]) == ["wps-comate"]
+    item = report["clients"]["wps-comate"]
+    assert item["action"] == "snippet_only" and item["changed"] is False
+    assert item["file"] == MANUAL["wps-comate"]
+    if options:
+        assert report["automation"]["wps-comate"]["hooks"] == {"action": "not_applicable", "changed": False}
 
 
 @pytest.mark.parametrize("command", ["init", "setup"])
@@ -261,7 +286,8 @@ def test_interactive_menu(monkeypatch, capsys):
         monkeypatch.setattr("builtins.input", lambda _: next(responses))
         assert cli_setup._questions(".", "default") == (".", name)
     output = capsys.readouterr().out
-    assert all("[" + str(n) + "]" in output for n in range(1, 14))
+    assert choices[13] == "wps-comate" and "[14] WPS Comate (manual snippet)" in output
+    assert all("[" + str(n) + "]" in output for n in range(1, 15))
 
 
 def test_first_import_read_only(tmp_path):

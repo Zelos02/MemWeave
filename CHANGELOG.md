@@ -1,5 +1,14 @@
 # 更新记录
 
+## [0.15.2] - 2026-12-24
+
+- **WPS Comate EDU 深度接入与赛题 2 交付套件（方向 W）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/api/**`、根 `Dockerfile`/`docker-compose*.yml`/`deploy/**`、`MANIFEST.in`（124 行、双构件 125 成员）与全部 20 张既有截图零字节改动前提下，补齐 WPS Comate EDU 桌面端与 Comate Studio 云端平台的一等接入与零部署离线兜底套件：
+  - **CLI 一等生态接入（`cli_init.py` / `cli_setup.py`）**：`memweave init` 与 `memweave setup` 新增 **`wps-comate`**（别名 `comate`，交互式菜单 `[14]`），严格采用 `snippet_only` 模式输出 `~/.wpscomate/agent/mcp.json` 安全片段与 `--with-rules` 指引片段，支持 `auto|pinned|portable|uvx` 四种启动器与 `local`/`openai` 模式矩阵，传 `--apply` 亦绝不越界写家目录或项目文件；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 49 项同步覆盖 `wps-comate`。
+  - **职责解耦双模技能包与纯标准库离线兜底账本（`integrations/wps-comate/`）**：升级 `SKILL.md`（优先联动 11 个 MCP Tools 与 `v0.15.1` 4 静态 Resources / 6 URI Templates / 3 Prompts；无 MCP/连接器时自动标注 `embedded_fallback` 降级执行随包脚本）；新增纯 Python 3.11+ 标准库零第三方依赖、零网络外联的 `integrations/wps-comate/scripts/memweave_skill.py`（SQLite 双时态账本、不可变触发器、只读事务、四元组隔离、路径与重解析点守卫，提供 `init-demo` / `ingest` / `recall` / `analyze` / `history` / `source` 六大确定性 JSON 子命令，完整覆盖 0% 旧值泄露、`as_of` 零未来泄露、乐观锁 `REJECTED_STALE` 审计、4 类确定性冲突、缺口追问与逐字 `turn_id` 溯源）；新增 `references/expert_persona_and_sop.md` 并全面升级 `integrations/wps-comate/README.md`，同时 100% 兼容既有 `v0.6.0` 资源校验测试。
+  - **确定性 4 文件 `.zip` 打包与自检工具（`scripts/build_wps_comate_skill.py`）**：独立于 PyPI 发行包之外，产出跨次逐字节 SHA-256 一致的 Comate Studio 官方三件套 `.zip`（`SKILL.md` + `scripts/memweave_skill.py` + `references/sample_campus_data.json` + `references/expert_persona_and_sop.md`，体积 `16,659` 字节，远低于 80 MB 限额），内置路径防穿越、敏感模式扫描与仓外独立进程解压实跑自检。
+  - **独立云端部署与 Comate Studio 发布套件（`integrations/wps-comate/deploy/`）**：提供 `docker-compose.comate.yml`（非 root 只读 `ghcr.io/zelos02/memweave` + `caddy:2.8-alpine` 自动 HTTPS 反代）、`Caddyfile.example`（显式 `403` 阻断公网 `/metrics`）、`tokens.comate.example.json`（三角色占位符熔断 + `upc-campus` 租户收窄）、`.env.comate.example` 与 `COMATE_STUDIO_GUIDE.md`（覆盖香港 ECS 时机、`模板 → 凭证 → 连接器 → 组织专家` 发布与 10 分钟 1080P 录屏分镜）。
+- **验收口径**：M1 四道强制探针 `425/425`（Probe 1–3：`168`/`145`/`112`）+ Probe 4 `15/15`（默认 18 标签原字节一致，`--details` `49/49`，`sdist`/`wheel` 各 125 成员，技能包 `.zip` 4 成员双构建逐字节一致）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,181/2,181`，基础环境 `2,162/2,181`（19 项均为可选依赖既有名单，0 新增跳过）；`784/784` 项保护资产零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.15.1] - 2026-12-24
 
 - **MCP 协议深化：只读 Resources 与 Prompts（方向 Q）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、11 个既有 MCP Tools 及全部 20 张既有截图零退化的前提下，补齐 MCP 原生 `resources` 与 `prompts` 协议能力（覆盖 stdio、项目代理 `ProjectProxy` 与 Streamable HTTP `POST /mcp`，兼容 `2026-07-28` 及 `2025-11-25`～`2024-11-05` 协议日期）：

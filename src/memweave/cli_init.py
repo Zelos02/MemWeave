@@ -27,10 +27,11 @@ _SERVER_KEYS = {"codex": "mcp_servers", "vscode": "servers", "opencode": "mcp"}
 _MANUAL_JSON = {
     "windsurf": "~/.codeium/windsurf/mcp_config.json",
     "cline": "<VSCode globalStorage>/saoudrizwan.claude-dev/settings/cline_mcp_settings.json",
+    "wps-comate": "~/.wpscomate/agent/mcp.json",
 }
 _DSH = "deepseek-harness"
 _ALIASES = {"claude": "claude-code", "codebuddy": "workbuddy", "dsh": _DSH,
-            "copilot": "vscode", "gemini": "gemini-cli"}
+            "copilot": "vscode", "gemini": "gemini-cli", "comate": "wps-comate"}
 _NOTICE = ("Local configuration contains machine-specific paths. Do not commit it. "
            "Consider .git/info/exclude for untracked files.")
 _ERROR = ("Check the project directory, clients and existing MCP registrations. "

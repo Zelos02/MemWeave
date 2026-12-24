@@ -1,0 +1,13 @@
+{$MEMWEAVE_DOMAIN} {
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        -Server
+    }
+    @allowed path /mcp /api/v1/* /readyz /healthz
+    route {
+        respond /metrics 403
+        reverse_proxy @allowed memweave:8000
+        respond 404
+    }
+}

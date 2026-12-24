@@ -23,6 +23,7 @@ _CHOICES = {
     "11": "gemini-cli",
     "12": "windsurf",
     "13": "cline",
+    "14": "wps-comate",
 }
 _TRY = [
     "Use MemWeave to remember the demo project's color is Coral. Show me its timestamp.",
@@ -39,6 +40,7 @@ def _questions(default_project, default_clients):
     print("   [6] Claude Code   [7] WorkBuddy   [8] DeepSeek Harness (manual snippet)")
     print("   [9] VS Code (Copilot)   [10] OpenCode   [11] Gemini CLI")
     print("   [12] Windsurf (manual snippet)   [13] Cline (manual snippet)")
+    print("   [14] WPS Comate (manual snippet)")
     print("   Or enter comma-separated client names.")
     choice = input("Select [Enter for default]: ").strip()
     if not choice:
