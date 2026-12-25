@@ -114,7 +114,7 @@ def test_fallback_overrides_and_complex_frontmatter(tmp_path):
     assert item["recorded_at"] == "2026-01-10T00:00:00.000000Z"
     file.write_text("---\nstatus: [a, b]\n---\ntext", encoding="utf8")
     assert parse(tmp_path, file)["blocked"][0]["reason"] == "invalid_frontmatter"
-    file = document(tmp_path, "条" * 90 + ".md", "## " + "编译" * 80 + "\nJade")
+    file = document(tmp_path, "条" * 70 + ".md", "## " + "编译" * 80 + "\nJade")
     assert len(parse(tmp_path, file)["items"][0]["slot_key"]) <= 128
 
 
