@@ -1,5 +1,15 @@
 # 更新记录
 
+## [0.15.5] - 2026-12-25
+
+- **既有知识预览导入器（方向 K · `memweave import`）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/profiles/**`（5 份 JSON）、`integrations/**`、`deploy/**` 与全部 20 张既有截图零字节改动前提下，新增纯离线确定性冷启动导入链路（`src/memweave/import_parse.py`、`src/memweave/import_write.py`、`src/memweave/cli_import.py`）：
+  - **三类确定性离线输入源（0 LLM、零第三方依赖）**：支持单文件或递归目录扫描，提供 `--format auto|adr|markdown|jsonl`：ADR Markdown（一文一决策 `adr.<slug>`，提取标题 + `Decision` 节，自动识别并跳过 `Deprecated`/`Superseded`/`Rejected` 非活跃项）、项目规则/分节 Markdown（`CLAUDE.md` / `AGENTS.md` / 通用 `.md` 按 H2/H3 标题节确定性切分 `doc.<stem>.<heading-slug>`，跳过 fenced code block、支持标量 frontmatter 与 `<!-- memweave:slot=... -->` 显式覆盖）及严格 JSONL（支持 `decision`、`fact`、`preference`、`task_state` 四类记忆、显式 `code_anchors` 与 UTC `recorded_at`）；
+  - **同源严格脱敏守卫与默认只读预览**：默认 `--dry-run` 仅用 `studio_readonly.snapshot()` 只读预览（库不存在时不建库），复用 `sync_ledger` 同源严格守卫（密钥/凭证/本机路径/私网/URL/用户名/512 字限，零敏感原文与宿主绝对路径回显），批内重复 `(memory_type, slot_key)` 整组阻塞（`duplicate_slot`），并检查符号链接/重解析点、`.env*`/`.git` 拒读与单文件 `1 MiB` / 总量 `8 MiB` / `256` 文件 / `512` 候选上限；显式 `--apply` 遇 `blocked` 默认 fail-closed 拒写（退出码 `2`），须显式传 `--skip-blocked` 才放行其余 `ready` 条目；
+  - **幂等写入、冲突策略与 `memweave sync` 互通**：显式 `--apply` 落 `source_type="human_confirmed"`（`agent_id="import"`）、确定性 `external_event_id`（`import-<sha256>`），仓内源文件自动附加项目相对路径 `code_anchors`（仓外零绝对路径锚点）；`decision` / `fact` / `task_state` 走 `visibility="task"`，`preference` 自动对齐 `visibility="user"`（规避跨作用域回放冲突）；提供 `--on-conflict fail|skip|overwrite`（默认 `fail` 退出码 `1`，`overwrite` 走乐观锁 `expected_version` 演进版本并支持撤回墓碑续写）；导入的 `decision` 可直接被 `memweave sync export` 导出入 `.memweave/decisions.lock.json`；
+  - **离线直写 + 运行中本机服务原子回环协同**：提交前复核输入文件指纹防 TOCTOU（`file_changed`）；离线在 `runtime_mutex` 下嵌入式原子落库并同步 FTS5/本地向量；检测到已验证运行中的本机项目服务时走受限 `127.0.0.1` 隐藏端点 `POST /api/v1/import/memories`（强制 `admin` 角色、`tenant_denied`、精确 `project_id`/`profile`/四维作用域与并发 `guards` 校验，未验证 `server.json` 一律 fail-closed）；`__main__.py` 顶部延迟分发保持 `memweave doctor --json` 首次导入只读审计零破坏；
+  - **发行同步**：`MANIFEST.in` 增至 127 行（`sdist`/`wheel` 双构件各 128 成员）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 51 项（新增 `import --help & dry-run preview` 与 `import --apply idempotent & sync parity`）。
+- **验收口径**：M1 四道强制探针 `528/528`（Probe 1–3：`42`/`313`/`173`）+ Probe 4 `12/12`（默认 18 标签原字节一致，`--details` `51/51`，`sdist`/`wheel` 各 128 成员）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,228/2,228`，基础环境 `2,209/2,228`（19 项均为可选依赖既有名单，0 新增跳过）；`796/796` 项保护资产（含 `core/**` 47 份与 `storage/**` 11 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致，安全扫描与解压二扫均为 `0/0/0/0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.15.4] - 2026-12-24
 
 - **WPS Comate EDU 真机审核合规与实时 MCP 写槽位打磨**：基于 WPS Comate EDU 桌面端云端技能审核扫描与真实 `local-hybrid`（CPU E5）MCP 跨会话实测反馈，零改动 `src/memweave/core/**`、`storage/**`、`api/**`、`profiles/**` 与全部 CLI，完成四项真机打磨并固化回归测试：

@@ -22,13 +22,18 @@ def main():
         return projects(sys.argv[2:])
 
     if (sys.argv[1:2] and sys.argv[1].startswith(("--host", "--port"))
-            and any(arg in ("gc", "redact") for arg in sys.argv[2:])):
+            and any(arg in ("gc", "redact", "import") for arg in sys.argv[2:])):
         # argparse's unknown-argument diagnostic could print the supplied pattern.
         if "--json" in sys.argv:
             print('{"error": "Do not combine maintenance and server options"}')
         else:
             print("Do not combine maintenance and server options", file=sys.stderr)
         return 2
+
+    if sys.argv[1:2] == ["import"]:
+        from .cli_import import main as import_files
+
+        return import_files(sys.argv[2:])
 
     if sys.argv[1:2] == ["sync"]:
         from .cli_sync import main as sync
@@ -53,6 +58,7 @@ def main():
     commands.add_parser("projects", help="List, inspect or register local projects")
     commands.add_parser("hook", help="Project SessionStart, Stop and read-only Git checks")
     commands.add_parser("sync", help="Export, diff or import project decisions")
+    commands.add_parser("import", help="Preview and import local ADR, Markdown or JSONL files")
     cli_model.register(commands)
     cli_studio.register(commands)
     doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
@@ -90,7 +96,7 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
-    if args.command in {"hook", "sync", "backup", "restore", "gc", "redact", "projects"}:
+    if args.command in {"hook", "sync", "import", "backup", "restore", "gc", "redact", "projects"}:
         parser.error(f"Use memweave {args.command} without server options")
     if args.command == "studio":
         return cli_studio.run(args)

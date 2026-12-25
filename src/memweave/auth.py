@@ -127,7 +127,8 @@ _READ_POSTS = {"/api/v1/memories/search", "/api/v1/context/relations", "/api/v1/
 
 
 def required_role(method, path):
-    if path == "/metrics" or (path + "/").startswith(("/api/v1/admin/", "/api/v1/sync/", "/api/v1/studio/")):
+    if path == "/metrics" or (path + "/").startswith((
+            "/api/v1/admin/", "/api/v1/sync/", "/api/v1/studio/", "/api/v1/import/")):
         return "admin"
     if method in ("GET", "HEAD", "OPTIONS") or method == "POST" and (path in _READ_POSTS or path == "/mcp"):
         return "read"

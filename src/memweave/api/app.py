@@ -139,7 +139,7 @@ class APIAccess:
             request.state.auth_principal = principal
             if not principal.allows_role(required_role(request.method, path)):
                 return deny("insufficient_role", "Insufficient role.")
-            if (path + "/").startswith(("/api/v1/sync/", "/api/v1/studio/")):
+            if (path + "/").startswith(("/api/v1/sync/", "/api/v1/studio/", "/api/v1/import/")):
                 tenant = config.default_tenant_id.strip() or "codex"
                 if not _allows_tenant(request, tenant):
                     return deny("tenant_denied", "Tenant is not authorized.")
@@ -563,7 +563,23 @@ def create_app(
 
     if settings and settings.mode == "local" and settings.api_key and settings.default_project_id:
         from memweave.sync_write import ROUTE, receive
-        from memweave import studio_write
+        from memweave import project_modes, studio_write
+
+        if project_modes.offline_profile(settings):
+            from memweave import import_write
+
+            @app.post(import_write.ROUTE, include_in_schema=False)
+            async def import_memories(request: Request):
+                try:
+                    return await import_write.receive(request)
+                except import_write.TenantDenied:
+                    request.app.state.metrics.reject("tenant_denied")
+                    return JSONResponse({"detail": "Tenant is not authorized."}, status_code=403)
+                except Exception as exc:
+                    error = "import_unavailable"
+                    if isinstance(exc, import_write.Invalid) and exc.category in ("stale_version", "index_sync_failed"):
+                        error = exc.category
+                    return JSONResponse({"error": error}, status_code=409)
 
         @app.post(studio_write.ROUTE, include_in_schema=False)
         async def studio_decision(request: Request):

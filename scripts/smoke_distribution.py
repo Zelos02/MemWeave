@@ -288,6 +288,38 @@ def smoke(version, work, *, detailed=False):
         yield check(denied == [2, 2] and asyncio.run(browse()) and after == inventory(),
                     "studio multi-project read-only")
         yield from mcp_extensions(work, scripts, hello)
+        yield from import_examples(work, scripts)
+
+
+def import_examples(work, scripts):
+    project = work / "manual"
+    project.mkdir()
+    home = work / "manual-runtime"
+    env = dict(os.environ, MEMWEAVE_PROJECT_HOME=str(home))
+    exe = scripts / ("memweave.exe" if os.name == "nt" else "memweave")
+    marker = "sk-" + "SyntheticSmokeValue"
+    (project / "001-engine.md").write_text("# Engine\n## Decision\nUse Jade.\n", encoding="utf8")
+    (project / "notes.md").write_text("## Example\n" + marker, encoding="utf8")
+
+    def invoke(*argv):
+        result = subprocess.run([exe, *argv], cwd=project, env=env, capture_output=True, check=True, timeout=90)
+        if marker.encode() in result.stdout + result.stderr:
+            raise RuntimeError("Unsafe import output")
+        return result.stdout
+
+    before = set(work.rglob("*"))
+    help_text = invoke("import", "--help")
+    preview = json.loads(invoke("import", ".", "--json"))
+    yield check(b"--dry-run" in help_text and preview["status"] == "preview" and not preview["exists"]
+                and preview["counts"]["ready"] == preview["counts"]["blocked"] == 1
+                and not home.exists() and set(work.rglob("*")) == before, "import --help & dry-run preview")
+    args = ("import", ".", "--apply", "--skip-blocked", "--json")
+    first = json.loads(invoke(*args))
+    again = json.loads(invoke(*args))
+    export = json.loads(invoke("sync", "export", "--json"))
+    yield check(first["status"] == "imported" and first["counts"]["written"] == 1
+                and again["status"] == "unchanged" and again["counts"]["written"] == 0
+                and export["slots"]["added"] == ["adr.001-engine"], "import --apply idempotent & sync parity")
 
 
 def mcp_extensions(work, scripts, hello):
