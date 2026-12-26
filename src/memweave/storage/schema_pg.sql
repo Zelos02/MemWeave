@@ -352,3 +352,9 @@ CREATE TABLE IF NOT EXISTS memory_code_anchors (
 CREATE INDEX IF NOT EXISTS anchors_memory ON memory_code_anchors (memory_id);
 CREATE INDEX IF NOT EXISTS anchors_path ON memory_code_anchors (scope_key, rel_path);
 CREATE INDEX IF NOT EXISTS anchors_commit ON memory_code_anchors (scope_key, commit_sha);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY CHECK (version > 0),
+    name TEXT NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -35,6 +35,7 @@ class ConsolidationWorker:
     def __init__(
         self, memory: MemoryService, model: ConsolidationModel, compactor: Compactor,
         *, automatic: bool, batch_size: int, idle_seconds: float, profiles: ProfileCatalog | None = None,
+        lease_poll_seconds: float = 5.0,
     ):
         self.memory, self.repo, self.model = memory, memory.repo, model
         self.enable_temporal_index = getattr(memory, "enable_temporal_index", False)
@@ -51,16 +52,53 @@ class ConsolidationWorker:
         self.task: asyncio.Task | None = None
         self.last_activity = float("-inf")
 
+        self._distributed = hasattr(self.repo, "try_acquire_worker_lease")
+        if lease_poll_seconds <= 0:
+            raise ValueError("Worker lease polling interval must be positive")
+        self._lease_poll = lease_poll_seconds
+        self._leadership = None
+
+    async def _elect(self) -> bool:
+        def acquire():
+            if not self.repo.try_acquire_worker_lease():
+                return None
+            generation = getattr(self.repo, "worker_lease_generation", 0)
+            if generation != self._leadership:
+                self.repo.recover_jobs()
+            return generation
+
+        # Cancellation cannot stop a worker thread. Join it before releasing the
+        # session or it could acquire a lease after shutdown.
+        pending = asyncio.create_task(asyncio.to_thread(acquire))
+        try:
+            self._leadership = await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            await asyncio.gather(pending, return_exceptions=True)
+            raise
+        return self._leadership is not None
+
     async def start(self) -> None:
-        await asyncio.to_thread(self.repo.recover_jobs)
+        if self._distributed:
+            try:
+                await self._elect()
+            except BaseException:
+                await asyncio.to_thread(self.repo.release_worker_lease)
+                raise
+        else:
+            await asyncio.to_thread(self.repo.recover_jobs)
         if self.automatic:
             self.task = asyncio.create_task(self._run(), name="memweave-outbox")
             self.wake.set()
 
     async def stop(self) -> None:
-        if self.task is not None:
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        try:
+            if self.task is not None:
+                self.task.cancel()
+                await asyncio.gather(self.task, return_exceptions=True)
+        finally:
+            if self._distributed:
+                self._leadership = None
+                await asyncio.to_thread(self.repo.release_worker_lease)
 
     def notify(self) -> None:
         if self.automatic:
@@ -70,9 +108,24 @@ class ConsolidationWorker:
     async def _run(self) -> None:
         recover_summaries = True
         while True:
-            await self.wake.wait()
-            self.wake.clear()
             try:
+                if self._distributed:
+                    # Notifications are process-local. Poll even while leader to
+                    # pick up jobs submitted via other replicas.
+                    if self._leadership is None:
+                        await asyncio.sleep(self._lease_poll)
+                    else:
+                        try:
+                            await asyncio.wait_for(self.wake.wait(), timeout=self._lease_poll)
+                        except TimeoutError:
+                            pass
+                    previous = self._leadership
+                    if not await self._elect():
+                        continue
+                    recover_summaries |= previous != self._leadership
+                else:
+                    await self.wake.wait()
+                self.wake.clear()
                 await self.drain(min_size=self.batch_size)
                 delay = self.idle_seconds - (asyncio.get_running_loop().time() - self.last_activity)
                 if delay > 0:
@@ -82,6 +135,8 @@ class ConsolidationWorker:
                     except TimeoutError:
                         pass
                 await self.drain()
+                if self._distributed and self._leadership is None:
+                    continue
                 if recover_summaries:
                     for scope in await asyncio.to_thread(self.repo.list_summary_scopes):
                         await self._compact(scope)
@@ -109,9 +164,14 @@ class ConsolidationWorker:
             batches = 0
             scopes = {}
             dossier_scopes = {}
-            while jobs := await asyncio.to_thread(
-                self.repo.claim_batch, self.batch_size, min_size=min_size, scope=scope, cross_session=cross_session,
-            ):
+            while True:
+                if self._distributed and asyncio.current_task() is self.task and not await self._elect():
+                    break
+                jobs = await asyncio.to_thread(
+                    self.repo.claim_batch, self.batch_size, min_size=min_size, scope=scope, cross_session=cross_session,
+                )
+                if not jobs:
+                    break
                 batch_scope = self._scope(jobs[0])
                 if compact:
                     for job in jobs:

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import takewhile
 from pathlib import Path
-from threading import local
+from threading import Lock, local
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -20,6 +20,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 
 from memweave.storage.observer import ObserverStorage
+from memweave.storage.pg_pool import PGConnectionPool
 from memweave.storage.provenance import ProvenanceStorage
 from memweave.core.entities import extract_local_entities
 from memweave.core.merge import MERGE_MEMORY_TYPES, ConflictingValues, MergeTooLarge, combine_memory
@@ -257,6 +258,22 @@ def _search_terms(text: str) -> str:
     return " | ".join(list(dict.fromkeys(expressions))[:128])
 
 
+_VECTOR_TABLES = ("memory_vectors", "turn_vectors", "episode_vectors", "session_scene_vectors")
+_SCHEMA_TABLES = frozenset({
+    "turns", "turns_fts", "turns_stem_fts", "core_blocks", "memories", "memory_sources",
+    "entity_nodes", "entity_edges", "entity_dossiers", "session_scenes", "session_scenes_fts",
+    "temporal_spans", "memory_audit_logs", "consolidation_jobs", "session_summaries", "compaction_usage",
+    "tool_results", "episodes", "episode_turns", "episodes_fts", "turn_provenance", "memory_code_anchors",
+    *_VECTOR_TABLES,
+})
+
+
+def _index_dimension(value: int, *, optional: bool = False) -> int:
+    if type(value) is not int or not (0 if optional else 1) <= value <= 2000:
+        raise ValueError("pgvector vector HNSW requires an integer dimension from 1 through 2000")
+    return value
+
+
 class PostgresRepository(ObserverStorage, ProvenanceStorage):
     _parameter = "%s"
     _observer_key = staticmethod(_scope_key)
@@ -269,7 +286,8 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
         for key in sorted({_scope_key(scope, "user"), _scope_key(scope, "task")}):
             self._lock(db, "memory", key)
 
-    def __init__(self, dsn: str, *, schema: str = "public"):
+    def __init__(self, dsn: str, *, schema: str = "public", pool_min: int = 1, pool_max: int = 8,
+                 pool_timeout: float = 10.0, pgvector_dim: int = 0):
         if not _SCHEMA_NAME.fullmatch(schema) or schema.startswith("pg_") or schema == "information_schema":
             raise ValueError("PostgreSQL schema must be a non-system lowercase SQL identifier")
         try:
@@ -285,10 +303,23 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
         self._json = Jsonb
         self._vector_schema = "public"
         self._temporal_read = local()
+        self.pgvector_dim = _index_dimension(pgvector_dim, optional=True)
+        self._has_hnsw_iterative_scan: bool | None = None
+        self._pool_options = dict(min_size=pool_min, max_size=pool_max, timeout=pool_timeout)
+        self._pool = PGConnectionPool(dsn, dict_row, **self._pool_options)
+        self._pool_dsn = dsn
+        self._lease_lock = Lock()
+        self._worker_lease = None
+        self.worker_lease_generation = 0
 
     def initialize(self) -> None:
-        ddl = Path(__file__).with_name("schema_pg.sql").read_text(encoding="utf-8")
-        with self._psycopg.connect(self.dsn, row_factory=self._dict_row) as connection:
+        if self._pool.closed or self._pool_dsn != self.dsn:
+            self.close()
+            self._pool = PGConnectionPool(self.dsn, self._dict_row, **self._pool_options)
+            self._pool_dsn = self.dsn
+            self._has_hnsw_iterative_scan = None
+        with self._pool.connection() as connection, connection.transaction():
+            connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
             self._lock(connection, "extension", "vector", global_=True)
             extension = connection.execute(
                 """SELECT n.nspname
@@ -299,15 +330,53 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
                 connection.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public")
             else:
                 self._vector_schema = extension["nspname"]
-            if self.schema != "public":
+            if self.schema != "public" and not connection.execute(
+                "SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = %s", (self.schema,)
+            ).fetchone():
                 connection.execute(
                     self._sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(self._sql.Identifier(self.schema))
                 )
             self._set_search_path(connection)
+            self._lock(connection, "schema", "migrate")
+            self._migrate(connection)
+            if self._has_hnsw_iterative_scan is None:
+                # pgvector registers its GUCs when its library is loaded in this session.
+                connection.execute("SELECT vector_dims('[1]'::vector)")
+                self._has_hnsw_iterative_scan = bool(connection.execute(
+                    "SELECT 1 FROM pg_catalog.pg_settings WHERE name = 'hnsw.iterative_scan'"
+                ).fetchone())
+            if self.pgvector_dim:
+                PgVectorStore(self).ensure_hnsw_indexes(connection, self.pgvector_dim)
+
+    def _migrate(self, connection: Connection[Row]) -> None:
+        # A bounded catalog check also detects partial restores even with a current ledger.
+        tables = {r["relname"] for r in connection.execute(
+            """SELECT c.relname FROM pg_catalog.pg_class c
+               JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+               WHERE n.nspname = %s AND c.relkind IN ('r','p') AND c.relname = ANY(%s::name[])""",
+            (self.schema, [*_SCHEMA_TABLES, "schema_migrations"]),
+        )}
+        versions = set()
+        if "schema_migrations" in tables:
+            versions = {r["version"] for r in connection.execute(
+                "SELECT version FROM schema_migrations WHERE version IN (1, 2)"
+            )}
+        complete = _SCHEMA_TABLES <= tables and connection.execute(
+            """SELECT 1 FROM pg_catalog.pg_attribute
+               WHERE attrelid = pg_catalog.to_regclass(%s) AND attname = 'source_turn_ids' AND NOT attisdropped""",
+            (f'"{self.schema}".turns',),
+        ).fetchone()
+        if 1 not in versions or not complete:
+            ddl = Path(__file__).with_name("schema_pg.sql").read_text(encoding="utf-8")
             connection.execute(ddl, prepare=False)
+        if 1 not in versions:
             self._upgrade_merge_audit(connection)
             self._upgrade_temporal_anchor_index(connection)
+            connection.execute("INSERT INTO schema_migrations(version, name) VALUES (1, 'baseline_ddl_and_constraints')")
+        if 2 not in versions or not {"turns_fts", "turns_stem_fts"} <= tables:
             self._backfill_turns_fts(connection)
+        if 2 not in versions:
+            connection.execute("INSERT INTO schema_migrations(version, name) VALUES (2, 'turns_fts_backfill')")
 
     @staticmethod
     def _upgrade_merge_audit(connection: Connection[Row]) -> None:
@@ -347,7 +416,43 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
                 ))
 
     def close(self) -> None:
-        """Connections close at the end of each transaction."""
+        try:
+            self._pool.close()
+        finally:
+            self.release_worker_lease()
+
+    def try_acquire_worker_lease(self) -> bool:
+        # Never put this session back in the transaction pool. A second acquisition
+        # on the same session would increment PostgreSQL's advisory lock count.
+        with self._lease_lock:
+            if self._pool.closed or self.dsn != self._pool_dsn:
+                return False
+            if self._worker_lease is not None:
+                try:
+                    self._worker_lease.execute("SELECT 1")
+                    return True
+                except self._psycopg.Error:
+                    self._worker_lease.close()
+                    self._worker_lease = None
+            conn = self._psycopg.connect(self.dsn, autocommit=True, connect_timeout=3)
+            try:
+                identity = json.dumps(["memweave", self.schema, "worker", "leader"], ensure_ascii=False)
+                acquired = conn.execute(
+                    "SELECT pg_catalog.pg_try_advisory_lock(pg_catalog.hashtextextended(%s, 0))", (identity,),
+                ).fetchone()[0]
+                if acquired:
+                    self._worker_lease = conn
+                    self.worker_lease_generation += 1
+                return acquired
+            finally:
+                if self._worker_lease is not conn:
+                    conn.close()
+
+    def release_worker_lease(self) -> None:
+        with self._lease_lock:
+            conn, self._worker_lease = self._worker_lease, None
+            if conn is not None:
+                conn.close()  # session end releases the lock even if the server disconnected
 
     def _set_search_path(self, connection: Connection[Row]) -> None:
         namespaces = dict.fromkeys((self.schema, self._vector_schema))
@@ -356,7 +461,13 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
 
     @contextmanager
     def _connection(self, *, write: bool = False) -> Iterator[Connection[Row]]:
-        with self._psycopg.connect(self.dsn, row_factory=self._dict_row) as connection:
+        if self.dsn != self._pool_dsn:
+            raise RuntimeError("PostgreSQL target changed. Reinitialize the repository.")
+        snapshot = getattr(self._temporal_read, "connection", None)
+        if snapshot is not None and not write:
+            yield snapshot
+            return
+        with self._pool.connection() as connection, connection.transaction():
             if write:
                 connection.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
             else:
@@ -2183,11 +2294,67 @@ class PostgresRepository(ObserverStorage, ProvenanceStorage):
 class PgVectorStore:
     """A rebuildable vector index in the authority's PostgreSQL schema."""
 
-    def __init__(self, repository: PostgresRepository):
+    def __init__(self, repository: PostgresRepository, dimension: int = 0):
         self.repository = repository
+        self._hnsw_dim = _index_dimension(dimension, optional=True) or repository.pgvector_dim
 
     def close(self) -> None:
-        """Connections close at the end of each transaction."""
+        """The authority owns the pool shared by all derived indexes."""
+
+    def ensure_hnsw_indexes(self, connection: Connection[Row], dim: int) -> None:
+        dim = _index_dimension(dim)
+        self.repository._lock(connection, "vector", "hnsw")
+        for table in _VECTOR_TABLES:
+            connection.execute(
+                f"""CREATE INDEX IF NOT EXISTS {table}_hnsw_d{dim} ON {table}
+                    USING hnsw ((embedding::vector({dim})) vector_cosine_ops)
+                    WHERE vector_dims(embedding) = {dim}"""
+            )
+
+    def _prepare_rebuild(self, connection, dimension):
+        if dimension is None:
+            return
+        if type(dimension) is not int or dimension < 1:
+            raise ValueError("The embedding dimension must be a positive integer")
+        if self._hnsw_dim and dimension <= 2000:
+            self.ensure_hnsw_indexes(connection, dimension)
+
+    def _indexed(self, connection, table, dim):
+        if not 1 <= dim <= 2000:
+            return False
+        if dim == self._hnsw_dim:
+            return True
+        # A different process may already have rebuilt this dimension.
+        return bool(connection.execute(
+            """SELECT 1 FROM pg_catalog.pg_index i
+               WHERE i.indexrelid = pg_catalog.to_regclass(%s)
+                 AND i.indrelid = pg_catalog.to_regclass(%s) AND i.indisvalid""",
+            (f'"{self.repository.schema}".{table}_hnsw_d{dim}', f'"{self.repository.schema}".{table}'),
+        ).fetchone())
+
+    def _nearest(self, vector, limit, table, columns, join, where, params, tie_break):
+        embedding = self._embedding(vector)
+        dim = len(vector)
+        with self.repository._connection() as connection:
+            if self._indexed(connection, table, dim):
+                dim = _index_dimension(dim)
+                if self.repository._has_hnsw_iterative_scan:
+                    connection.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
+                distance = f"(v.embedding::vector({dim})) <=> %s::vector({dim})"
+                return connection.execute(
+                    f"""SELECT {columns}, {distance} AS distance
+                        FROM {table} v JOIN {join}
+                        WHERE {where} AND vector_dims(v.embedding) = {dim}
+                        ORDER BY {distance} LIMIT %s""",
+                    (embedding, *params, embedding, limit),
+                ).fetchall()
+            return connection.execute(
+                f"""SELECT {columns}, CASE WHEN vector_dims(v.embedding) = %s
+                        THEN v.embedding <=> %s::vector END AS distance
+                    FROM {table} v JOIN {join} WHERE {where}
+                    ORDER BY distance NULLS LAST, {tie_break} LIMIT %s""",
+                (dim, embedding, *params, limit),
+            ).fetchall()
 
     @staticmethod
     def _embedding(vector: Sequence[float], dimension: int | None = None) -> str:
@@ -2225,17 +2392,11 @@ class PgVectorStore:
     def search(self, scope: Scope, vector: list[float], limit: int) -> list[VectorHit]:
         if limit < 1 or not any(vector):
             return []
-        embedding = self._embedding(vector)
-        with self.repository._connection() as connection:
-            rows = connection.execute(
-                f"""SELECT v.memory_id, v.version,
-                           CASE WHEN vector_dims(v.embedding) = %s
-                                THEN v.embedding <=> %s::vector END AS distance
-                    FROM memory_vectors v JOIN memories m ON m.memory_id = v.memory_id
-                    WHERE {_VISIBILITY} AND NOT m.is_tombstone
-                    ORDER BY distance NULLS LAST, v.memory_id LIMIT %s""",
-                (len(vector), embedding, *_scope_values(scope), limit),
-            ).fetchall()
+        rows = self._nearest(
+            vector, limit, "memory_vectors", "v.memory_id, v.version",
+            "memories m ON m.memory_id = v.memory_id", _VISIBILITY + " AND NOT m.is_tombstone",
+            _scope_values(scope), "v.memory_id",
+        )
         return [
             VectorHit(memory_id=row["memory_id"], version=row["version"], score=1 - row["distance"])
             for row in rows if row["distance"] is not None and math.isfinite(row["distance"])
@@ -2244,6 +2405,7 @@ class PgVectorStore:
     def rebuild(self, entries: Iterable[tuple[Memory, list[float]]], dimension: int | None) -> int:
         count = 0
         with self.repository._connection(write=True) as connection:
+            self._prepare_rebuild(connection, dimension)
             self.repository._lock(connection, "vector", "rebuild")
             connection.execute("DELETE FROM memory_vectors")
             for memory, vector in entries:
@@ -2268,17 +2430,11 @@ class PgVectorStore:
     def search_turns(self, scope: Scope, vector: list[float], limit: int) -> list[TurnVectorHit]:
         if limit < 1 or not any(vector):
             return []
-        embedding = self._embedding(vector)
-        with self.repository._connection() as connection:
-            rows = connection.execute(
-                f"""SELECT t.turn_id,
-                           CASE WHEN vector_dims(v.embedding) = %s
-                                THEN v.embedding <=> %s::vector END AS distance
-                    FROM turns t JOIN turn_vectors v ON v.turn_id = t.turn_id
-                    WHERE {_TURN_SCOPE_MATCH}
-                    ORDER BY distance NULLS LAST, t.turn_seq DESC LIMIT %s""",
-                (len(vector), embedding, *_scope_values(scope)[:4], limit),
-            ).fetchall()
+        rows = self._nearest(
+            vector, limit, "turn_vectors", "t.turn_id",
+            "turns t ON t.turn_id = v.turn_id", _TURN_SCOPE_MATCH,
+            _scope_values(scope)[:4], "t.turn_seq DESC",
+        )
         return [
             TurnVectorHit(turn_id=row["turn_id"], score=1 - row["distance"])
             for row in rows if row["distance"] is not None and math.isfinite(row["distance"])
@@ -2287,6 +2443,7 @@ class PgVectorStore:
     def rebuild_turns(self, entries: Iterable[tuple[Turn, list[float]]], dimension: int | None) -> int:
         rows = self._turn_embeddings(entries, dimension)
         with self.repository._connection(write=True) as connection:
+            self._prepare_rebuild(connection, dimension)
             self.repository._lock(connection, "turn-vector", "rebuild")
             connection.execute("DELETE FROM turn_vectors")
             self._write_turn_embeddings(connection, rows)
@@ -2346,17 +2503,11 @@ class PgVectorStore:
     def search_episodes(self, scope: Scope, vector: list[float], limit: int) -> list[EpisodeVectorHit]:
         if limit < 1 or not any(vector):
             return []
-        embedding = self._embedding(vector)
-        with self.repository._connection() as connection:
-            rows = connection.execute(
-                f"""SELECT e.episode_id,
-                           CASE WHEN vector_dims(v.embedding) = %s
-                                THEN v.embedding <=> %s::vector END AS distance
-                    FROM episodes e JOIN episode_vectors v ON v.episode_id = e.episode_id
-                    WHERE {_EPISODE_SCOPE_MATCH}
-                    ORDER BY distance NULLS LAST, e.end_turn_seq DESC, e.episode_id LIMIT %s""",
-                (len(vector), embedding, *_scope_values(scope)[:4], limit),
-            ).fetchall()
+        rows = self._nearest(
+            vector, limit, "episode_vectors", "e.episode_id",
+            "episodes e ON e.episode_id = v.episode_id", _EPISODE_SCOPE_MATCH,
+            _scope_values(scope)[:4], "e.end_turn_seq DESC, e.episode_id",
+        )
         return [
             EpisodeVectorHit(episode_id=row["episode_id"], score=1 - row["distance"])
             for row in rows if row["distance"] is not None and math.isfinite(row["distance"])
@@ -2365,6 +2516,7 @@ class PgVectorStore:
     def rebuild_episodes(self, entries: Iterable[tuple[Episode, list[float]]], dimension: int | None) -> int:
         rows = self._episode_embeddings(entries, dimension)
         with self.repository._connection(write=True) as connection:
+            self._prepare_rebuild(connection, dimension)
             self.repository._lock(connection, "episode-vector", "rebuild")
             connection.execute("DELETE FROM episode_vectors")
             return self._write_episode_embeddings(connection, rows)
@@ -2439,17 +2591,11 @@ class PgVectorStore:
     def search_scenes(self, scope: Scope, vector: list[float], limit: int) -> list[SceneVectorHit]:
         if limit < 1 or not any(vector):
             return []
-        embedding = self._embedding(vector)
-        with self.repository._connection() as connection:
-            rows = connection.execute(
-                f"""SELECT s.scene_id,
-                           CASE WHEN vector_dims(v.embedding) = %s
-                                THEN v.embedding <=> %s::vector END AS distance
-                    FROM session_scenes s JOIN session_scene_vectors v ON v.scene_id = s.scene_id
-                    WHERE {_SCENE_SCOPE_MATCH} AND NOT s.dirty
-                    ORDER BY distance NULLS LAST, s.end_turn_seq DESC, s.scene_id LIMIT %s""",
-                (len(vector), embedding, *_scope_values(scope)[:4], limit),
-            ).fetchall()
+        rows = self._nearest(
+            vector, limit, "session_scene_vectors", "s.scene_id",
+            "session_scenes s ON s.scene_id = v.scene_id", _SCENE_SCOPE_MATCH + " AND NOT s.dirty",
+            _scope_values(scope)[:4], "s.end_turn_seq DESC, s.scene_id",
+        )
         return [
             SceneVectorHit(scene_id=row["scene_id"], score=1 - row["distance"])
             for row in rows if row["distance"] is not None and math.isfinite(row["distance"])
@@ -2458,6 +2604,7 @@ class PgVectorStore:
     def rebuild_scenes(self, entries: Iterable[tuple[SessionScene, list[float]]], dimension: int | None) -> int:
         rows = self._scene_embeddings(entries, dimension)
         with self.repository._connection(write=True) as connection:
+            self._prepare_rebuild(connection, dimension)
             self.repository._lock(connection, "scene-vector", "rebuild")
             connection.execute("DELETE FROM session_scene_vectors")
             return self._write_scene_embeddings(connection, rows)

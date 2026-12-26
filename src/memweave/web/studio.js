@@ -1,4 +1,4 @@
-import { createDashboard, providerUsageLabel } from "./dashboard.js?v=0.16.0";
+import { createDashboard, providerUsageLabel } from "./dashboard.js?v=0.17.0";
 
 const API = "/api/v1";
 const PREFS_KEY = "memweave-studio-v0.1";

@@ -8,7 +8,8 @@ from . import __version__
 
 _BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10)
 _METHODS = frozenset({"GET", "POST", "PATCH", "PUT", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"})
-_REASONS = ("missing_or_invalid_token", "insufficient_role", "tenant_denied", "invalid_origin")
+_REASONS = ("missing_or_invalid_token", "insufficient_role", "tenant_denied", "invalid_origin",
+            "rate_limited", "concurrency_limited", "body_too_large")
 
 
 class RepositoryLifecycle:
@@ -29,9 +30,14 @@ def probe_database(repo):
         with repo._connection(write=False) as connection:
             row = connection.execute("SELECT 1").fetchone()
             value = next(iter(row.values())) if isinstance(row, dict) else row[0]
-            if hasattr(repo, "path"):
-                # SELECT a constant alone would succeed even on an unreadable schema.
-                connection.execute("SELECT 1 FROM turns LIMIT 1").fetchone()
+            if hasattr(repo, "schema"):
+                # Never fall through search_path into the extension's schema.
+                from psycopg import sql
+
+                query = sql.SQL("SELECT 1 FROM {}.turns LIMIT 1").format(sql.Identifier(repo.schema))
+            else:
+                query = "SELECT 1 FROM turns LIMIT 1"
+            connection.execute(query).fetchone()
             return value == 1 and not getattr(repo, "closed", False)
     except Exception:
         return False

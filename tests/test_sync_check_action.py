@@ -67,7 +67,7 @@ def test_action_and_workflow_contracts(record_property):
     trusted, project, refs, local = job["steps"]
     for checkout in (trusted, project):
         assert checkout["uses"] == "actions/checkout@v6" and checkout["with"]["persist-credentials"] == "false"
-    assert trusted["with"]["repository"] == "Zelos02/MemWeave" and trusted["with"]["ref"] == "v0.16.0"
+    assert trusted["with"]["repository"] == "Zelos02/MemWeave" and trusted["with"]["ref"] == "v0.17.0"
     assert project["with"]["fetch-depth"] == expression("inputs.fetch-depth")
     assert local["uses"] == "./" and local["id"] == "check"
     assert local["with"]["project"] == project["with"]["path"] + "/" + expression("inputs.project")

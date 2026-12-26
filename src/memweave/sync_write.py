@@ -87,8 +87,10 @@ async def receive(request):
     """APIAccess has authenticated the request. Bind identity to the server's own configuration."""
     config = request.app.state.config
     profile = project_modes.offline_profile(config)
-    if not config.api_key or not profile or not request.client or request.client.host != "127.0.0.1":
-        raise Invalid()
+    principal = getattr(request.state, "auth_principal", None)
+    if (not config.api_key or not profile or not request.client or request.client.host != "127.0.0.1"
+            or principal is None or principal.id != "legacy_api_key" or not principal.allows_role("admin")):
+        raise Invalid("invalid_service")
     data = bytearray()
     async for chunk in request.stream():
         if len(chunk) + len(data) > LIMIT * 4:

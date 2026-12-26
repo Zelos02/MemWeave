@@ -10,6 +10,7 @@ include src/memweave/agent/chat.py
 include src/memweave/api/__init__.py
 include src/memweave/api/app.py
 include src/memweave/api/demo.py
+include src/memweave/api/http_security.py
 include src/memweave/api/mcp_resources.py
 include src/memweave/api/mcp_server.py
 include src/memweave/api/provenance.py
@@ -103,6 +104,7 @@ include src/memweave/storage/__init__.py
 include src/memweave/storage/base.py
 include src/memweave/storage/lexical.py
 include src/memweave/storage/observer.py
+include src/memweave/storage/pg_pool.py
 include src/memweave/storage/pg_store.py
 include src/memweave/storage/provenance.py
 include src/memweave/storage/qdrant_store.py

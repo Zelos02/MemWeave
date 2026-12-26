@@ -121,11 +121,63 @@ def _storage(cfg, override, env, warnings):
     return report
 
 
+def _probe_postgres(cfg, warnings):
+    result = dict(reachable=False, pgvector_version=None, schema_version=None, turns=None,
+                  memories=None, session_scenes=None, error=None)
+
+    def fail(code):
+        result["error"] = code
+        warnings.append(f"PostgreSQL read-only probe: {code}")
+        return result
+
+    try:
+        import psycopg
+        from psycopg import sql
+    except ImportError:
+        return fail("driver_missing")
+    except Exception:
+        return fail("probe_failed")
+    try:
+        db = psycopg.connect(cfg.postgres_dsn, connect_timeout=3)
+    except Exception:
+        return fail("unreachable")
+    result["reachable"] = True
+    try:
+        with db:
+            db.execute("SET TRANSACTION READ ONLY")
+            db.execute("SET LOCAL statement_timeout = '3s'")
+            schema = cfg.postgres_schema
+            if (not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", schema)
+                    or schema.startswith("pg_") or schema == "information_schema"):
+                return fail("schema_missing")
+            db.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+            extension = db.execute("SELECT extversion FROM pg_catalog.pg_extension WHERE extname = 'vector'").fetchone()
+            if extension:
+                result["pgvector_version"] = extension[0]
+            missing = False
+            for table in ("schema_migrations", "turns", "memories", "session_scenes"):
+                relation = sql.Identifier(schema, table)
+                if db.execute("SELECT pg_catalog.to_regclass(%s)", (relation.as_string(db),)).fetchone()[0] is None:
+                    missing = True
+                    continue
+                if table == "schema_migrations":
+                    result["schema_version"] = db.execute(
+                        sql.SQL("SELECT max(version) FROM {}").format(relation)
+                    ).fetchone()[0]
+                else:
+                    result[table] = db.execute(sql.SQL("SELECT count(*) FROM {}").format(relation)).fetchone()[0]
+            if missing:
+                return fail("schema_missing")
+        return result
+    except Exception:
+        return fail("probe_failed")
+
+
 class _DiagnosticError(ValueError):
     """Only constant messages and trusted field names can be surfaced to CLI users."""
 
 
-def inspect_settings(env_file=None, db_path=None):
+def inspect_settings(env_file=None, db_path=None, *, probe_db=False):
     path = _local(env_file or Path(".env"))
     if env_file is not None and not path.is_file():
         raise _DiagnosticError("The selected configuration file is missing.")
@@ -186,6 +238,8 @@ def inspect_settings(env_file=None, db_path=None):
     if cfg.postgres_dsn and not deps["psycopg"]:
         warnings.append("PostgreSQL requires memweave-ai[postgres].")
     storage = _storage(cfg, db_path, env, warnings)
+    if probe_db and cfg.postgres_dsn and db_path is None:
+        storage["probe"] = _probe_postgres(cfg, warnings)
     egress = _egress(cfg)
     if not egress["offline_only"] and not all((cfg.chat.model, cfg.chat.base_url, cfg.chat.api_key)):
         warnings.append("Chat provider settings incomplete. Model-assisted features may be unavailable.")
@@ -200,9 +254,9 @@ def inspect_settings(env_file=None, db_path=None):
     }
 
 
-def diagnose(env_file=None, db_path=None, *, as_json=False):
+def diagnose(env_file=None, db_path=None, *, as_json=False, probe_db=False):
     try:
-        report = inspect_settings(env_file, db_path)
+        report = inspect_settings(env_file, db_path, probe_db=probe_db)
     except (ValueError, OSError, RuntimeError, TypeError) as exc:
         # Never print parser exceptions. They can contain raw environment values or paths.
         reason = (str(exc) if isinstance(exc, _DiagnosticError) else

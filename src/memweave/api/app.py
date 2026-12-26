@@ -42,6 +42,7 @@ from memweave.storage.sqlite_store import SQLiteRepository
 from memweave.worker.consolidation import ConsolidationWorker
 
 from .demo import DemoScenario, run_demo
+from .http_security import SecurityMiddleware, valid_origin
 from .provenance import describe
 from .mcp_server import ContextRelationsArguments, MAX_FRAME, MCPHandler, MemoryTools, error_frame
 
@@ -49,12 +50,14 @@ logger = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[1] / "web"
 
 
-def valid_mcp_origin(request: Request, api_key_required: bool) -> bool:
+def valid_mcp_origin(request: Request, api_key_required: bool, cors_origins=()) -> bool:
     origins = request.headers.getlist("origin")
     if not origins:
         return True
-    if len(origins) != 1:
+    if len(origins) != 1 or not valid_origin(origins[0]):
         return False
+    if api_key_required and origins[0] in cors_origins:
+        return True
     try:
         site = urlsplit(origins[0])
         target = urlsplit(str(request.url))
@@ -100,10 +103,7 @@ class APIAccess:
             mount = scope.get("root_path", "").rstrip("/")
             if mount and path.startswith(mount + "/"):
                 path = path[len(mount):]
-            denied = self._check(request, path.rstrip("/"), state.config)
-            if denied is not None:
-                return await denied(scope, receive, observe)
-            await self.app(scope, receive, observe)
+            await state.security(self.app, request, path.rstrip("/"), receive, observe, self._check)
         finally:
             route = getattr(scope.get("route"), "path", None)
             state.metrics.request(scope["method"], route, status, monotonic() - started)
@@ -145,9 +145,9 @@ class APIAccess:
                     return deny("tenant_denied", "Tenant is not authorized.")
             # These operations act on the entire authority, without a scoped body.
             if path in {"/api/v1/admin/consolidate", "/api/v1/admin/consolidation-status",
-                        "/api/v1/admin/rebuild-vector-index"} and "*" not in principal.tenants:
+                        "/api/v1/admin/rebuild-vector-index", "/api/v1/eval/latest"} and "*" not in principal.tenants:
                 return deny("tenant_denied", "Tenant is not authorized.")
-        if is_mcp and not valid_mcp_origin(request, registry.enabled):
+        if is_mcp and not valid_mcp_origin(request, registry.enabled, config.cors_origins):
             return deny("invalid_origin", "Origin is not authorized.")
         if local_unavailable:
             return JSONResponse({"detail": {
@@ -367,8 +367,9 @@ class _ServingSQLite(RepositoryLifecycle, SQLiteRepository):
     pass
 
 
-def _monitor(app, repo):
+def _monitor(app, repo, self_bounded_routes):
     app.state.repo = repo
+    app.state.security = SecurityMiddleware(app.state.config, self_bounded_routes=self_bounded_routes)
     routes = (r.path for r in app.routes if hasattr(r, "path"))
     app.state.metrics = Metrics(app.state.config, routes, app.state.mcp.tools)
 
@@ -383,6 +384,8 @@ def create_app(
     provider_transport: httpx.AsyncBaseTransport | None = None,
     query_expansion_model: ConsolidationModel | None = None,
 ):
+    self_bounded_routes: set[str] = set()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         config = settings or Settings.from_env()
@@ -413,7 +416,7 @@ def create_app(
                     ),
                     app.version,
                 )
-                _monitor(app, repo)
+                _monitor(app, repo, self_bounded_routes)
                 app.state.chat = app.state.compactor = app.state.consolidation = None
                 yield
             finally:
@@ -436,17 +439,21 @@ def create_app(
                 class ServingPostgres(RepositoryLifecycle, PostgresRepository):
                     pass
 
-                repo = ServingPostgres(config.postgres_dsn, schema=config.postgres_schema)
+                repo = ServingPostgres(
+                    config.postgres_dsn, schema=config.postgres_schema,
+                    pool_min=config.pg_pool_min, pool_max=config.pg_pool_max,
+                    pool_timeout=config.pg_pool_timeout, pgvector_dim=config.pgvector_dim,
+                )
             else:
                 repo = _ServingSQLite(config.sqlite_path)
-            await asyncio.to_thread(repo.initialize)
             try:
+                await asyncio.to_thread(repo.initialize)
                 vectors: VectorStore
                 service_class = MemoryService
                 if config.vector_backend == "pgvector":
                     from memweave.storage.pg_store import PgVectorStore
 
-                    vectors = PgVectorStore(repo)
+                    vectors = PgVectorStore(repo, dimension=config.pgvector_dim)
                 elif config.vector_backend == "sqlite_vec":
                     from memweave.core.sqlite_vec_memory import SQLiteVecMemory, provider_index
 
@@ -533,7 +540,7 @@ def create_app(
                         ),
                         app.version,
                     )
-                    _monitor(app, repo)
+                    _monitor(app, repo, self_bounded_routes)
                     app.state.compactor = compactor
                     app.state.consolidation = worker
                     app.state.chat = ChatAgent(
@@ -562,16 +569,40 @@ def create_app(
     app.add_middleware(APIAccess)
 
     if settings and settings.mode == "local" and settings.api_key and settings.default_project_id:
-        from memweave.sync_write import ROUTE, receive
-        from memweave import project_modes, studio_write
+        from dataclasses import replace
+        from types import SimpleNamespace
 
-        if project_modes.offline_profile(settings):
+        from memweave import project_modes, studio_write, sync_write
+
+        # The daemon verifies the same offline preset as stdio, including in
+        # each receive(). HTTP-only policy belongs to the enclosing service.
+        transport = ("max_body_bytes", "rate_limit_rpm", "max_concurrent_requests", "cors_origins")
+        defaults = {k: getattr(Settings, k) for k in transport if getattr(settings, k) != getattr(Settings, k)}
+        project = replace(settings, **defaults) if defaults else settings
+
+        def daemon_request(request: Request) -> Request:
+            if project is settings:
+                return request
+            # Keep the original ASGI stream and authenticated scope. Never
+            # swap the shared app configuration while other requests run.
+            state = request.app.state
+            local = SimpleNamespace(config=project, memory=state.memory, mcp=state.mcp)
+            return Request(dict(request.scope, app=SimpleNamespace(state=local)), receive=request.receive)
+
+        def bounded_post(path: str):
+            def register(endpoint):
+                mounted = app.post(path, include_in_schema=False)(endpoint)
+                self_bounded_routes.add(path)
+                return mounted
+            return register
+
+        if project_modes.offline_profile(project):
             from memweave import import_write
 
-            @app.post(import_write.ROUTE, include_in_schema=False)
+            @bounded_post(import_write.ROUTE)
             async def import_memories(request: Request):
                 try:
-                    return await import_write.receive(request)
+                    return await import_write.receive(daemon_request(request))
                 except import_write.TenantDenied:
                     request.app.state.metrics.reject("tenant_denied")
                     return JSONResponse({"detail": "Tenant is not authorized."}, status_code=403)
@@ -581,19 +612,19 @@ def create_app(
                         error = exc.category
                     return JSONResponse({"error": error}, status_code=409)
 
-        @app.post(studio_write.ROUTE, include_in_schema=False)
+        @bounded_post(studio_write.ROUTE)
         async def studio_decision(request: Request):
             try:
-                return await studio_write.receive(request)
+                return await studio_write.receive(daemon_request(request))
             except studio_write.Rejected as exc:
                 return JSONResponse(exc.data, status_code=exc.status)
             except Exception:
                 return JSONResponse({"error": "decision_unavailable"}, status_code=503)
 
-        @app.post(ROUTE, include_in_schema=False)
+        @bounded_post(sync_write.ROUTE)
         async def sync_decisions(request: Request):
             try:
-                return await receive(request)
+                return await sync_write.receive(daemon_request(request))
             except Exception:
                 return JSONResponse({"detail": "Decision batch unavailable"}, status_code=409)
 

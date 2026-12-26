@@ -152,6 +152,14 @@ class Settings:
     api_tokens: str | None = field(default=None, repr=False)
     api_tokens_file: Path | str | None = field(default=None, repr=False)
     metrics_public: bool = False
+    pg_pool_min: int = 1
+    pg_pool_max: int = 8
+    pg_pool_timeout: float = 10.0
+    pgvector_dim: int = 0
+    max_body_bytes: int = 2_097_152
+    rate_limit_rpm: int = 0
+    max_concurrent_requests: int = 0
+    cors_origins: tuple[str, ...] = ()
     token_registry: TokenRegistry = field(init=False, compare=False, repr=False)
 
     @property
@@ -167,6 +175,31 @@ class Settings:
         return {key: value for key, value in values.items() if value}
 
     def __post_init__(self) -> None:
+        if self.mode == "local":
+            for name in ("pg_pool_min", "pg_pool_max", "pg_pool_timeout", "pgvector_dim"):
+                object.__setattr__(self, name, getattr(type(self), name))
+        for key, value, low, high in (
+            ("PG_POOL_MIN", self.pg_pool_min, 0, 64),
+            ("PG_POOL_MAX", self.pg_pool_max, 1, 128),
+            ("MAX_BODY_BYTES", self.max_body_bytes, 65_536, 67_108_864),
+            ("RATE_LIMIT_RPM", self.rate_limit_rpm, 0, 100_000),
+            ("MAX_CONCURRENT_REQUESTS", self.max_concurrent_requests, 0, 1_000),
+        ):
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f"MEMWEAVE_{key} must be an integer in {low}..{high}")
+        if self.pg_pool_max < self.pg_pool_min:
+            raise ValueError("MEMWEAVE_PG_POOL_MAX must be at least MEMWEAVE_PG_POOL_MIN")
+        if type(self.pg_pool_timeout) not in (int, float) or not 0 < self.pg_pool_timeout <= 120:
+            raise ValueError("MEMWEAVE_PG_POOL_TIMEOUT must be in (0, 120]")
+        if type(self.pgvector_dim) is not int or not 0 <= self.pgvector_dim <= 2000:
+            raise ValueError("MEMWEAVE_PGVECTOR_DIM must be 0 or 1..2000 (pgvector vector HNSW limit is 2000)")
+        if type(self.cors_origins) is not tuple:
+            raise ValueError("MEMWEAVE_CORS_ORIGINS requires exact http(s)://host[:port] origins")
+        if self.cors_origins:
+            from .api.http_security import valid_origin
+
+            if not all(map(valid_origin, self.cors_origins)):
+                raise ValueError("MEMWEAVE_CORS_ORIGINS requires exact http(s)://host[:port] origins")
         if type(self.metrics_public) is not bool:
             raise ValueError("MEMWEAVE_METRICS_PUBLIC must be true or false")
         object.__setattr__(self, "token_registry", TokenRegistry(self.api_key, self.api_tokens, self.api_tokens_file))
@@ -244,7 +277,8 @@ class Settings:
                                          "MEMWEAVE_REFLECTOR_CONSOLIDATE", "MEMWEAVE_QUERY_PLANNER", "MEMWEAVE_OBSERVER_V2",
                                          "MEMWEAVE_OBSERVER_COMPACT"))
             unused = ("CONSOLIDATION_", "EMBEDDING_", "RERANK_", "QDRANT_",
-                      "MEMWEAVE_POSTGRES_", "MEMWEAVE_QDRANT_", "MEMWEAVE_BATCH_")
+                      "MEMWEAVE_POSTGRES_", "MEMWEAVE_PG_", "MEMWEAVE_PGVECTOR_",
+                      "MEMWEAVE_QDRANT_", "MEMWEAVE_BATCH_")
             if preset:
                 allow_chat = preset not in _OFFLINE_PRESETS
             if not allow_chat:
@@ -267,6 +301,18 @@ class Settings:
                 raise ValueError(f"{key} must be true or false")
             return value in {"true", "1"}
 
+        def integer(key, default):
+            raw = env.get("MEMWEAVE_" + key, str(default))
+            if not isinstance(raw, str) or not raw.isascii() or not raw.isdecimal() or len(raw) > 10:
+                hint = " (pgvector vector HNSW limit is 2000)" if key == "PGVECTOR_DIM" else ""
+                raise ValueError(f"MEMWEAVE_{key} requires a decimal integer{hint}")
+            return int(raw)
+
+        try:
+            pool_timeout = float(env.get("MEMWEAVE_PG_POOL_TIMEOUT", "10.0"))
+        except (TypeError, ValueError):
+            raise ValueError("MEMWEAVE_PG_POOL_TIMEOUT must be in (0, 120]") from None
+        origins = lookup("MEMWEAVE_CORS_ORIGINS")
         local = env.get("MEMWEAVE_MODE") == "local"
         hybrid = local and (flag("MEMWEAVE_LOCAL_EMBED", "false") or lookup("MEMWEAVE_VECTOR_BACKEND") == "sqlite_vec")
         rerank_local = hybrid and flag("MEMWEAVE_LOCAL_RERANK", "false")
@@ -319,6 +365,14 @@ class Settings:
             qdrant_collection=lookup("QDRANT_COLLECTION", "memweave_memories"),
             postgres_dsn=lookup("MEMWEAVE_POSTGRES_DSN"),
             postgres_schema=lookup("MEMWEAVE_POSTGRES_SCHEMA", "public"),
+            pg_pool_min=integer("PG_POOL_MIN", 1),
+            pg_pool_max=integer("PG_POOL_MAX", 8),
+            pg_pool_timeout=pool_timeout,
+            pgvector_dim=integer("PGVECTOR_DIM", 0),
+            max_body_bytes=integer("MAX_BODY_BYTES", 2_097_152),
+            rate_limit_rpm=integer("RATE_LIMIT_RPM", 0),
+            max_concurrent_requests=integer("MAX_CONCURRENT_REQUESTS", 0),
+            cors_origins=tuple(item.strip(" ") for item in origins.split(",")) if origins else (),
             vector_backend=lookup("MEMWEAVE_VECTOR_BACKEND", "qdrant"),
             max_tokens=int(lookup("MEMWEAVE_MAX_TOKENS", "16384")),
             output_tokens=int(lookup("MEMWEAVE_OUTPUT_TOKENS", "1024")),

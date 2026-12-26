@@ -165,3 +165,94 @@ jobs:
           assert code == 200 and "memweave_ready_status 1" in text and "memweave_info{" in text
           print("Docker non-root + /readyz + RBAC /metrics smoke passed!")
           PY
+
+  docker-compose-pg-smoke:
+    name: Docker Compose PG16 + Security Smoke
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise PostgreSQL and the public HTTP boundary
+        shell: bash
+        env:
+          MEMWEAVE_MODE: fake
+          MEMWEAVE_IMAGE: memweave:compose-smoke
+          MEMWEAVE_RATE_LIMIT_RPM: "5"
+          MEMWEAVE_MAX_BODY_BYTES: "65536"
+          MEMWEAVE_PORT: "18001"
+          COMPOSE_DISABLE_ENV_FILE: "1"
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          export MEMWEAVE_TOKENS_HOST_FILE="$tmp/tokens.json"
+          export MEMWEAVE_PG_PASSWORD="$(python3 -c 'import os; print(os.urandom(32).hex())')"
+          mkdir "$tmp/project"
+          git archive HEAD | tar -x -C "$tmp/project"
+          cd "$tmp/project"
+          export COMPOSE_PROJECT_NAME="mw-smoke-$RANDOM-$$"
+          cleanup() {
+            docker compose down -v --remove-orphans
+            cd /
+            rm -rf -- "$tmp"
+          }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          accounts = [{"id": name, "role": role, "tenants": ["*"], "token": os.urandom(24).hex()}
+                      for name, role in (("reader", "read"), ("writer", "write"), ("admin", "admin"))]
+          path = Path(os.environ["MEMWEAVE_TOKENS_HOST_FILE"])
+          path.write_text(json.dumps(accounts))
+          path.chmod(0o644)
+          PY
+          docker compose up -d --build --wait --wait-timeout 150
+          docker compose exec -T postgres pg_isready -U memweave -d memweave
+          docker compose exec -T postgres psql -U postgres -d memweave -Atc 'SHOW server_version' | grep '^16[.]'
+          docker compose exec -T postgres psql -U postgres -d memweave -Atc 'SELECT vector_dims(ARRAY[1]::vector)' | grep -x 1
+          test "$(docker compose exec -T memweave id -u)" = "10001"
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          tokens = {entry["id"]: entry["token"] for entry in json.loads(Path(os.environ["MEMWEAVE_TOKENS_HOST_FILE"]).read_text())}
+
+          def request(path, actor=None, data=None):
+              headers = {"Authorization": "Bearer " + tokens[actor]} if actor else {}
+              req = Request("http://127.0.0.1:18001" + path, data=data, headers=headers)
+              try:
+                  response = urlopen(req, timeout=5)
+              except HTTPError as exc:
+                  response = exc
+              with response:
+                  return response.status, response.headers, response.read().decode()
+
+          code, headers, body = request("/readyz")
+          info = json.loads(body)
+          assert code == 200 and info["backend"] == "postgres" and info["checks"]["database"] == "ok"
+          assert headers["X-Content-Type-Options"] == "nosniff" and headers["X-Frame-Options"] == "DENY"
+          code, headers, _ = request("/")
+          assert code == 200 and "default-src 'self'" in headers["Content-Security-Policy"]
+          assert request("/api/v1/chat/stream", "writer", b"x" * 65537)[0] == 413
+          assert request("/metrics")[0] == 401
+          assert request("/metrics", "reader")[0] == 403
+          for _ in range(8):
+              code, headers, _ = request("/api/v1/profiles", "writer")
+              if code == 429:
+                  assert int(headers["Retry-After"]) >= 1
+                  break
+              assert code == 200
+          else:
+              raise AssertionError("Rate limit missing")
+          code, _, metrics = request("/metrics", "admin")
+          assert code == 200
+          for reason in ("rate_limited", "body_too_large"):
+              label = 'memweave_auth_rejections_total{reason="' + reason + '"}'
+              assert re.search(re.escape(label) + r" [1-9][0-9]*$", metrics, re.M)
+          PY

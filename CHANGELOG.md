@@ -1,5 +1,25 @@
 # 更新记录
 
+## [0.17.0] - 2026-12-26
+
+- **生产级 PostgreSQL 基座与主服务 HTTP 安全闭环（Milestone 4 首站 · 方向 P）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/sqlite_store.py` 与全部既有测试零字节改动（连续 **13 个版本**零核心检索漂移）的前提下，补齐团队自托管生产部署的核心数据库与 HTTP 边界能力：
+  - **PostgreSQL 连接池、正式迁移表与无损 `pgvector` HNSW 索引（`src/memweave/storage/pg_pool.py`、`pg_store.py`、`schema_pg.sql`、`pyproject.toml`）**：
+    - `pyproject.toml` 的 `postgres` extra 升级为 `psycopg[binary,pool]>=3.2,<4`；`PGConnectionPool` 默认接入官方 `psycopg_pool.ConnectionPool`（实测稳定复用 `pg_backend_pid()`）并在缺少 `psycopg_pool` 的老环境自动无缝降级至内置零依赖有界线程安全连接池，支持 `MEMWEAVE_PG_POOL_MIN`（默认 `1`）、`MEMWEAVE_PG_POOL_MAX`（默认 `8`）、`MEMWEAVE_PG_POOL_TIMEOUT`（默认 `10.0` 秒）与优雅 `close()`；
+    - 新增正式版本化迁移表 `schema_migrations`（受 `schema/migrate` advisory lock 保护），兼容既有未建迁移表旧库按序幂等升级（登记 `v1`、`v2`），二次启动 O(1) 跳过 `_backfill_turns_fts` 反连接全表扫描；
+    - 保留 4 张向量表（`memory_vectors`、`turn_vectors`、`episode_vectors`、`session_scene_vectors`）无维度 `embedding vector` 列零破坏兼容，新增可选 `MEMWEAVE_PGVECTOR_DIM`（`1..2000`）自动维护表达式部分 HNSW 索引（`USING hnsw ((embedding::vector(D)) vector_cosine_ops) WHERE vector_dims(embedding) = D`）；命中索引维度时移除 `CASE WHEN` 阻断并按需启用 `pgvector >= 0.8` 事务级 `hnsw.iterative_scan = relaxed_order`（实测 `EXPLAIN` 命中 `Index Scan using turn_vectors_hnsw_d8`），未配置/维度不符/超 2000 维自动平滑回退精确扫描。
+  - **多副本 `ConsolidationWorker` 单活合并守卫（`src/memweave/worker/consolidation.py`、`pg_store.py`）**：PG 仓库提供 schema 级独立连接 `pg_try_advisory_lock` 领导者租约；仅持锁 Leader 副本执行启动 `recover_jobs()` 与后台自动合并，彻底杜绝多副本重启踩踏在线 `running` 任务；Leader 断开后 PostgreSQL 自动释放锁、Standby 备副本定时接管并先恢复再继续执行。
+  - **主服务 HTTP 安全加固与鉴权对齐（`src/memweave/api/http_security.py`、`api/app.py`、`sync_write.py`、`observability.py`）**：
+    - 默认全局输出安全响应头（`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`）与 `/`、`/studio/*` 严格 CSP；
+    - 新增默认开启的流式有界全局 Body 上限 `MEMWEAVE_MAX_BODY_BYTES`（默认 `2 MiB`，超限流式早拒 `413` + `body_too_large`）；在 `app.py` 引入按实际挂载登记的 `self_bounded_routes` 机制，确保本机 `local` 模式实际挂载的 3 个自带流式上限回环路由（`import_write` `4 MiB`/`409`、`sync_write` `LIMIT*4`/`409`、`studio_write` `MAX_BODY*2`/`413`）保留既有契约与合法 2～4 MiB 批量导入，未挂载态下仍 100% 受全局 `413` 拦死；
+    - 新增零破坏可配令牌桶限流 `MEMWEAVE_RATE_LIMIT_RPM`（默认 `0`，正数启用按 `principal.id` / IP 有界 LRU 分桶 `429` + `Retry-After`，豁免 `/healthz`/`/readyz`）、重接口并发上限 `MEMWEAVE_MAX_CONCURRENT_REQUESTS`（默认 `0`，覆盖 `/api/v1/chat/stream` 与 `/api/v1/context/compare`）与严格白名单 `MEMWEAVE_CORS_ORIGINS`（拒 `*`/路径，支持 `OPTIONS` 预检及 Bearer `/mcp` 协同）；Prometheus 扩展低基数拒绝原因 `rate_limited`、`concurrency_limited`、`body_too_large`；
+    - 修复 `GET /api/v1/eval/latest` 在启用鉴权时要求 `"*"` 租户（单租户只读 Token 返 `403` + `tenant_denied`）；对齐 `sync_write.receive()` 与 `import_write.receive()` 的 `legacy_api_key` 主体校验。
+  - **PG 探活升级、生产编排与 CI 全栈冒烟（`doctor.py`、`__main__.py`、`observability.py`、`docker-compose.yml`、`.github/workflows/ci.yml`）**：
+    - `probe_database` 对 PG 同样验证核心表 `SELECT 1 FROM turns LIMIT 1`（缺表时 `/readyz` 诚实返 `503`）；
+    - `memweave doctor` 默认 100% 维持离线零外联与零驱动导入，新增显式 `--probe-db`（3 秒超时、只读事务探测连通性、`pgvector` 版本、`schema_version` 与核心表计数，常量错误码零 DSN/口令回显）；
+    - `docker-compose.yml` 与 `deploy/.env.docker.example` 补充生产安全与 PG 连接池调优参数；`.github/workflows/ci.yml` 新增真实 PG16 + `pgvector` + non-root `memweave` 的 `docker-compose-pg-smoke` 全栈冒烟任务（实测 `/readyz`、安全头/CSP、`413`、`429` + `Retry-After` 与 RBAC `/metrics`）；
+    - `MANIFEST.in` 增至 130 行（`sdist`/`wheel` 双构件各 131 成员）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 55 项；`.github/workflows/sync-check.yml` 同步指向 `v0.17.0`。
+- **验收口径**：M1 `retry-2` 四道强制探针全绿（Probe 1–3：`79`/`86`/`277` + Probe 4 `13/13`，默认 18 标签原字节一致、`--details` `55/55`、`sdist`/`wheel` 各 131 成员）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,357/2,357`，基础环境 `2,338/2,357`（19 项均为可选依赖既有名单，0 新增跳过）；`889/889` 项保护资产（含 `core/**` 47 份与 `sqlite_store.py`）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致，安全首扫与仓外解压二扫均为 `0/0/0/0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.16.0] - 2026-12-26
 
 - **PR / CI 自动决策失鲜守门与官方 GitHub Action（方向 M · Milestone 3 圆满收官）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`sync_ledger.py`、`sync_files.py`、`sync_write.py`、`git_probe.py`、`api/**`、`web/**`、既有 4 份 workflow 与全部 20 张既有截图零字节改动前提下，补齐纯只读、零数据库的 PR/CI 决策失鲜守门 CLI 与官方双形态 GitHub Action：

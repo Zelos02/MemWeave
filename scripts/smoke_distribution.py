@@ -290,6 +290,21 @@ def smoke(version, work, *, detailed=False):
         yield from mcp_extensions(work, scripts, hello)
         yield from import_examples(work, scripts)
         yield from sync_check_examples(work, scripts)
+        yield check(b"--probe-db" in run("memweave", "doctor", "--help")
+                    and guarded == diagnosis and "probe" not in guarded["storage"], "doctor --probe-db help")
+
+        from fastapi.testclient import TestClient
+        from memweave.api.app import create_app
+        from memweave.config import Settings
+
+        config = Settings(mode="local", sqlite_path=work / "security.sqlite3", max_body_bytes=65536)
+        with TestClient(create_app(config, start_worker=False)) as http:
+            page = http.get("/")
+            oversized = http.post("/api/v1/memories/search", content=b"x" * 65537)
+            yield check(page.status_code == 200 and page.headers["X-Content-Type-Options"] == "nosniff"
+                        and page.headers["X-Frame-Options"] == "DENY"
+                        and "default-src 'self'" in page.headers["Content-Security-Policy"]
+                        and oversized.status_code == 413, "HTTP security headers & body limit")
 
 
 def import_examples(work, scripts):

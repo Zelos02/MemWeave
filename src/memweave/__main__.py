@@ -61,10 +61,11 @@ def main():
     commands.add_parser("import", help="Preview and import local ADR, Markdown or JSONL files")
     cli_model.register(commands)
     cli_studio.register(commands)
-    doctor = commands.add_parser("doctor", help="Inspect local settings without starting services")
+    doctor = commands.add_parser("doctor", allow_abbrev=False, help="Inspect local settings without starting services")
     doctor.add_argument("--json", action="store_true", dest="as_json")
     doctor.add_argument("--env-file", type=Path)
     doctor.add_argument("--db-path", type=Path)
+    doctor.add_argument("--probe-db", action="store_true", help="Probe the configured PostgreSQL database read-only")
     init = commands.add_parser("init", allow_abbrev=False, help="Preview or add project MCP registrations")
     init.add_argument("directory", nargs="?", default=".")
     setup = commands.add_parser("setup", allow_abbrev=False, help="Connect a project and test local MCP startup")
@@ -117,7 +118,7 @@ def main():
     if args.command == "doctor":
         from .doctor import diagnose
 
-        return diagnose(args.env_file, args.db_path, as_json=args.as_json)
+        return diagnose(args.env_file, args.db_path, as_json=args.as_json, probe_db=args.probe_db)
     uvicorn.run("memweave.api.app:app", host=args.host, port=args.port, workers=1)
 
 
