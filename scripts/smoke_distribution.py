@@ -289,6 +289,7 @@ def smoke(version, work, *, detailed=False):
                     "studio multi-project read-only")
         yield from mcp_extensions(work, scripts, hello)
         yield from import_examples(work, scripts)
+        yield from sync_check_examples(work, scripts)
 
 
 def import_examples(work, scripts):
@@ -320,6 +321,46 @@ def import_examples(work, scripts):
     yield check(first["status"] == "imported" and first["counts"]["written"] == 1
                 and again["status"] == "unchanged" and again["counts"]["written"] == 0
                 and export["slots"]["added"] == ["adr.001-engine"], "import --apply idempotent & sync parity")
+
+
+def sync_check_examples(work, scripts):
+    exe = scripts / ("memweave.exe" if os.name == "nt" else "memweave")
+    env = dict(os.environ, MEMWEAVE_PROJECT_HOME=str(work / "manual-runtime"))
+    empty = work / "without-ledger"
+    empty.mkdir()
+
+    def inventory():
+        return {p: (p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).digest() if p.is_file() else None)
+                for p in work.rglob("*")}
+
+    def verify(root, expected, *args):
+        before = inventory()
+        proc = subprocess.run([exe, "sync", "check", *args], cwd=root, env=env, capture_output=True, timeout=90)
+        check(proc.returncode == expected and not proc.stderr and inventory() == before, "read-only sync check")
+        return proc.stdout
+
+    help_text = verify(empty, 0, "--help")
+    denied = verify(empty, 2)
+    allowed = json.loads(verify(empty, 0, "--allow-missing", "--format", "json"))
+    yield check(b"--fail-on" in help_text and b"--format" in help_text and b"missing_ledger" in denied
+                and allowed["status"] == "missing_allowed" and not allowed["lock_exists"],
+                "sync check --help & lockfile guard")
+
+    # Export the anchored ADR from the import smoke once, before the read-only checks.
+    project = work / "manual"
+    export = subprocess.check_output([exe, "sync", "export", "--apply", "--json"], cwd=project, env=env, timeout=90)
+    check(json.loads(export)["status"] == "exported", "fixture export")
+    args = ("--changed-file", "001-engine.md", "--format")
+    report = json.loads(verify(project, 1, *args, "json"))
+    summary = verify(project, 1, *args, "markdown")
+    sarif = json.loads(verify(project, 1, *args, "sarif"))
+    result, = sarif["runs"][0]["results"]
+    yield check(report["findings"][0]["verification"] == "NEEDS_REVERIFY"
+                and report["findings"][0]["reasons"] == ["path_changed:001-engine.md"]
+                and b"adr.001-engine" in summary and b"<" not in summary and b">" not in summary
+                and sarif["version"] == "2.1.0" and result["ruleId"] == "memweave/needs-reverify"
+                and result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "001-engine.md",
+                "sync check PR diff & SARIF")
 
 
 def mcp_extensions(work, scripts, hello):

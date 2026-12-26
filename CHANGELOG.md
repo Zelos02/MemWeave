@@ -1,5 +1,14 @@
 # 更新记录
 
+## [0.16.0] - 2026-12-26
+
+- **PR / CI 自动决策失鲜守门与官方 GitHub Action（方向 M · Milestone 3 圆满收官）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`sync_ledger.py`、`sync_files.py`、`sync_write.py`、`git_probe.py`、`api/**`、`web/**`、既有 4 份 workflow 与全部 20 张既有截图零字节改动前提下，补齐纯只读、零数据库的 PR/CI 决策失鲜守门 CLI 与官方双形态 GitHub Action：
+  - **三源协同零数据库失鲜检查引擎（`src/memweave/sync_check.py`、`memweave sync check`）**：复用 `sync_ledger.parse()` 与 `sync_files.read()` 强校验 `.memweave/decisions.lock.json` 的 schema、槽位排序、digest、路径锚点安全与零密钥/零私网/零宿主路径泄露；支持三种变更核验源——`--base [--head]` 安全只读三点 merge-base PR diff（无论锚点是否带 `commit_sha` 均精准检出 `NEEDS_REVERIFY` 与目标提交缺失文件 `file_missing:*`，严格防 `-` 选项注入与恶意 `filter.*`/`include.*` 配置）、默认工作区与 `commit_sha` 核验（浅克隆缺基提交诚实标 `UNKNOWN`）及 `--changed-file` / `--changed-files-file`（含 stdin `-`）显式清单注入；支持 `--fail-on none|stale|unknown`（默认 `stale` 返退出码 `1`，锁文件损坏/含密钥/路径越界恒返 `2`）、`--check-markdown`（核验 `.memweave/DECISIONS.md` 只读视图漂移）与 `--allow-missing`；
+  - **四种纯 stdout 零写盘报告格式**：`--format text|json|markdown|sarif`（默认 `text`，保留 `--json` 快捷参数），Python 进程全程 100% 物理零写盘、零敏感原文与宿主路径回显；`markdown` 严格防 HTML/Markdown 注入适配 `$GITHUB_STEP_SUMMARY` 与 PR 评论；`sarif` 零第三方依赖输出合法 **SARIF 2.1.0**（5 条规范规则，精准定位至受影响仓库相对路径第 1 行，可直接对接 GitHub Code Scanning）；
+  - **官方 GitHub Action 双交付（`action.yml` + `.github/workflows/sync-check.yml`）**：根目录 Composite Action（支持 `uses: Zelos02/MemWeave@v0.16.0`）与最小权限 `permissions: { contents: read }` Reusable Workflow（`workflow_call`，分离检出官方 `Zelos02/MemWeave@v0.16.0` 与被检项目 `project-src/` 并关闭凭据持久化，杜绝恶意 Fork PR 劫持本地 `action.yml`）；全员零 `${{ inputs.* }}` / `${{ github.event.* }}` 脚本注入、以 `--isolated --only-binary=:all:` 在 `sys.prefix` 外侧安装、自动写入 `$GITHUB_STEP_SUMMARY` 并暴露结构化 `outputs`（`status`/`exit-code`/`stale-count`/`unknown-count`/`ok-count`/`markdown-drift`/`sarif-file`/`json-file`）；
+  - **发行同步**：`MANIFEST.in` 增至 128 行（`sdist`/`wheel` 双构件各 129 成员，严禁混入 `action.yml` 与 `.github/`）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 53 项（新增 `sync check --help & lockfile guard` 与 `sync check PR diff & SARIF`）。
+- **验收口径**：M1 首次串行 0 retry 全通——Probe 1–3 `430/430`（`56`/`197`/`177`）+ Probe 4 全通（默认 18 标签原字节一致、`--details` `53/53`、`sdist`/`wheel` 各 129 成员）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,284/2,284`，基础环境 `2,265/2,284`（19 项均为可选依赖既有名单，0 新增跳过）；`803/803` 项保护资产（含 `core/**` 47 份与 `storage/**` 11 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,862` 字节）逐字节一致，安全首扫与解压二扫均为 `0/0/0/0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.15.5] - 2026-12-25
 
 - **既有知识预览导入器（方向 K · `memweave import`）**：在保持 `src/memweave/core/**`（47 份）、`src/memweave/storage/**`（11 份）、`src/memweave/web/**`（7 份）、`src/memweave/profiles/**`（5 份 JSON）、`integrations/**`、`deploy/**` 与全部 20 张既有截图零字节改动前提下，新增纯离线确定性冷启动导入链路（`src/memweave/import_parse.py`、`src/memweave/import_write.py`、`src/memweave/cli_import.py`）：

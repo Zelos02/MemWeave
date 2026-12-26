@@ -1,0 +1,173 @@
+name: MemWeave decision check
+"on":
+  workflow_call:
+    inputs:
+      fetch-depth:
+        description: Git history depth for the project (zero for complete history)
+        required: false
+        type: number
+        default: 0
+      project:
+        description: Repository root inside the workspace
+        required: false
+        type: string
+        default: "."
+      file:
+        description: Project-relative JSON ledger
+        required: false
+        type: string
+        default: ".memweave/decisions.lock.json"
+      base:
+        description: PR base ref or commit
+        required: false
+        type: string
+        default: ""
+      head:
+        description: PR target ref or commit
+        required: false
+        type: string
+        default: ""
+      changed-files-file:
+        description: Project-relative list of changed paths, one per line
+        required: false
+        type: string
+        default: ""
+      fail-on:
+        description: Blocking policy (none, stale or unknown)
+        required: false
+        type: string
+        default: "stale"
+      check-markdown:
+        description: Compare the generated Markdown view
+        required: false
+        type: boolean
+        default: false
+      allow-missing:
+        description: Allow an absent ledger
+        required: false
+        type: boolean
+        default: false
+      write-summary:
+        description: Append the report to the job summary
+        required: false
+        type: boolean
+        default: true
+      sarif-file:
+        description: Optional new workspace-relative SARIF report
+        required: false
+        type: string
+        default: ""
+      json-file:
+        description: Optional new workspace-relative JSON report
+        required: false
+        type: string
+        default: ""
+      python-version:
+        description: Python version for setup-python
+        required: false
+        type: string
+        default: "3.12"
+      memweave-version:
+        description: Exact release version of memweave-ai, or empty for latest
+        required: false
+        type: string
+        default: ""
+    outputs:
+      status:
+        description: Decision check status
+        value: ${{ jobs.sync-check.outputs.status }}
+      exit-code:
+        description: Original CLI exit code
+        value: ${{ jobs.sync-check.outputs.exit-code }}
+      stale-count:
+        description: Decisions requiring review
+        value: ${{ jobs.sync-check.outputs.stale-count }}
+      unknown-count:
+        description: Decisions with insufficient evidence
+        value: ${{ jobs.sync-check.outputs.unknown-count }}
+      ok-count:
+        description: Verified decisions
+        value: ${{ jobs.sync-check.outputs.ok-count }}
+      markdown-drift:
+        description: Whether the generated view is out of date
+        value: ${{ jobs.sync-check.outputs.markdown-drift }}
+      sarif-file:
+        description: Written SARIF path, if requested
+        value: ${{ jobs.sync-check.outputs.sarif-file }}
+      json-file:
+        description: Written JSON path, if requested
+        value: ${{ jobs.sync-check.outputs.json-file }}
+
+permissions:
+  contents: read
+
+jobs:
+  sync-check:
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.check.outputs.status }}
+      exit-code: ${{ steps.check.outputs.exit-code }}
+      stale-count: ${{ steps.check.outputs.stale-count }}
+      unknown-count: ${{ steps.check.outputs.unknown-count }}
+      ok-count: ${{ steps.check.outputs.ok-count }}
+      markdown-drift: ${{ steps.check.outputs.markdown-drift }}
+      sarif-file: ${{ steps.check.outputs.sarif-file }}
+      json-file: ${{ steps.check.outputs.json-file }}
+    steps:
+      # Never load the local action from the pull request's checkout.
+      - name: Check out the official MemWeave action
+        uses: actions/checkout@v6
+        with:
+          repository: Zelos02/MemWeave
+          ref: v0.16.0
+          persist-credentials: false
+      - name: Check out the calling project
+        uses: actions/checkout@v6
+        with:
+          path: project-src
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: ${{ inputs.fetch-depth }}
+          persist-credentials: false
+      - name: Select PR comparison
+        id: refs
+        shell: python -I -B -X utf8 {0}
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+          CHANGES: ${{ inputs.changed-files-file }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          import os
+          import unicodedata
+
+          env = os.environ
+          base, head = env.get("BASE", ""), env.get("HEAD", "")
+          if not env.get("CHANGES"):
+              base = base or env.get("PR_BASE", "")
+              head = head or (env.get("PR_HEAD", "") if base else "")
+          head = head or "HEAD"
+          for ref in (base, head):
+              if (len(ref.encode()) > 256 or ref.startswith("-") or ".." in ref
+                      or any(c.isspace() or unicodedata.category(c)[0] == "C" for c in ref)):
+                  raise SystemExit(2)
+          with open(env["GITHUB_OUTPUT"], "a", encoding="utf8", newline="\n") as stream:
+              print("base=" + base, file=stream)
+              print("head=" + head, file=stream)
+      - name: Check decisions
+        id: check
+        uses: ./
+        with:
+          project: project-src/${{ inputs.project }}
+          file: ${{ inputs.file }}
+          base: ${{ steps.refs.outputs.base }}
+          head: ${{ steps.refs.outputs.head }}
+          changed-files-file: ${{ inputs.changed-files-file }}
+          fail-on: ${{ inputs.fail-on }}
+          check-markdown: ${{ inputs.check-markdown }}
+          allow-missing: ${{ inputs.allow-missing }}
+          write-summary: ${{ inputs.write-summary }}
+          sarif-file: ${{ inputs.sarif-file }}
+          json-file: ${{ inputs.json-file }}
+          python-version: ${{ inputs.python-version }}
+          memweave-version: ${{ inputs.memweave-version }}

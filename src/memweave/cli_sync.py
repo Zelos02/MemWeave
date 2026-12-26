@@ -110,6 +110,43 @@ class _Parser(argparse.ArgumentParser):
         raise Invalid("invalid_arguments")
 
 
+_FORMATS = ("text", "json", "markdown", "sarif")
+
+
+def _check(parser, argv):
+    # Keep argument errors machine-readable without echoing any offending value.
+    from . import sync_check
+
+    fmt = "text"
+    for index, token in enumerate(argv):
+        value = argv[index + 1] if token == "--format" and index + 1 < len(argv) else token.removeprefix("--format=")
+        if token.partition("=")[0] == "--format" and value in _FORMATS:
+            fmt = value
+    if "--json" in argv:
+        fmt = "json"
+    context = {}
+    try:
+        args = parser.parse_args(argv)
+        explicit = bool(args.changed_file) or args.changed_files_file is not None
+        context = dict(mode="changed_files" if explicit else "pr_diff" if args.base is not None else "workspace",
+                       fail_on=args.fail_on, checked=args.check_markdown)
+        if ((args.as_json and args.format not in (None, "json"))
+                or (args.head is not None and (explicit or args.base is None))):
+            raise Invalid("invalid_arguments")
+        code, report = sync_check.check_project(
+            args.project, file=args.file, base=args.base, head="HEAD" if args.head is None else args.head,
+            changed_files=args.changed_file, changed_files_file=args.changed_files_file, fail_on=args.fail_on,
+            check_markdown=args.check_markdown, allow_missing=args.allow_missing,
+        )
+    except Invalid as exc:
+        code, report = 2, sync_check.error_report(exc.category, **context)
+        report["lock_exists"] = getattr(exc, "lock_exists", False)
+    except Exception:
+        code, report = 2, sync_check.error_report("invalid_or_unavailable", **context)
+    print(sync_check.output(report, fmt))
+    return code
+
+
 def main(argv):
     parser = _Parser(prog="memweave sync", allow_abbrev=False, description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -127,9 +164,23 @@ def main(argv):
         if action == "import":
             cmd.add_argument("--preset", choices=("", *project_modes.PRESETS), default="")
             cmd.add_argument("--strategy", choices=("fail", "keep-local", "prefer-git"), default="fail")
+    check = commands.add_parser("check", allow_abbrev=False, help="Verify the Git ledger without a database")
+    check.add_argument("--project", default=".", help="Local repository root")
+    check.add_argument("--file", default=LOCK, help="Project-relative JSON ledger")
+    check.add_argument("--base", help="Compare the PR head to its merge base with this ref")
+    check.add_argument("--head", help="Target commit for --base (default HEAD)")
+    check.add_argument("--changed-file", action="append", default=[], help="Changed relative path, repeatable")
+    check.add_argument("--changed-files-file", help="Project-relative path list, one per line, or - for stdin")
+    check.add_argument("--fail-on", choices=("none", "stale", "unknown"), default="stale")
+    check.add_argument("--check-markdown", action="store_true", help="Check the generated " + VIEW)
+    check.add_argument("--allow-missing", action="store_true", help="Allow an absent ledger")
+    check.add_argument("--format", choices=_FORMATS, help="Report format (default text)")
+    check.add_argument("--json", action="store_true", dest="as_json", help="Shortcut for --format json")
     if not argv:
         parser.print_help()
         return 0
+    if argv[0] == "check":
+        return _check(parser, argv)
     try:
         code, result = _run(parser.parse_args(argv))
     except Invalid as exc:

@@ -1,0 +1,260 @@
+name: MemWeave decision check
+description: Check a project ledger for stale decisions without a database or model calls
+inputs:
+  project:
+    description: Repository root inside the workspace
+    required: false
+    default: "."
+  file:
+    description: Project-relative JSON ledger
+    required: false
+    default: ".memweave/decisions.lock.json"
+  base:
+    description: PR base ref or commit
+    required: false
+    default: ""
+  head:
+    description: PR target ref or commit
+    required: false
+    default: "HEAD"
+  changed-files-file:
+    description: Project-relative list of changed paths, one per line
+    required: false
+    default: ""
+  fail-on:
+    description: Blocking policy (none, stale or unknown)
+    required: false
+    default: "stale"
+  check-markdown:
+    description: Compare the generated Markdown view
+    required: false
+    default: "false"
+  allow-missing:
+    description: Allow an absent ledger
+    required: false
+    default: "false"
+  write-summary:
+    description: Append the report to the job summary
+    required: false
+    default: "true"
+  sarif-file:
+    description: Optional new workspace-relative SARIF report
+    required: false
+    default: ""
+  json-file:
+    description: Optional new workspace-relative JSON report
+    required: false
+    default: ""
+  python-version:
+    description: Python version for setup-python
+    required: false
+    default: "3.12"
+  memweave-version:
+    description: Exact release version of memweave-ai, or empty for latest
+    required: false
+    default: ""
+  package-spec:
+    description: Use memweave-ai or an explicitly trusted local source directory or wheel
+    required: false
+    default: "memweave-ai"
+  install-package:
+    description: Set up Python and install the package before running
+    required: false
+    default: "true"
+outputs:
+  status:
+    description: Decision check status
+    value: ${{ steps.check.outputs.status }}
+  exit-code:
+    description: Original CLI exit code
+    value: ${{ steps.check.outputs.exit-code }}
+  stale-count:
+    description: Decisions requiring review
+    value: ${{ steps.check.outputs.stale-count }}
+  unknown-count:
+    description: Decisions with insufficient evidence
+    value: ${{ steps.check.outputs.unknown-count }}
+  ok-count:
+    description: Verified decisions
+    value: ${{ steps.check.outputs.ok-count }}
+  markdown-drift:
+    description: Whether the generated view is out of date
+    value: ${{ steps.check.outputs.markdown-drift }}
+  sarif-file:
+    description: Written SARIF path, if requested
+    value: ${{ steps.check.outputs.sarif-file }}
+  json-file:
+    description: Written JSON path, if requested
+    value: ${{ steps.check.outputs.json-file }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      if: inputs.install-package == 'true'
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Check decisions and publish local reports
+      id: check
+      shell: python -I -B -X utf8 {0}
+      env:
+        MW_PROJECT: ${{ inputs.project }}
+        MW_FILE: ${{ inputs.file }}
+        MW_BASE: ${{ inputs.base }}
+        MW_HEAD: ${{ inputs.head }}
+        MW_CHANGED_FILES_FILE: ${{ inputs.changed-files-file }}
+        MW_FAIL_ON: ${{ inputs.fail-on }}
+        MW_CHECK_MARKDOWN: ${{ inputs.check-markdown }}
+        MW_ALLOW_MISSING: ${{ inputs.allow-missing }}
+        MW_WRITE_SUMMARY: ${{ inputs.write-summary }}
+        MW_SARIF_FILE: ${{ inputs.sarif-file }}
+        MW_JSON_FILE: ${{ inputs.json-file }}
+        MW_PYTHON_VERSION: ${{ inputs.python-version }}
+        MW_MEMWEAVE_VERSION: ${{ inputs.memweave-version }}
+        MW_PACKAGE_SPEC: ${{ inputs.package-spec }}
+        MW_INSTALL_PACKAGE: ${{ inputs.install-package }}
+      run: |
+        import json
+        import os
+        from pathlib import Path
+        import re
+        import stat
+        import subprocess
+        import sys
+
+        env = os.environ
+        workspace = Path(env.get("GITHUB_WORKSPACE") or os.getcwd()).resolve(strict=True)
+        python = [sys.executable, "-I", "-B", "-X", "utf8"]
+
+
+        def flag(name):
+            return {"true": True, "false": False}[env[name]]
+
+
+        def local(name, *, output=False):
+            # No alternate streams, links, devices, Git metadata or command-file delimiters.
+            if not name or len(name) > 1024 or name.startswith("/") or "\\" in name or ":" in name:
+                raise ValueError
+            path = workspace
+            for part in name.split("/"):
+                if part == "." and not output:
+                    continue
+                if (not part or part == ".." or part.endswith((" ", "."))
+                        or part.casefold().startswith((".git", ".env"))
+                        or re.match(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", part)
+                        or not part.isprintable() or len(part.encode()) > 220
+                        or (output and not re.fullmatch(r"[A-Za-z0-9_.-]+", part))):
+                    raise ValueError
+                path /= part
+                if os.path.lexists(path):
+                    info = path.lstat()
+                    if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 1024
+                            or not (stat.S_ISDIR(info.st_mode) or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1))):
+                        raise ValueError
+            if path.resolve() != path or (output and path.exists()):
+                raise ValueError
+            return path
+
+
+        def install():
+            package, version = env["MW_PACKAGE_SPEC"], env.get("MW_MEMWEAVE_VERSION", "")
+            options = []
+            if package == "memweave-ai":
+                if version:
+                    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+                        raise ValueError
+                    package += "==" + version
+                options = ["--only-binary=:all:"]
+            else:
+                if version or package.startswith("-"):
+                    raise ValueError
+                source = local(package)
+                if not (source.is_dir() or (source.is_file() and source.suffix == ".whl")):
+                    raise ValueError
+                package = str(source)
+                options = ["--no-index", "--no-deps", "--no-build-isolation"]
+            # Resolve the public distribution outside the potentially hostile checkout.
+            subprocess.run([*python, "-m", "pip", "--isolated", "install", "--no-input",
+                            "--disable-pip-version-check", *options, package],
+                           stdin=subprocess.DEVNULL, cwd=sys.prefix, check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+        def run():
+            project = local(env["MW_PROJECT"])
+            if not project.is_dir():
+                raise ValueError
+            files = {key: env.get("MW_" + key.upper() + "_FILE", "") for key in ("json", "sarif")}
+            destinations = [local(name, output=True) for name in files.values() if name]
+            if len(set(destinations)) != len(destinations):
+                raise ValueError
+            summary = env.get("GITHUB_STEP_SUMMARY") if flag("MW_WRITE_SUMMARY") else None
+            args = [*python, "-m", "memweave", "sync", "check", "--project=" + str(project),
+                    "--file=" + env["MW_FILE"], "--fail-on=" + env["MW_FAIL_ON"]]
+            base, head, changes = env.get("MW_BASE", ""), env["MW_HEAD"], env.get("MW_CHANGED_FILES_FILE", "")
+            if base:
+                args.extend(("--base=" + base, "--head=" + head))
+            elif head != "HEAD":
+                raise ValueError
+            if changes:
+                if changes == "-":
+                    raise ValueError
+                args.append("--changed-files-file=" + changes)
+            for switch in ("check-markdown", "allow-missing"):
+                if flag("MW_" + switch.upper().replace("-", "_")):
+                    args.append("--" + switch)
+            if flag("MW_INSTALL_PACKAGE"):
+                install()
+
+            def invoke(fmt):
+                proc = subprocess.run([*args, "--format", fmt], cwd=workspace, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+                if proc.returncode not in (0, 1, 2):
+                    raise ValueError
+                return proc.returncode, proc.stdout.decode("utf8")
+
+            code, raw = invoke("json")
+            report = json.loads(raw)
+            status = report["status"]
+            if status not in ("ok", "unknown", "drift", "stale", "missing_allowed", "error"):
+                raise ValueError
+            if type(report["markdown_drift"]) is not bool:
+                raise ValueError
+            outputs = {"status": status, "exit-code": str(code), "markdown-drift": str(report["markdown_drift"]).lower()}
+            for key in ("ok", "stale", "unknown"):
+                count = report["counts"][key]
+                if type(count) is not int or count < 0:
+                    raise ValueError
+                outputs[key + "-count"] = str(count)
+
+            def additional(fmt):
+                result, body = invoke(fmt)
+                if result != code:
+                    raise ValueError
+                return body
+
+            if summary:
+                body = additional("markdown")
+                with open(summary, "a", encoding="utf8", newline="") as stream:
+                    stream.write(body)
+            for fmt, name in files.items():
+                if name:
+                    content = raw if fmt == "json" else additional(fmt)
+                    local(name, output=True).parent.mkdir(exist_ok=True, parents=True)
+                    with local(name, output=True).open("x", encoding="utf8", newline="") as stream:
+                        stream.write(content)
+                outputs[fmt + "-file"] = name
+            return code, outputs
+
+
+        try:
+            code, outputs = run()
+        except Exception:
+            print("MemWeave check could not validate the inputs, installation or report.")
+            code = 2
+            outputs = {"status": "error", "exit-code": "2", "stale-count": "0", "unknown-count": "0",
+                       "ok-count": "0", "markdown-drift": "false", "sarif-file": "", "json-file": ""}
+        with open(env["GITHUB_OUTPUT"], "a", encoding="utf8", newline="\n") as stream:
+            for key, value in outputs.items():
+                print(key + "=" + value, file=stream)
+        print("MemWeave sync check", outputs["status"], "exit", code)
+        sys.exit(code)

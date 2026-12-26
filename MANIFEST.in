@@ -112,6 +112,7 @@ include src/memweave/storage/sqlite_store.py
 include src/memweave/storage/sqlite_vec_store.py
 include src/memweave/studio_readonly.py
 include src/memweave/studio_write.py
+include src/memweave/sync_check.py
 include src/memweave/sync_files.py
 include src/memweave/sync_ledger.py
 include src/memweave/sync_write.py
