@@ -299,6 +299,7 @@ jobs:
           tests/test_http_security.py
           tests/test_sdk_v018.py
           tests/test_optional_qdrant.py
+          tests/test_pg_ops_offline.py
 
   test-local-embed:
     name: Offline local vector contracts

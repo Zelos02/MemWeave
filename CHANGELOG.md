@@ -1,5 +1,25 @@
 # 更新记录
 
+## [0.19.0] - 2026-12-27
+
+- **PostgreSQL 16 生产运维闭环（Milestone 4 第三站 · 方向 B）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/**`（全部 13 份，含 `sqlite_store.py`、`pg_store.py`、`pg_pool.py`、`schema*.sql`）、既有 SQLite 运维模块（`lifecycle_ops.py`、`backup_ops.py`、`cli_lifecycle.py`、`cli_backup.py`）、`doctor.py`（`doctor --probe-db` 7 字段契约）与全部 152 份既有测试 100% 零字节改动（连续 **15 个版本**零核心检索漂移）的前提下，补齐 PostgreSQL 16 + `pgvector` 原生生产运维 CLI：
+  - **独立运维命名空间 `memweave pg <status|migrate|backup|restore|gc|redact>` 与安全连接边界（`src/memweave/cli_pg.py`、`src/memweave/pg_ops.py`、`src/memweave/__main__.py`）**：
+    - 凭证仅通过 `MEMWEAVE_POSTGRES_DSN` / `MEMWEAVE_POSTGRES_SCHEMA` / `MEMWEAVE_PGVECTOR_DIM` 或 `--env-file`（环境变量优先）读取，显式禁止命令行 `--dsn` 与 `--host`/`--port` 混用，防止口令或敏感匹配词进入进程列表或回显；所有错误输出固定安全常量诊断（退出码 `2`，零 DSN / 零敏感词 / 零堆栈回显）；
+    - **纵深防 `search_path` 滑落双防线**：所有目标 schema 访问先校验 `USAGE` 权限与 `current_schemas(false)` 首项绑定，全部 27 张表（含迁移 DDL、FTS 回填、HNSW 建索引、序列重置与 `VACUUM ANALYZE`）均采用经引用的显式双段限定关系名 `"schema"."table"`，彻底杜绝受限角色静默滑落到 `public`；
+    - **双重数据库锁硬守卫**：所有写运维（`migrate`/`restore`/`gc`/`redact` `--apply`）使用独立连接依次抢占 schema 维护锁与 `ConsolidationWorker` 领导者 advisory 租约（若在线 worker 活跃则拒绝写入），事务内采用 `LOCK TABLE ... IN ACCESS EXCLUSIVE MODE NOWAIT`，短暂禁启 append-only 触发器并后验触发器启用态与逐表行数；
+    - **`memweave pg status` 与 `memweave pg migrate`**：`status` 在 `REPEATABLE READ READ ONLY` 事务中零写入报告可达性、`pgvector` 版本、27 表完整性与行数、迁移差集、2 个 append-only 触发器状态、4 张向量表 HNSW 索引与 `MEMWEAVE_PGVECTOR_DIM` 对齐态、`consolidation_jobs` 四态计数与非阻塞 worker 租约活跃态；`migrate` 默认 `--dry-run`，`--apply` 幂等完成 schema 与 HNSW 初始化（适配独立 InitContainer / 发布前流水线）。
+  - **纯 `psycopg` 零外部依赖逻辑归档、离线验真与单事务恢复（`src/memweave/pg_backup_ops.py`）**：
+    - `memweave pg backup` 在单事务 `REPEATABLE READ READ ONLY` 中流式导出 27 张表（或 `--exclude-vectors` 23 张表，自动跳过 4 处 `GENERATED ALWAYS` 存储列并保留高精度 JSONB 数值与 UTC 时间戳），封装为严格 USTAR `.tar.gz`（原子发布、`0o600`、`manifest.json` 逐表 SHA-256 与可选 `--include-lock`），不依赖本机或容器安装 `pg_dump` / `pg_restore`；
+    - `memweave pg backup verify ARCHIVE` 完全离线零数据库连接（亦无需安装 `psycopg`），按 512 字节物理头白名单解析并拒绝 PAX 扩展头、路径穿越、symlink、重复 JSON 键、`NaN` 与任何内容/行数篡改；
+    - `memweave pg restore` 默认 `--dry-run` 只读预览；`--apply` 单事务完成拓扑导入（`OVERRIDING SYSTEM VALUE` 保留 3 条 `IDENTITY` 序列原值并精准 `setval` 重置确保续写无冲突）、自动重建 FTS 与 HNSW、`--replace-schema` 仅清空 MemWeave 已知表（`TRUNCATE ... RESTRICT` 完好保留同 schema 内非 MemWeave 自定义业务表），并支持 `--restore-lock`。
+  - **多租户 PG 生命周期回收与合规脱敏（`src/memweave/pg_lifecycle_ops.py`）**：
+    - `memweave pg gc` 支持 `--tenant` / `--user` / `--project-id` / `--task` / `--session` 五维隔离与完整传递闭包引用保护（与 SQLite `gc` 100% 语义对齐），默认 `--dry-run`；`--apply` 强制显式二选一 `--backup-out FILE` 或 `--no-backup`（绝不向 cwd 隐式写大文件），内建 `ctid + xmin` 快照防并发隐蔽漂移，支持事务外 `--vacuum`（`VACUUM ANALYZE`）；
+    - `memweave pg redact` 复用有界防 ReDoS 正则引擎与 JSON 键保护，覆盖 9 张可编辑表并按未限定作用域拦截 7 处不可编辑字段，默认 `--dry-run`、`--apply` 默认不建明文备份（仅显式 `--backup-out` 时生成），同步刷新 5 处 PG FTS 源列并显式删除 4 张向量表对应旧向量，支持 `--project` 只读检查 `.memweave/decisions.lock.json` 与隐藏敏感标签。
+  - **文档、CI 与发行同步（`.github/workflows/ci.yml`、`MANIFEST.in`、`scripts/smoke_distribution.py`、`deploy/OPERATIONS.md`）**：
+    - `test-windows` 追加 `tests/test_pg_ops_offline.py`，`test-postgres` 全量覆盖新增 PG16 运维与最小权限矩阵测试；
+    - `MANIFEST.in` 增至 135 行（`sdist`/`wheel` 双构件各 136 成员）；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 59 项（新增 `pg CLI help & DSN redaction` 与 `pg backup offline verify`）；`.github/workflows/sync-check.yml` 同步指向 `v0.19.0`。
+- **验收口径**：M1 `retry-2` 分支 A 全部四阶段正式验收一次全绿——仓外最终候选 `72/72`（含三组最小权限与防 `search_path` 滑落实证）、Probe 1–3 `439/439`（`91`/`96`/`252`）+ Probe 4 `13/13`（仓外 Python 3.12.15 无 `qdrant-client`/无 `psycopg` 离线实装与 `pip check`、默认 18 标签原字节一致、`--details` `59/59`、`sdist`/`wheel` 各 136 成员）；独立 Docker PG16 + `pgvector` 全量回归 **`2,447/2,447`**（0 跳过），`local-embed` 扩展 `2,320/2,447`（127 项未设 PG DSN 预期跳过），基础环境 `2,301/2,447`（146 项均为既有可选依赖与未设 PG DSN 预期跳过，三套参数化节点多重集严格一致）；`929/929` 项保护资产（含 `core/**` 47 份、`storage/**` 13 份与既有测试 152 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,858` 字节）逐字节一致，两轮四类安全扫描均为 `0/0/0/0`，临时目录与容器残留 `0 / 0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.18.0] - 2026-12-27
 
 - **表面层收敛、基础包瘦身、Python SDK 补齐与跨平台 CI（Milestone 4 次站 · 方向 S）**：在保持 `src/memweave/core/**`（全部 47 份）、`sqlite_store.py`、`pg_store.py`、`pg_pool.py` 与全部核心检索/存储契约零字节改动（连续 **14 个版本**零核心检索漂移）的前提下，完成依赖瘦身、开发者表面层统一与跨平台 CI 补齐：

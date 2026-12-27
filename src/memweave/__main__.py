@@ -8,6 +8,11 @@ import uvicorn
 
 
 def main():
+    if sys.argv[1:2] == ["pg"]:
+        from .cli_pg import main as postgres
+
+        return postgres(sys.argv[2:])
+
     if len(sys.argv) > 1 and sys.argv[1] in ("backup", "restore"):
         from .cli_backup import main as backup
 
@@ -21,8 +26,11 @@ def main():
         from .cli_projects import main as projects
         return projects(sys.argv[2:])
 
-    if (sys.argv[1:2] and sys.argv[1].startswith(("--host", "--port"))
-            and any(arg in ("gc", "redact", "import") for arg in sys.argv[2:])):
+    if sys.argv[1:2] and (
+        (sys.argv[1].startswith(("--host", "--port"))
+         and any(arg in ("gc", "redact", "import", "pg") for arg in sys.argv[2:]))
+        or (sys.argv[1].startswith("-") and "pg" in sys.argv[2:])
+    ):
         # argparse's unknown-argument diagnostic could print the supplied pattern.
         if "--json" in sys.argv:
             print('{"error": "Do not combine maintenance and server options"}')
@@ -51,6 +59,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")
+    commands.add_parser("pg", help="Inspect, migrate and maintain a PostgreSQL installation")
     commands.add_parser("backup", help="Back up or verify a SQLite archive")
     commands.add_parser("restore", help="Preview or restore a SQLite archive")
     commands.add_parser("gc", help="Preview or reclaim unreferenced SQLite history")
@@ -97,7 +106,7 @@ def main():
     decisions.add_argument("--verify", action="store_true")
     decisions.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args()
-    if args.command in {"hook", "sync", "import", "backup", "restore", "gc", "redact", "projects"}:
+    if args.command in {"pg", "hook", "sync", "import", "backup", "restore", "gc", "redact", "projects"}:
         parser.error(f"Use memweave {args.command} without server options")
     if args.command == "studio":
         return cli_studio.run(args)

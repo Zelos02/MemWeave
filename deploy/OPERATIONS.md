@@ -82,7 +82,7 @@ Redaction creates **no unmasked backup by default**. An explicit `--backup-out F
 
 The team ledger `.memweave/decisions.lock.json` is read-only. If `decisions_lock_warning` is true, rerun `memweave sync export`, inspect the resulting changes and Git history, and rotate exposed credentials. Direct database mode cannot check a project ledger.
 
-For PostgreSQL, use the database administrator's retention, audited maintenance and backup procedures. Review replicas, WAL archives and recovery snapshots independently. Neither command connects to PostgreSQL.
+For PostgreSQL, use the dedicated `memweave pg gc` and `memweave pg redact` commands below (or your database administrator's retention, audited maintenance and backup procedures). Review replicas, WAL archives and recovery snapshots independently. The top-level SQLite `memweave gc` and `memweave redact` commands never connect to PostgreSQL.
 
 ## PostgreSQL Pooling, HNSW Indexing & HTTP Security (`v0.17.0`)
 
@@ -91,3 +91,34 @@ For PostgreSQL, use the database administrator's retention, audited maintenance 
 - **Multi-replica consolidation safety**: When multiple replicas share one PostgreSQL schema, `ConsolidationWorker` acquires a schema-scoped PostgreSQL session advisory lock. Only the leader replica runs `recover_jobs()` and background consolidation; standbys poll and take over automatically if the leader disconnects.
 - **Read-only PG diagnostics**: `memweave doctor --json` remains strictly offline by default. Pass `memweave doctor --probe-db --json` to perform a 3-second read-only probe reporting reachability, `pgvector` version, `schema_version`, and core table counts without disclosing DSNs or credentials. `/readyz` checks `SELECT 1 FROM turns LIMIT 1` in the active schema and returns `503` if core tables are absent.
 - **HTTP boundary hardening**: Main-server responses emit `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and strict CSP on `/` and `/studio/*`. `/api/v1/*` enforces a streaming body cap via `MEMWEAVE_MAX_BODY_BYTES` (default `2097152` bytes, `413` on overflow; mounted local loopback maintenance routes retain their own streaming limits). Configure optional per-principal/per-IP token-bucket throttling with `MEMWEAVE_RATE_LIMIT_RPM` (default `0` in standalone mode, `120` in `docker-compose.yml`), heavy-endpoint concurrency caps with `MEMWEAVE_MAX_CONCURRENT_REQUESTS` (default `0`, `16` in Compose), and strict explicit CORS allowlists with `MEMWEAVE_CORS_ORIGINS` (no wildcards or paths). `GET /api/v1/eval/latest` requires a wildcard (`*`) tenant token when authentication is enabled.
+
+## PostgreSQL 16 Operations CLI (`v0.19.0`)
+
+Use the dedicated `memweave pg` namespace for schema inspection, standalone migrations, portable logical archives, tenant-scoped garbage collection, and compliance redaction on PostgreSQL 16 + `pgvector`. Connection settings come from `MEMWEAVE_POSTGRES_DSN`, `MEMWEAVE_POSTGRES_SCHEMA` (default `public`, overridable with `--schema NAME`), and `MEMWEAVE_PGVECTOR_DIM`, optionally loaded from `--env-file PATH` (environment variables take precedence). Command-line `--dsn` flags are intentionally rejected so credentials never enter shell history or process listings, and all error paths emit fixed safe diagnostics with zero DSN or pattern echo (exit code `2`).
+
+All queries and writes verify schema `USAGE` privileges and `current_schemas(false)` ordering and address every table with schema-qualified identifiers so a restricted role can never silently fall back to `public`. Mutating `--apply` commands acquire both a schema-scoped maintenance advisory lock and the `ConsolidationWorker` leader lease (refusing to proceed if a live worker holds the lease), lock target tables with `ACCESS EXCLUSIVE MODE NOWAIT`, briefly toggle append-only triggers inside the same transaction, and verify trigger state and row counts before committing.
+
+```sh
+# 1. Read-only health, migrations, trigger & HNSW inspection (zero writes)
+memweave pg status --json
+
+# 2. Standalone idempotent migration (preview by default; suitable for InitContainers)
+memweave pg migrate --dry-run --json
+memweave pg migrate --apply --pgvector-dim 384 --json
+
+# 3. Portable zero-binary logical backup, offline verification (no DB or psycopg needed) & restore
+memweave pg backup --output pg-nightly.tar.gz --include-lock --project . --json
+memweave pg backup verify pg-nightly.tar.gz --json
+memweave pg restore pg-nightly.tar.gz --schema staging --dry-run --json
+memweave pg restore pg-nightly.tar.gz --schema staging --apply --pgvector-dim 384 --json
+
+# 4. Multi-tenant provenance-safe GC (explicit --backup-out FILE or --no-backup required on --apply)
+memweave pg gc --older-than 90d --tenant team-a --task sprint-1 --json
+memweave pg gc --older-than 90d --tenant team-a --task sprint-1 --apply --backup-out pre-gc.tar.gz --vacuum --json
+
+# 5. Multi-tenant compliance redaction (no unmasked backup by default; updates FTS sources & clears vectors)
+memweave pg redact --tenant team-a --match-file - --json
+memweave pg redact --tenant team-a --match-file - --apply --vacuum --json
+```
+
+`memweave pg backup` exports all 27 MemWeave tables in one `REPEATABLE READ READ ONLY` transaction (or 23 tables with `--exclude-vectors`) into a strict USTAR `.tar.gz` with per-table SHA-256 digests and optional `decisions.lock.json`. `memweave pg restore --apply --replace-schema` truncates only known MemWeave tables (`RESTRICT`) and leaves non-MemWeave application tables in the same schema untouched, resets all three `IDENTITY` sequences (`turns.turn_seq`, `memory_audit_logs.event_seq`, `tool_results.result_seq`), and re-verifies append-only triggers. For very large databases or point-in-time recovery, continue pairing logical drills with `pg_dump -Fc` / physical PITR backups above.

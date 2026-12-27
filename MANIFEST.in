@@ -25,6 +25,7 @@ include src/memweave/cli_import.py
 include src/memweave/cli_init.py
 include src/memweave/cli_lifecycle.py
 include src/memweave/cli_model.py
+include src/memweave/cli_pg.py
 include src/memweave/cli_projects.py
 include src/memweave/cli_setup.py
 include src/memweave/cli_studio.py
@@ -91,6 +92,9 @@ include src/memweave/local_embed.py
 include src/memweave/local_rerank.py
 include src/memweave/model_download.py
 include src/memweave/observability.py
+include src/memweave/pg_backup_ops.py
+include src/memweave/pg_lifecycle_ops.py
+include src/memweave/pg_ops.py
 include src/memweave/profiles/__init__.py
 include src/memweave/profiles/academic.json
 include src/memweave/profiles/campus_service.json

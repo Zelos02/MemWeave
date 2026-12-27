@@ -339,6 +339,57 @@ def smoke(version, work, *, detailed=False):
                         and stored["memory"]["value"] == found[0]["value"] == 5000,
                         "Fake mode without qdrant-client")
 
+        yield from postgres_examples(work, version)
+
+
+def postgres_examples(work, version):
+    import io
+    import socket
+    import tarfile
+    from memweave.pg_backup_ops import COLUMNS
+
+    def invoke(*args, dsn="", status=0):
+        env = dict(os.environ, MEMWEAVE_POSTGRES_DSN=dsn)
+        process = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-m", "memweave", "pg", *args],
+                                 cwd=work, env=env, capture_output=True, timeout=30)
+        check(process.returncode == status and not process.stderr, "pg process")
+        return process.stdout
+
+    help_text = invoke("--help")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        marker = os.urandom(12).hex()
+        dsn = f"host=127.0.0.1 port={sock.getsockname()[1]} password={marker}"
+        error = invoke("status", "--json", dsn=dsn, status=2)
+    yield check(all(v in help_text for v in (b"status", b"migrate", b"backup", b"restore", b"gc", b"redact"))
+                and set(json.loads(error)) == {"error"} and marker.encode() not in error
+                and dsn.encode() not in error and b"127.0.0.1" not in error, "pg CLI help & DSN redaction")
+
+    stamp = "2026-01-01T00:00:00+00:00"
+    tables = dict.fromkeys(COLUMNS, b"")
+    tables["schema_migrations"] = b"".join(
+        json.dumps(dict(version=i, name="fixture", applied_at=stamp)).encode() + b"\n" for i in (1, 2))
+    manifest = dict(format_version=1, backend="postgres", memweave_version=version, created_at=stamp,
+                    schema_version=2, pgvector_version="0.8.0", includes_vectors=True, total_rows=2,
+                    has_decisions_lock=False, tables={
+                        name: dict(rows=raw.count(b"\n"), bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+                        for name, raw in tables.items()})
+    replies = []
+    for bad in (False, True):
+        path = work / ("bad.tar.gz" if bad else "good.tar.gz")
+        if bad:
+            tables["schema_migrations"] = tables["schema_migrations"].replace(b"fixture", b"altered")
+        with tarfile.open(path, "w:gz", format=tarfile.USTAR_FORMAT) as tar:
+            members = {"manifest.json": json.dumps(manifest).encode()}
+            members.update({f"tables/{k}.jsonl": v for k, v in tables.items()})
+            for name, raw in members.items():
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(raw), 0o600
+                tar.addfile(info, io.BytesIO(raw))
+        replies.append(json.loads(invoke("backup", "verify", str(path), "--json", status=2 if bad else 0)))
+    yield check(len(tables) == 27 and replies[0] == {"status": "verified", "manifest": manifest}
+                and set(replies[1]) == {"error"}, "pg backup offline verify")
+
 
 def import_examples(work, scripts):
     project = work / "manual"
