@@ -3,13 +3,16 @@
 import asyncio
 import json
 import ssl
+from asyncio import sleep as async_sleep
 from collections.abc import AsyncGenerator, Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing, closing
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any
+from time import sleep
+from typing import Any, NotRequired, TypedDict
 from urllib.parse import quote
 
 import httpx
@@ -23,6 +26,79 @@ ScopeInput = Scope | Mapping[str, Any]
 MemoryChange = MemoryWrite | Mapping[str, Any]
 ChatEvent = tuple[str, JSON]
 API = "/api/v1"
+
+
+class HealthStatus(TypedDict):
+    status: str
+
+
+class ReadinessStatus(HealthStatus):
+    backend: str
+    checks: JSON
+    latency_ms: float
+
+
+class RecallContextResult(TypedDict):
+    context_markdown: str
+    citations: NotRequired[list[JSON]]
+    turns: NotRequired[list[JSON]]
+    memories: NotRequired[list[JSON]]
+    task_state: NotRequired[JSON | None]
+
+
+class IngestEventResult(TypedDict):
+    memory: JSON
+    source_turn: JSON
+    audit: NotRequired[JSON]
+
+
+class TurnList(TypedDict):
+    turns: list[JSON]
+
+
+class SessionSummaryResult(TypedDict):
+    summary: JSON | None
+
+
+class StrategyComparison(TypedDict):
+    query: str
+    profile_id: str
+    memweave: JSON
+    recent_truncate: JSON
+
+
+class IndexResult(TypedDict):
+    indexed: int
+
+
+class TaskStateResult(TypedDict):
+    task_id: str
+    task_state: JSON | None
+    core_blocks: list[JSON]
+
+
+class MCPResourceList(TypedDict):
+    resources: list[JSON]
+    nextCursor: NotRequired[str]
+
+
+class MCPResourceTemplateList(TypedDict):
+    resourceTemplates: list[JSON]
+    nextCursor: NotRequired[str]
+
+
+class MCPResourceResult(TypedDict):
+    contents: list[JSON]
+
+
+class MCPPromptList(TypedDict):
+    prompts: list[JSON]
+    nextCursor: NotRequired[str]
+
+
+class MCPPromptResult(TypedDict):
+    messages: list[JSON]
+    description: NotRequired[str]
 
 
 class MemWeaveAPIError(Exception):
@@ -298,6 +374,133 @@ class _ChatAssembly:
         return self.reply
 
 
+_READ_PATHS = {f"{API}/memories/search", f"{API}/context/relations", f"{API}/context/compare"}
+_READ_RPC = {"resources/list", "resources/templates/list", "resources/read", "prompts/list", "prompts/get"}
+_READ_TOOLS = {
+    "memweave_recall_context", "memweave_get_entity_dossiers", "memweave_search_scenes",
+    "memweave_search_turns", "memweave_get_task_state", "memweave_search_memory",
+    "memweave_get_task_history", "memweave_get_source_turn", "memweave_analyze_context_relations",
+}
+_TRANSIENT = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+
+
+def _read_only(method: str, path: str, payload: JSON | None) -> bool:
+    if method == "GET":
+        return True
+    if method != "POST":
+        return False
+    if path in _READ_PATHS:
+        return True
+    if path != "/mcp" or not payload:
+        return False
+    rpc = payload["method"]
+    return rpc in _READ_RPC or (rpc == "tools/call" and payload["params"]["name"] in _READ_TOOLS)
+
+
+@dataclass(frozen=True)
+class _RetryPolicy:
+    retries: int
+    backoff: float
+
+    def __post_init__(self):
+        if type(self.retries) is not int or not 0 <= self.retries <= 5:
+            raise ValueError("max_retries must be an integer from 0 to 5")
+        if type(self.backoff) not in (int, float) or not 0 < self.backoff <= 10:
+            raise ValueError("retry_backoff must be positive and at most 10 seconds")
+
+    def delay(self, attempt: int, response: httpx.Response | None) -> float | None:
+        """Use bounded server guidance or exponential delay, starting at attempt zero."""
+        if response is not None:
+            if response.status_code not in (429, 502, 503, 504):
+                return None
+            value = response.headers.get("Retry-After", "").strip()
+            if response.status_code == 429 and value:
+                if value.isascii() and value.replace(".", "", 1).isdecimal():
+                    return min(5.0, float(value))
+                try:
+                    when = parsedate_to_datetime(value)
+                    return min(5.0, max(0.0, (when - datetime.now(UTC)).total_seconds()))
+                except (TypeError, ValueError, OverflowError, IndexError):
+                    pass
+        return min(5.0, self.backoff * 2 ** attempt)
+
+
+def _turn_search(scope, query, limit, query_mode, as_of, current_commit, changed_paths, file_hashes):
+    args = {**_scope(scope), "query": query, "limit": limit, "query_mode": query_mode}
+    if as_of is not None:
+        args["as_of"] = as_of.isoformat() if isinstance(as_of, datetime) else as_of
+    return args | _state_args(current_commit, changed_paths, file_hashes)
+
+
+def _context(scope, profile_id, enable_semantic_check, **fields):
+    body = {**_scope(scope), **_profile(profile_id), **fields}
+    if enable_semantic_check is not None:
+        body["enable_semantic_check"] = enable_semantic_check
+    return body
+
+
+def _local_app(sqlite_path, local_preset, local_hybrid_tail_backfill, default_scope):
+    from .api.app import create_app
+    from .config import Settings
+    from .project_runtime import local_path
+
+    sqlite_path = local_path(sqlite_path)
+    if sqlite_path.name.lower().startswith(".env"):
+        raise ValueError("Choose a dedicated SQLite database")
+    if local_preset not in {"", "local-fast", "local-hybrid"}:
+        raise ValueError("Embedded memory requires an offline preset")
+    overrides = {}
+    if local_hybrid_tail_backfill is not None:
+        if local_preset != "local-hybrid" or type(local_hybrid_tail_backfill) is not bool:
+            raise ValueError("Tail backfill requires local-hybrid and a boolean")
+        overrides["MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL"] = str(local_hybrid_tail_backfill)
+    scope = _scope(default_scope if default_scope is not None else
+                   dict(user_id="local-user", project_id="local", task_id="main",
+                        session_id="python", agent_id="python"))
+    config = Settings.from_mapping({
+        "MEMWEAVE_MODE": "local", "MEMWEAVE_SQLITE_PATH": str(sqlite_path),
+        "MEMWEAVE_LOCAL_PRESET": local_preset,
+        **overrides,
+        **{"MEMWEAVE_DEFAULT_" + k.upper(): v for k, v in scope.items()},
+    })
+    return create_app(config, start_worker=False), scope
+
+
+class _LocalTransport(httpx.ASGITransport):
+    """Own the local app on the caller's event loop, including lazy first use."""
+
+    def __init__(self, app):
+        super().__init__(app=app)
+        self._lock = asyncio.Lock()
+        self._lifespan = None
+        self._closed = False
+
+    async def start(self) -> None:
+        async with self._lock:
+            if self._closed:
+                raise RuntimeError("Local client is closed")
+            if self._lifespan is None:
+                context = self.app.router.lifespan_context(self.app)
+                await context.__aenter__()
+                self._lifespan = context
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        await self.start()
+        return await super().handle_async_request(request)
+
+    async def aclose(self) -> None:
+        async with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            context, self._lifespan = self._lifespan, None
+            try:
+                if context is not None:
+                    await context.__aexit__(None, None, None)
+            finally:
+                await super().aclose()
+
+
 class _SyncASGITransport(httpx.BaseTransport):
     """Run HTTPX's buffered in-process ASGI transport on a dedicated event loop."""
 
@@ -376,10 +579,11 @@ class MemWeaveClient:
     def __init__(
         self, base_url: str = DEFAULT_BASE_URL, *, api_key: str = "", timeout: float | httpx.Timeout = 60.0,
         transport: httpx.BaseTransport | httpx.ASGITransport | None = None, client: httpx.Client | None = None,
-        trust_env: bool = True,
+        trust_env: bool = True, max_retries: int = 0, retry_backoff: float = 0.2,
     ):
         if transport is not None and client is not None:
             raise ValueError("Provide transport or client, not both")
+        self._retry = _RetryPolicy(max_retries, retry_backoff)
         self._endpoint = _Endpoint(base_url, api_key, str(client.base_url) if client is not None else "")
         self._owns_client = client is None
         adapter = _SyncASGITransport(transport) if isinstance(transport, httpx.ASGITransport) else transport
@@ -403,30 +607,7 @@ class MemWeaveClient:
               local_hybrid_tail_backfill: bool | None = None,
               default_scope: ScopeInput | None = None) -> "MemWeaveClient":
         """Own a local ASGI lifespan. Use as a context manager or explicitly close."""
-        from .api.app import create_app
-        from .config import Settings
-        from .project_runtime import local_path
-
-        sqlite_path = local_path(sqlite_path)
-        if sqlite_path.name.lower().startswith(".env"):
-            raise ValueError("Choose a dedicated SQLite database")
-        if local_preset not in {"", "local-fast", "local-hybrid"}:
-            raise ValueError("Embedded memory requires an offline preset")
-        overrides = {}
-        if local_hybrid_tail_backfill is not None:
-            if local_preset != "local-hybrid" or type(local_hybrid_tail_backfill) is not bool:
-                raise ValueError("Tail backfill requires local-hybrid and a boolean")
-            overrides["MEMWEAVE_LOCAL_HYBRID_TAIL_BACKFILL"] = str(local_hybrid_tail_backfill)
-        scope = _scope(default_scope if default_scope is not None else
-                       dict(user_id="local-user", project_id="local", task_id="main",
-                            session_id="python", agent_id="python"))
-        config = Settings.from_mapping({
-            "MEMWEAVE_MODE": "local", "MEMWEAVE_SQLITE_PATH": str(sqlite_path),
-            "MEMWEAVE_LOCAL_PRESET": local_preset,
-            **overrides,
-            **{"MEMWEAVE_DEFAULT_" + k.upper(): v for k, v in scope.items()},
-        })
-        app = create_app(config, start_worker=False)
+        app, scope = _local_app(sqlite_path, local_preset, local_hybrid_tail_backfill, default_scope)
         adapter = _SyncASGITransport(httpx.ASGITransport(app=app))
         adapter.start(app)
         try:
@@ -447,12 +628,66 @@ class MemWeaveClient:
         if self._owns_client:
             self._client.close()
 
-    def _json(self, method, path, **kwargs) -> JSON:
-        response = self._client.request(method, self._endpoint.url(path),
-                                        headers=self._endpoint.request_headers("application/json"), **kwargs)
-        return _json_response(response)
+    def _request(self, method, path, *, accept="application/json", **kwargs) -> httpx.Response:
+        retries = self._retry.retries if _read_only(method, path, kwargs.get("json")) else 0
+        url = self._endpoint.url(path)
+        headers = self._endpoint.request_headers(accept)
+        attempt = 0
+        while True:
+            try:
+                response = self._client.request(method, url, headers=headers, **kwargs)
+            except _TRANSIENT:
+                if attempt >= retries:
+                    raise
+                delay = self._retry.delay(attempt, None)
+            else:
+                if attempt >= retries:
+                    return response
+                delay = self._retry.delay(attempt, response)
+                if delay is None:
+                    return response
+                response.close()
+            sleep(delay)
+            attempt += 1
 
-    def health(self) -> JSON:
+    def _json(self, method, path, **kwargs) -> JSON:
+        return _json_response(self._request(method, path, **kwargs))
+
+    def ready(self) -> ReadinessStatus:
+        return self._json("GET", "/readyz")
+
+    def list_turns(self, scope: ScopeInput, *, limit: int = 100) -> TurnList:
+        return self._json("GET", f"{API}/turns", params={**_scope(scope), "limit": limit})
+
+    def get_session_summary(self, scope: ScopeInput) -> SessionSummaryResult:
+        return self._json("GET", f"{API}/sessions/summary", params=_scope(scope))
+
+    def get_tool_result(self, scope: ScopeInput, result_id: str) -> JSON:
+        return self._json("GET", f"{API}/tool-results/{quote(result_id, safe='')}", params=_scope(scope))
+
+    def analyze_context_relations(
+        self, scope: ScopeInput, query: str = "", *, profile_id: str | None = None,
+        enable_semantic_check: bool | None = None, include_dossiers: bool = True,
+        include_scenes: bool = True, limit: int = 6,
+    ) -> JSON:
+        body = _context(scope, profile_id, enable_semantic_check, query=query, limit=limit,
+                        include_dossiers=include_dossiers, include_scenes=include_scenes)
+        return self._json("POST", f"{API}/context/relations", json=body)
+
+    def compare_strategies(
+        self, scope: ScopeInput, message: str, *, profile_id: str | None = None,
+        enable_semantic_check: bool | None = None,
+    ) -> StrategyComparison:
+        body = _context(scope, profile_id, enable_semantic_check, message=message)
+        return self._json("POST", f"{API}/context/compare", json=body)
+
+    def compact(self, scope: ScopeInput) -> SessionSummaryResult:
+        return self._json("POST", f"{API}/admin/compact", json=_scope(scope))
+
+    def rebuild_vector_index(self) -> IndexResult:
+        return self._json("POST", f"{API}/admin/rebuild-vector-index")
+
+    def health(self) -> HealthStatus:
         return self._json("GET", "/healthz")
 
     def profiles(self) -> JSON:
@@ -509,11 +744,43 @@ class MemWeaveClient:
     def consolidation_status(self) -> JSON:
         return self._json("GET", f"{API}/admin/consolidation-status")
 
+    def _rpc(self, envelope: JSON) -> JSON:
+        response = self._request(
+            "POST", "/mcp", accept="application/json, text/event-stream", json=envelope,
+        )
+        return _mcp_response(response, envelope["id"])
+
     def mcp_call(self, tool_name: str, arguments: Mapping[str, Any], *, request_id: str | int = 1) -> JSON:
-        response = self._client.post(self._endpoint.url("/mcp"),
-                                     headers=self._endpoint.request_headers("application/json, text/event-stream"),
-                                     json=_mcp_request(tool_name, arguments, request_id))
-        return _mcp_response(response, request_id)
+        return self._rpc(_mcp_request(tool_name, arguments, request_id))
+
+    def search_turns(
+        self, scope: ScopeInput, query: str, *, limit: int = 5, query_mode: QueryMode = "current",
+        as_of: datetime | str | None = None, current_commit: str | None = None,
+        changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None,
+    ) -> TurnList:
+        args = _turn_search(scope, query, limit, query_mode, as_of, current_commit, changed_paths, file_hashes)
+        return _mcp_structured(self.mcp_call("memweave_search_turns", args))
+
+    def get_task_state(self, scope: ScopeInput) -> TaskStateResult:
+        return _mcp_structured(self.mcp_call("memweave_get_task_state", _scope(scope)))
+
+    def list_resources(self) -> MCPResourceList:
+        return self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/list", "params": {}})
+
+    def list_resource_templates(self) -> MCPResourceTemplateList:
+        return self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/templates/list", "params": {}})
+
+    def read_resource(self, uri: str) -> MCPResourceResult:
+        return self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": uri}})
+
+    def list_prompts(self) -> MCPPromptList:
+        return self._rpc({"jsonrpc": "2.0", "id": 1, "method": "prompts/list", "params": {}})
+
+    def get_prompt(self, name: str, arguments: Mapping[str, Any] | None = None) -> MCPPromptResult:
+        params: JSON = {"name": name}
+        if arguments is not None:
+            params["arguments"] = dict(arguments)
+        return self._rpc({"jsonrpc": "2.0", "id": 1, "method": "prompts/get", "params": params})
 
     def recall_context(
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
@@ -521,7 +788,7 @@ class MemWeaveClient:
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
         current_commit: str | None = None, changed_paths: list[str] | None = None,
         file_hashes: dict[str, str | None] | None = None,
-    ) -> JSON:
+    ) -> RecallContextResult:
         return _mcp_structured(self.mcp_call(
             "memweave_recall_context",
             _recall_args(
@@ -548,7 +815,7 @@ class MemWeaveClient:
         expected_version: int = 0, profile_id: str | None = None,
         source_type: SourceType | None = None, external_event_id: str | None = None,
         event_time: str | datetime | None = None, code_anchors: JSON | list[JSON] | None = None,
-    ) -> JSON:
+    ) -> IngestEventResult:
         return _mcp_structured(self.mcp_call(
             "memweave_ingest_agent_event",
             _ingest_args(
@@ -564,14 +831,34 @@ class AsyncMemWeaveClient:
     def __init__(
         self, base_url: str = DEFAULT_BASE_URL, *, api_key: str = "", timeout: float | httpx.Timeout = 60.0,
         transport: httpx.AsyncBaseTransport | None = None, client: httpx.AsyncClient | None = None,
+        max_retries: int = 0, retry_backoff: float = 0.2,
     ):
         if transport is not None and client is not None:
             raise ValueError("Provide transport or client, not both")
+        self._retry = _RetryPolicy(max_retries, retry_backoff)
         self._endpoint = _Endpoint(base_url, api_key, str(client.base_url) if client is not None else "")
         self._owns_client = client is None
         self._client = client if client is not None else httpx.AsyncClient(timeout=timeout, transport=transport)
 
+        self._local = transport if isinstance(transport, _LocalTransport) else None
+
+    @classmethod
+    def local(cls, sqlite_path: str | Path, *, local_preset: str = "",
+              local_hybrid_tail_backfill: bool | None = None,
+              default_scope: ScopeInput | None = None) -> "AsyncMemWeaveClient":
+        """Start at context entry or first use. Close on the same event loop."""
+        app, scope = _local_app(sqlite_path, local_preset, local_hybrid_tail_backfill, default_scope)
+        client = cls("http://embedded", transport=_LocalTransport(app))
+        client.default_scope = scope
+        return client
+
     async def __aenter__(self) -> "AsyncMemWeaveClient":
+        if self._local is not None:
+            try:
+                await self._local.start()
+            except BaseException:
+                await self.aclose()
+                raise
         return self
 
     async def __aexit__(self, exc_type, exc, traceback) -> None:
@@ -581,10 +868,64 @@ class AsyncMemWeaveClient:
         if self._owns_client:
             await self._client.aclose()
 
+    async def _request(self, method, path, *, accept="application/json", **kwargs) -> httpx.Response:
+        retries = self._retry.retries if _read_only(method, path, kwargs.get("json")) else 0
+        url = self._endpoint.url(path)
+        headers = self._endpoint.request_headers(accept)
+        attempt = 0
+        while True:
+            try:
+                response = await self._client.request(method, url, headers=headers, **kwargs)
+            except _TRANSIENT:
+                if attempt >= retries:
+                    raise
+                delay = self._retry.delay(attempt, None)
+            else:
+                if attempt >= retries:
+                    return response
+                delay = self._retry.delay(attempt, response)
+                if delay is None:
+                    return response
+                await response.aclose()
+            await async_sleep(delay)
+            attempt += 1
+
     async def _json(self, method, path, **kwargs) -> JSON:
-        response = await self._client.request(method, self._endpoint.url(path),
-                                              headers=self._endpoint.request_headers("application/json"), **kwargs)
-        return _json_response(response)
+        return _json_response(await self._request(method, path, **kwargs))
+
+    async def ready(self) -> ReadinessStatus:
+        return await self._json("GET", "/readyz")
+
+    async def list_turns(self, scope: ScopeInput, *, limit: int = 100) -> TurnList:
+        return await self._json("GET", f"{API}/turns", params={**_scope(scope), "limit": limit})
+
+    async def get_session_summary(self, scope: ScopeInput) -> SessionSummaryResult:
+        return await self._json("GET", f"{API}/sessions/summary", params=_scope(scope))
+
+    async def get_tool_result(self, scope: ScopeInput, result_id: str) -> JSON:
+        return await self._json("GET", f"{API}/tool-results/{quote(result_id, safe='')}", params=_scope(scope))
+
+    async def analyze_context_relations(
+        self, scope: ScopeInput, query: str = "", *, profile_id: str | None = None,
+        enable_semantic_check: bool | None = None, include_dossiers: bool = True,
+        include_scenes: bool = True, limit: int = 6,
+    ) -> JSON:
+        body = _context(scope, profile_id, enable_semantic_check, query=query, limit=limit,
+                        include_dossiers=include_dossiers, include_scenes=include_scenes)
+        return await self._json("POST", f"{API}/context/relations", json=body)
+
+    async def compare_strategies(
+        self, scope: ScopeInput, message: str, *, profile_id: str | None = None,
+        enable_semantic_check: bool | None = None,
+    ) -> StrategyComparison:
+        body = _context(scope, profile_id, enable_semantic_check, message=message)
+        return await self._json("POST", f"{API}/context/compare", json=body)
+
+    async def compact(self, scope: ScopeInput) -> SessionSummaryResult:
+        return await self._json("POST", f"{API}/admin/compact", json=_scope(scope))
+
+    async def rebuild_vector_index(self) -> IndexResult:
+        return await self._json("POST", f"{API}/admin/rebuild-vector-index")
 
     async def chat_stream(self, scope: ScopeInput, message: str, *, strategy: ChatStrategy = "memweave",
                           profile_id: str | None = None) -> AsyncGenerator[ChatEvent, None]:
@@ -607,7 +948,7 @@ class AsyncMemWeaveClient:
                 assembly.add(event)
         return assembly.result()
 
-    async def health(self) -> JSON:
+    async def health(self) -> HealthStatus:
         return await self._json("GET", "/healthz")
 
     async def profiles(self) -> JSON:
@@ -643,11 +984,43 @@ class AsyncMemWeaveClient:
     async def consolidation_status(self) -> JSON:
         return await self._json("GET", f"{API}/admin/consolidation-status")
 
+    async def _rpc(self, envelope: JSON) -> JSON:
+        response = await self._request(
+            "POST", "/mcp", accept="application/json, text/event-stream", json=envelope,
+        )
+        return _mcp_response(response, envelope["id"])
+
     async def mcp_call(self, tool_name: str, arguments: Mapping[str, Any], *, request_id: str | int = 1) -> JSON:
-        response = await self._client.post(self._endpoint.url("/mcp"),
-                                           headers=self._endpoint.request_headers("application/json, text/event-stream"),
-                                           json=_mcp_request(tool_name, arguments, request_id))
-        return _mcp_response(response, request_id)
+        return await self._rpc(_mcp_request(tool_name, arguments, request_id))
+
+    async def search_turns(
+        self, scope: ScopeInput, query: str, *, limit: int = 5, query_mode: QueryMode = "current",
+        as_of: datetime | str | None = None, current_commit: str | None = None,
+        changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None,
+    ) -> TurnList:
+        args = _turn_search(scope, query, limit, query_mode, as_of, current_commit, changed_paths, file_hashes)
+        return _mcp_structured(await self.mcp_call("memweave_search_turns", args))
+
+    async def get_task_state(self, scope: ScopeInput) -> TaskStateResult:
+        return _mcp_structured(await self.mcp_call("memweave_get_task_state", _scope(scope)))
+
+    async def list_resources(self) -> MCPResourceList:
+        return await self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/list", "params": {}})
+
+    async def list_resource_templates(self) -> MCPResourceTemplateList:
+        return await self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/templates/list", "params": {}})
+
+    async def read_resource(self, uri: str) -> MCPResourceResult:
+        return await self._rpc({"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": uri}})
+
+    async def list_prompts(self) -> MCPPromptList:
+        return await self._rpc({"jsonrpc": "2.0", "id": 1, "method": "prompts/list", "params": {}})
+
+    async def get_prompt(self, name: str, arguments: Mapping[str, Any] | None = None) -> MCPPromptResult:
+        params: JSON = {"name": name}
+        if arguments is not None:
+            params["arguments"] = dict(arguments)
+        return await self._rpc({"jsonrpc": "2.0", "id": 1, "method": "prompts/get", "params": params})
 
     async def recall_context(
         self, scope: ScopeInput, query: str, *, query_mode: QueryMode | None = None,
@@ -655,7 +1028,7 @@ class AsyncMemWeaveClient:
         include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True,
         current_commit: str | None = None, changed_paths: list[str] | None = None,
         file_hashes: dict[str, str | None] | None = None,
-    ) -> JSON:
+    ) -> RecallContextResult:
         return _mcp_structured(await self.mcp_call(
             "memweave_recall_context",
             _recall_args(
@@ -682,7 +1055,7 @@ class AsyncMemWeaveClient:
         expected_version: int = 0, profile_id: str | None = None,
         source_type: SourceType | None = None, external_event_id: str | None = None,
         event_time: str | datetime | None = None, code_anchors: JSON | list[JSON] | None = None,
-    ) -> JSON:
+    ) -> IngestEventResult:
         return _mcp_structured(await self.mcp_call(
             "memweave_ingest_agent_event",
             _ingest_args(

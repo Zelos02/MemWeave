@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "memweave-ai"
-version = "0.17.0"
+version = "0.18.0"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Local-first memory for coding agent decisions and long conversations with source provenance on SQLite or PostgreSQL 16"
@@ -27,7 +27,6 @@ dependencies = [
     "portalocker>=2.7,<4",
     "pydantic>=2.9,<3",
     "python-dotenv>=1.0,<2",
-    "qdrant-client>=1.13,<2",
     "tiktoken>=0.9,<1",
     "uvicorn>=0.34,<1",
 ]
@@ -40,9 +39,10 @@ Changelog = "https://github.com/Zelos02/MemWeave/blob/main/CHANGELOG.md"
 Documentation = "https://github.com/Zelos02/MemWeave/blob/main/README_EN.md"
 
 [project.optional-dependencies]
+qdrant = ["qdrant-client>=1.13,<2"]
 sqlite-vec = ["sqlite-vec>=0.1.9,<0.2"]
 local-embed = ["sqlite-vec>=0.1.9,<0.2", "onnxruntime>=1.20,<2", "tokenizers>=0.21,<1", "numpy>=1.26,<3"]
-dev = ["pytest>=8.3,<10", "PyYAML>=6,<7", "packaging>=24.2", "setuptools>=77"]
+dev = ["pytest>=8.3,<10", "PyYAML>=6,<7", "packaging>=24.2", "setuptools>=77", "qdrant-client>=1.13,<2"]
 local-eval = ["torch>=2.8,<3", "transformers>=4.57,<5", "sentencepiece>=0.2,<1", "numpy>=1.26,<3"]
 postgres = ["psycopg[binary,pool]>=3.2,<4"]
 

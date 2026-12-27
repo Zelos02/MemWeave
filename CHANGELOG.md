@@ -1,5 +1,24 @@
 # 更新记录
 
+## [0.18.0] - 2026-12-27
+
+- **表面层收敛、基础包瘦身、Python SDK 补齐与跨平台 CI（Milestone 4 次站 · 方向 S）**：在保持 `src/memweave/core/**`（全部 47 份）、`sqlite_store.py`、`pg_store.py`、`pg_pool.py` 与全部核心检索/存储契约零字节改动（连续 **14 个版本**零核心检索漂移）的前提下，完成依赖瘦身、开发者表面层统一与跨平台 CI 补齐：
+  - **基础依赖瘦身：`qdrant-client` 迁为可选 extra + 零依赖内存向量回退（`pyproject.toml`、`src/memweave/storage/memory_vector_store.py`、`qdrant_store.py`、`config.py`、`api/app.py`）**：
+    - **升级迁移提示**：`qdrant-client>=1.13,<2` 从默认基础依赖移出至可选依赖 `memweave-ai[qdrant]`（并保留在 `dev` extra 中），默认安装不再拉取 `qdrant-client`、`grpcio`、`protobuf`、`h2` 等重型传递依赖；显式使用 `vector_backend="qdrant"` 搭配 `openai` 模式的部署请安装 `pip install "memweave-ai[qdrant]"`（缺包时立即给出明确安装提示）；
+    - 新增线程安全零依赖 `InMemoryVectorStore`（完整实现全部 22 项向量存储协议方法与防溢出余弦归一、作用域可见性过滤），`fake` 离线演示/测试模式在未安装 `qdrant-client` 时自动零感回退至 `InMemoryVectorStore`，`local` 模式与 `postgres` 模式全程零 Qdrant 依赖；`MANIFEST.in` 增至 131 行（`sdist`/`wheel` 双构件各 132 成员）。
+  - **Python 同步/异步 SDK 能力补齐与安全重试（`src/memweave/client.py`、`src/memweave/__init__.py`）**：
+    - `AsyncMemWeaveClient` 新增嵌入式 `.local(db_path)` 上下文管理器（对称覆盖 SQLite 连接生命周期、Windows 句柄释放与零残留异步任务）；
+    - `MemWeaveClient` 与 `AsyncMemWeaveClient` 同步补齐全部 15 个常用 REST 与 MCP 方法（含健康/就绪检查、原话检索、会话摘要、策略对比、工具调用、MCP Resources / Templates / Prompts 读写）并导出完整 `TypedDict` 返回结构；
+    - 新增可选 `max_retries`（默认 `0` 零破坏），开启后仅对幂等只读 GET 与只读 MCP 读操作在 `429`/`502`/`503`/`504` 及瞬时传输异常时执行有界退避重试（尊重 `Retry-After` 上限 5 秒），全部 8 类写操作严格永不自动重试。
+  - **`:8000` 主服务演示台纯内存 Bearer 认证与 4 份集成文档刷新（`src/memweave/web/index.html`、`studio.js`、`styles.css`、`integrations/{cursor,antigravity-plugin,claude-code,codex}/README.md`）**：
+    - 主服务 `:8000` 网页界面新增纯内存闭包 Bearer 令牌配置与清除交互（严格不写入 `localStorage`/`sessionStorage`/Cookie/URL），覆盖普通 `fetch` 与 SSE 流式双路径并处理 `401` 引导，保持零内联事件与严格 CSP；
+    - 全面刷新 Cursor、Antigravity、Claude Code 与 Codex 四份集成指南，对齐当前 `memweave init`/`setup`/`hook`/`sync` 入口，保留全部既有测试引用的脚本资产零破坏。
+  - **跨平台 CI 与六端版本一致性守卫（`.github/workflows/ci.yml`、`scripts/smoke_distribution.py`）**：
+    - `lint-and-metadata` 新增 3 份前端 JS 的 `node --check` 语法检查，并将版本一致性守卫扩至全部 6 处版本面（`pyproject.toml`、`memweave.__version__`、分发元数据、`plugin.json`、`index.html`、`studio.js`）；
+    - 新增 `test-windows`（`windows-latest` 离线契约回归）与 `test-local-embed`（真实 `onnxruntime` + `sqlite-vec` + `tokenizers` + `numpy` 零外联离线契约回归，断言零跳过），CI 矩阵扩至 7 项作业 / 9 个执行节点；
+    - `scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 57 项（新增 `Async SDK local & MCP resources` 与 `Fake mode without qdrant-client`）；`.github/workflows/sync-check.yml` 同步指向 `v0.18.0`。
+- **验收口径**：M1 `retry-5` 全部 16 个正式关口一次串行全绿——Probe 1–3 `296/296`（`18`/`173`/`105`）+ Probe 4 `13/13`（Python 3.12.15 仓外无 `qdrant-client` 真实离线实装 + `pip check`、`InMemoryVectorStore` 自动回退、9/9 `sys.path` 零越界、默认 18 标签原字节一致、`--details` `57/57`、`sdist`/`wheel` 各 132 成员）；扩展环境与 Docker PG16 + `pgvector` 全量回归各 `2,375/2,375`，基础环境 `2,356/2,375`（19 项均为可选依赖既有名单，0 新增跳过，三套参数化节点多重集严格一致）；`904/904` 项保护资产（含 `core/**` 47 份、`sqlite_store.py`、`pg_store.py`、`pg_pool.py`）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,858` 字节）逐字节一致，安全首扫与仓外解压二扫均为 `0/0/0/0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.17.0] - 2026-12-26
 
 - **生产级 PostgreSQL 基座与主服务 HTTP 安全闭环（Milestone 4 首站 · 方向 P）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/sqlite_store.py` 与全部既有测试零字节改动（连续 **13 个版本**零核心检索漂移）的前提下，补齐团队自托管生产部署的核心数据库与 HTTP 边界能力：

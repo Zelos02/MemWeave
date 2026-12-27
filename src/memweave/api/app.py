@@ -1,6 +1,7 @@
 """REST, SSE and Studio composition root."""
 
 import asyncio
+import importlib.util
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -422,7 +423,14 @@ def create_app(
             finally:
                 await asyncio.to_thread(repo.close)
             return
+        missing_qdrant = (
+            config.vector_backend == "qdrant" and importlib.util.find_spec("qdrant_client") is None
+        )
         if config.mode == "openai":
+            if missing_qdrant:
+                from memweave.storage.qdrant_store import MISSING_DRIVER
+
+                raise RuntimeError(MISSING_DRIVER)
             if llm is None:
                 config.chat.require("CHAT")
             if embedding is None:
@@ -459,6 +467,10 @@ def create_app(
 
                     vectors = await asyncio.to_thread(provider_index, config, vector_model)
                     service_class = SQLiteVecMemory
+                elif config.vector_backend == "memory" or (config.mode == "fake" and missing_qdrant):
+                    from memweave.storage.memory_vector_store import InMemoryVectorStore
+
+                    vectors = InMemoryVectorStore()
                 else:
                     from memweave.storage.qdrant_store import QdrantVectorStore
 

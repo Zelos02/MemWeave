@@ -103,6 +103,7 @@ include src/memweave/schemas.py
 include src/memweave/storage/__init__.py
 include src/memweave/storage/base.py
 include src/memweave/storage/lexical.py
+include src/memweave/storage/memory_vector_store.py
 include src/memweave/storage/observer.py
 include src/memweave/storage/pg_pool.py
 include src/memweave/storage/pg_store.py

@@ -247,8 +247,8 @@ class Settings:
         elif self.vector_backend == "sqlite_vec":
             if self.postgres_dsn:
                 raise ValueError("sqlite_vec requires SQLite storage. Remove MEMWEAVE_POSTGRES_DSN.")
-        elif self.vector_backend not in {"qdrant", "pgvector"} or (self.vector_backend == "pgvector" and not self.postgres_dsn):
-            raise ValueError("MEMWEAVE_VECTOR_BACKEND must be qdrant, sqlite_vec or pgvector. pgvector requires MEMWEAVE_POSTGRES_DSN")
+        elif self.vector_backend not in {"qdrant", "pgvector", "memory"} or (self.vector_backend == "pgvector" and not self.postgres_dsn):
+            raise ValueError("MEMWEAVE_VECTOR_BACKEND must be qdrant, memory, sqlite_vec or pgvector. pgvector requires MEMWEAVE_POSTGRES_DSN")
         if (self.vector_backend == "qdrant" and not self.postgres_dsn and not self.qdrant_url
                 and self.sqlite_path.resolve().is_relative_to(self.qdrant_path.resolve())):
             raise ValueError("SQLite must be outside the rebuildable Qdrant directory")

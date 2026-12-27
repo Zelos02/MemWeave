@@ -1,5 +1,6 @@
-import { createDashboard, providerUsageLabel } from "./dashboard.js?v=0.17.0";
+import { createDashboard, providerUsageLabel } from "./dashboard.js?v=0.18.0";
 
+let authToken = "";
 const API = "/api/v1";
 const PREFS_KEY = "memweave-studio-v0.1";
 const DEFAULT_SCOPE = { tenant_id: "default", user_id: "u1", project_id: "p1", task_id: "t1", session_id: "session-a" };
@@ -186,7 +187,73 @@ function detailText(detail, fallback) {
   return detail?.reason ?? detail?.message ?? fallback;
 }
 
+const authOpen = byId("auth-open");
+const authClear = byId("auth-clear");
+const authInput = byId("auth-token");
+const authDialog = byId("auth-dialog");
+
+function authHeaders(accept) {
+  const headers = { Accept: accept };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  return headers;
+}
+
+function resetAuth() {
+  authToken = "";
+  authInput.value = "";
+  authInput.setCustomValidity("");
+  authOpen.textContent = "Bearer 认证";
+  authClear.hidden = true;
+  delete authOpen.dataset.required;
+}
+
+authOpen.addEventListener("click", () => {
+  authInput.value = "";
+  authDialog.showModal();
+  authInput.focus();
+});
+authInput.addEventListener("input", () => authInput.setCustomValidity(""));
+authDialog.addEventListener("close", () => {
+  authInput.value = "";
+  authInput.setCustomValidity("");
+});
+byId("auth-cancel").addEventListener("click", () => authDialog.close());
+byId("auth-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!/^[A-Za-z0-9._~+/-]+=*$/.test(authInput.value.trim())) {
+    authInput.setCustomValidity("请输入不含空格或 Bearer 前缀的令牌。");
+    authInput.reportValidity();
+    return;
+  }
+  authToken = authInput.value.trim();
+  authInput.value = "";
+  authDialog.close();
+  authOpen.textContent = "更换令牌";
+  delete authOpen.dataset.required;
+  authClear.hidden = false;
+  // Refresh only the read views. Never resubmit a failed chat or edit.
+  const draft = controls.chatInput.value;
+  profiles.clear();
+  profilesLoading = true;
+  void loadProfiles();
+  void loadScope(scope, "已更新本页令牌，请手动重试之前的操作。");
+  controls.chatInput.value = draft;
+});
+authClear.addEventListener("click", () => {
+  resetAuth();
+  location.reload();
+});
+window.addEventListener("pagehide", resetAuth);
+
 async function readError(response) {
+  if (response.status === 401) {
+    authOpen.dataset.required = "true";
+    authOpen.textContent = "请填写令牌";
+    const error = new Error("需要认证（401）。请点击顶部按钮，输入有效的 Bearer 令牌。");
+    error.status = response.status;
+    showNotice(error.message, true);
+    return error;
+  }
   const body = await response.json().catch(() => null);
   const error = new Error(detailText(body?.detail, `请求失败（${response.status}）`));
   error.status = response.status;
@@ -194,7 +261,10 @@ async function readError(response) {
 }
 
 async function request(path, { method = "GET", body } = {}) {
-  const options = { method, cache: "no-store", headers: { Accept: "application/json" } };
+  const options = {
+    method, cache: "no-store", mode: "same-origin", redirect: "error",
+    headers: authHeaders("application/json"),
+  };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
@@ -942,7 +1012,8 @@ async function openSource(trigger) {
 async function streamChat(message, onEvent) {
   const response = await fetch(`${API}/chat/stream`, {
     method: "POST",
-    headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+    mode: "same-origin", redirect: "error", cache: "no-store",
+    headers: { ...authHeaders("text/event-stream"), "Content-Type": "application/json" },
     body: JSON.stringify({
       ...scope,
       message,

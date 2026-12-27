@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light">
   <title>MemWeave Studio</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/studio/styles.css?v=0.17.0">
-  <script type="module" src="/studio/studio.js?v=0.17.0&amp;rev=1"></script>
+  <link rel="stylesheet" href="/studio/styles.css?v=0.18.0">
+  <script type="module" src="/studio/studio.js?v=0.18.0&amp;rev=1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -15,14 +15,30 @@
       <div class="brand" aria-label="MemWeave Studio">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <h1>MemWeave <span>Studio</span></h1>
-        <span class="release">v0.17.0</span>
+        <span class="release">v0.18.0</span>
       </div>
+      <p class="workbench-note">演示与 API 调试台（Demo Workbench）<br>本地真库治理请用 <code>memweave studio</code></p>
       <div class="connection">
         <span id="connection-status" class="connection-status" role="status">正在连接</span>
+        <button id="auth-open" class="button button-secondary" type="button" aria-haspopup="dialog" aria-controls="auth-dialog">Bearer 认证</button>
+        <button id="auth-clear" class="button button-secondary" type="button" hidden>清除令牌</button>
         <button id="simulate-restart" class="button button-secondary" type="button" title="重新载入界面并从服务端读取已保存的记录">模拟重启</button>
       </div>
     </div>
   </header>
+
+  <dialog id="auth-dialog" aria-labelledby="auth-title">
+    <form id="auth-form" class="dialog-form" method="dialog" autocomplete="off">
+      <div class="dialog-header">
+        <h2 id="auth-title">Bearer 认证</h2>
+        <button id="auth-cancel" class="button button-secondary" type="button">取消</button>
+      </div>
+      <label for="auth-token">访问令牌</label>
+      <input id="auth-token" type="password" autocomplete="off" required spellcheck="false" aria-describedby="auth-help">
+      <p class="workbench-note" id="auth-help">只输入令牌，不含 Bearer 前缀。令牌仅在当前页面内存中使用，刷新或关闭页面即清除。</p>
+      <button class="button button-primary" type="submit">使用令牌</button>
+    </form>
+  </dialog>
 
   <main class="workspace">
     <div class="scope-bar">

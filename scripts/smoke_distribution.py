@@ -306,6 +306,39 @@ def smoke(version, work, *, detailed=False):
                         and "default-src 'self'" in page.headers["Content-Security-Policy"]
                         and oversized.status_code == 413, "HTTP security headers & body limit")
 
+        async def embedded_sdk():
+            async with memweave.AsyncMemWeaveClient.local(work / "async.sqlite3") as sdk:
+                target = sdk.default_scope
+                saved = await sdk.ingest_agent_event(
+                    target, "pearlmarker uses Jade.", memory_type="decision",
+                    slot_key="pearl_build", value="Jade", source_type="human_confirmed",
+                    external_event_id="pearl-jade",
+                )
+                hits = await sdk.search_turns(target, "pearlmarker")
+                return (len((await sdk.list_resources())["resources"]) == 4
+                        and len((await sdk.list_prompts())["prompts"]) == 3
+                        and saved["source_turn"]["turn_id"] in {t["turn_id"] for t in hits["turns"]})
+
+        yield check(asyncio.run(embedded_sdk()), "Async SDK local & MCP resources")
+
+        from importlib.util import find_spec
+        from memweave.storage.memory_vector_store import InMemoryVectorStore
+
+        if find_spec("qdrant_client") is not None:
+            raise RuntimeError("Run detailed distribution checks in a base installation without qdrant-client")
+        config = Settings(mode="fake", sqlite_path=work / "fake.sqlite3", auto_consolidate=False)
+        app = create_app(config, start_worker=False)
+        with TestClient(app), memweave.MemWeaveClient(transport=httpx.ASGITransport(app=app)) as sdk:
+            response = sdk.chat(scope, "项目预算定为5000元。")
+            stored = sdk.update_task_state(
+                scope, "budget", 5000, expected_version=0,
+                source_turn_id=response.user_turn["turn_id"], source_turn_seq=response.user_turn["turn_seq"],
+            )
+            found = sdk.search_memories(scope, "预算", slot_key="budget")["memories"]
+            yield check(isinstance(app.state.memory.vectors, InMemoryVectorStore) and response.text
+                        and stored["memory"]["value"] == found[0]["value"] == 5000,
+                        "Fake mode without qdrant-client")
+
 
 def import_examples(work, scripts):
     project = work / "manual"

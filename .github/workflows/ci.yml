@@ -29,6 +29,11 @@ jobs:
         run: python -m compileall -q src tests integrations
       - name: Ruff fatal error check
         run: ruff check --select E9,F63,F7,F82 src tests integrations
+      - name: Check web JavaScript syntax
+        run: |
+          node --check src/memweave/web/studio.js
+          node --check src/memweave/web/dashboard.js
+          node --check src/memweave/web/console.js
       - name: Verify license and package, runtime, and plugin version parity
         run: |
           python - <<'PY'
@@ -47,6 +52,12 @@ jobs:
           assert len({pyproject_ver, runtime_ver, meta_ver, plugin_ver}) == 1, (
               f"Version mismatch: pyproject={pyproject_ver}, runtime={runtime_ver}, meta={meta_ver}, plugin={plugin_ver}"
           )
+          import re
+          page = Path("src/memweave/web/index.html").read_text(encoding="utf-8")
+          studio = Path("src/memweave/web/studio.js").read_text(encoding="utf-8")
+          assert re.findall(r"\?v=([\w.+-]+)", page) == [runtime_ver, runtime_ver]
+          assert re.findall(r'<span class="release">v([^<]+)</span>', page) == [runtime_ver]
+          assert re.findall(r"\?v=([\w.+-]+)", studio) == [runtime_ver]
           print(f"Version parity OK: {runtime_ver}")
           PY
 
@@ -255,4 +266,75 @@ jobs:
           for reason in ("rate_limited", "body_too_large"):
               label = 'memweave_auth_rejections_total{reason="' + reason + '"}'
               assert re.search(re.escape(label) + r" [1-9][0-9]*$", metrics, re.M)
+          PY
+
+  test-windows:
+    name: Windows offline contracts
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e ".[dev]"
+      - name: Exercise setup, local storage, HTTP security and SDK
+        env:
+          PYTHONUTF8: "1"
+          MEMWEAVE_LOCAL_EMBED_OFFLINE: "1"
+        run: >-
+          python -m pytest -q
+          tests/test_setup_cli.py
+          tests/test_local_mode.py
+          tests/test_backup_restore.py
+          tests/test_lifecycle_gc.py
+          tests/test_lifecycle_redact.py
+          tests/test_sync_check.py
+          tests/test_import_cli.py
+          tests/test_studio_console.py
+          tests/test_http_security.py
+          tests/test_sdk_v018.py
+          tests/test_optional_qdrant.py
+
+  test-local-embed:
+    name: Offline local vector contracts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e ".[dev,local-embed]"
+      - name: Exercise native libraries and offline vector behavior
+        env:
+          MEMWEAVE_LOCAL_EMBED_OFFLINE: "1"
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+        run: |
+          python - <<'PY'
+          import numpy as np
+          import onnxruntime as ort
+          import sqlite_vec, tokenizers
+          assert "CPUExecutionProvider" in ort.get_available_providers()
+          assert len(sqlite_vec.serialize_float32(np.array([1, 0], dtype=np.float32))) == 8
+          assert tokenizers.Tokenizer(tokenizers.models.WordLevel({"test": 0})).encode("test").ids == [0]
+          PY
+          python -m pytest -q --junitxml=offline.xml \
+            tests/test_vector_store_contract.py \
+            tests/test_local_hybrid.py::test_flags_and_no_optional_modules \
+            tests/test_local_hybrid.py::test_offline_missing_or_corrupt \
+            tests/test_local_structured_hop.py::test_vec_ddl_contract
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("offline.xml").findall(".//testcase")
+          assert cases and all(case.find("skipped") is None for case in cases)
           PY

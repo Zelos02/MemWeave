@@ -307,3 +307,15 @@ dialog::backdrop { background: #14243c47; }
   .compose { padding-inline: 10px; }
   .source-tray { margin-inline: 10px; }
 }
+
+.masthead-inner, .connection { flex-wrap: wrap; }
+.masthead-inner { padding-block: 10px; }
+.workbench-note { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 0; }
+.workbench-note code { color: var(--ink); white-space: nowrap; }
+#auth-open[data-required="true"] { color: #912c17; background: #fff3ed; border-color: #bd492e; }
+#auth-dialog input { font-family: monospace; }
+#auth-clear[hidden] { display: none; }
+@media (max-width: 780px) {
+  .masthead-inner .workbench-note { order: 3; flex-basis: 100%; }
+  .connection { row-gap: 6px; }
+}

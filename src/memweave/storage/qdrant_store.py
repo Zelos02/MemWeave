@@ -1,5 +1,7 @@
 """Derived Qdrant index in an embedded directory or on a standalone server."""
 
+from __future__ import annotations
+
 import logging
 import math
 import re
@@ -9,14 +11,33 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from pickle import UnpicklingError
 from threading import RLock
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 import portalocker
-from qdrant_client import QdrantClient, models
 
 from memweave.schemas import (
     Episode, EpisodeVectorHit, Memory, SceneVectorHit, Scope, SessionScene, Turn, TurnVectorHit, VectorHit,
 )
+
+
+MISSING_DRIVER = "Install memweave-ai[qdrant] to use Qdrant vector storage"
+
+
+def _driver():
+    try:
+        import qdrant_client.models
+    except ImportError as exc:
+        raise RuntimeError(MISSING_DRIVER) from exc
+    return qdrant_client
+
+
+if TYPE_CHECKING:
+    from qdrant_client import QdrantClient, models
+else:
+    def QdrantClient(**options):
+        """Lazy factory shared by the embedded and server adapters."""
+        return _driver().QdrantClient(**options)
 
 
 _COLLECTION = "memories"
@@ -30,17 +51,17 @@ _LOG = logging.getLogger(__name__)
 
 
 def _match(key: str, value: str) -> models.FieldCondition:
-    return models.FieldCondition(key=key, match=models.MatchValue(value=value))
+    return _driver().models.FieldCondition(key=key, match=_driver().models.MatchValue(value=value))
 
 
 def _scope_filter(scope: Scope) -> models.Filter:
     task = [_match("project_id", scope.project_id), _match("task_id", scope.task_id)]
-    return models.Filter(
+    return _driver().models.Filter(
         must=[_match("tenant_id", scope.tenant_id), _match("user_id", scope.user_id)],
         should=[
             _match("visibility", "user"),
-            models.Filter(must=[*task, _match("visibility", "task")]),
-            models.Filter(
+            _driver().models.Filter(must=[*task, _match("visibility", "task")]),
+            _driver().models.Filter(
                 must=[*task, _match("visibility", "session"), _match("session_id", scope.session_id)]
             ),
         ],
@@ -48,7 +69,7 @@ def _scope_filter(scope: Scope) -> models.Filter:
 
 
 def _turn_scope_filter(scope: Scope) -> models.Filter:
-    return models.Filter(must=[_match(field, getattr(scope, field)) for field in _TASK_SCOPE_FIELDS])
+    return _driver().models.Filter(must=[_match(field, getattr(scope, field)) for field in _TASK_SCOPE_FIELDS])
 
 
 def _validate_vector(vector: list[float]) -> None:
@@ -58,7 +79,7 @@ def _validate_vector(vector: list[float]) -> None:
 
 def _point(memory: Memory, vector: list[float]) -> models.PointStruct:
     _validate_vector(vector)
-    return models.PointStruct(
+    return _driver().models.PointStruct(
         id=memory.memory_id,
         vector=vector,
         payload={
@@ -75,7 +96,7 @@ def _point(memory: Memory, vector: list[float]) -> models.PointStruct:
 
 def _turn_point(turn: Turn, vector: list[float]) -> models.PointStruct:
     _validate_vector(vector)
-    return models.PointStruct(
+    return _driver().models.PointStruct(
         id=turn.turn_id, vector=vector,
         payload={field: getattr(turn, field) for field in (*_TASK_SCOPE_FIELDS, "session_id", "turn_seq")},
     )
@@ -83,7 +104,7 @@ def _turn_point(turn: Turn, vector: list[float]) -> models.PointStruct:
 
 def _episode_point(episode: Episode, vector: list[float]) -> models.PointStruct:
     _validate_vector(vector)
-    return models.PointStruct(
+    return _driver().models.PointStruct(
         id=episode.episode_id,
         vector=vector,
         payload={field: getattr(episode, field) for field in (*_TASK_SCOPE_FIELDS, "session_id")},
@@ -92,7 +113,7 @@ def _episode_point(episode: Episode, vector: list[float]) -> models.PointStruct:
 
 def _scene_point(scene: SessionScene, vector: list[float]) -> models.PointStruct:
     _validate_vector(vector)
-    return models.PointStruct(
+    return _driver().models.PointStruct(
         id=scene.scene_id,
         vector=vector,
         payload={field: getattr(scene, field) for field in (*_TASK_SCOPE_FIELDS, "session_id")},
@@ -165,7 +186,7 @@ class _QdrantIndex:
     def _create_collection(client: QdrantClient, dimension: int, name: str) -> None:
         client.create_collection(
             collection_name=name,
-            vectors_config=models.VectorParams(size=dimension, distance=models.Distance.COSINE),
+            vectors_config=_driver().models.VectorParams(size=dimension, distance=_driver().models.Distance.COSINE),
         )
 
     def upsert(self, points: list[models.PointStruct], dimension: int) -> None:
@@ -211,7 +232,7 @@ class _QdrantIndex:
                 chunk = ids[start:start + _BATCH_SIZE]
                 points, _ = client.scroll(
                     self._collection, limit=len(chunk), with_payload=False, with_vectors=True,
-                    scroll_filter=models.Filter(must=[*scope_filter.must, models.HasIdCondition(has_id=chunk)]),
+                    scroll_filter=_driver().models.Filter(must=[*scope_filter.must, _driver().models.HasIdCondition(has_id=chunk)]),
                 )
                 vectors.update((str(point.id), point.vector) for point in points if isinstance(point.vector, list))
             return vectors
@@ -223,8 +244,8 @@ class _QdrantIndex:
             if client is None or not ids or not self._exists(client):
                 return
             for start in range(0, len(ids), _BATCH_SIZE):
-                condition = models.HasIdCondition(has_id=ids[start:start + _BATCH_SIZE])
-                selector = models.FilterSelector(filter=models.Filter(must=[*scope_filter.must, condition]))
+                condition = _driver().models.HasIdCondition(has_id=ids[start:start + _BATCH_SIZE])
+                selector = _driver().models.FilterSelector(filter=_driver().models.Filter(must=[*scope_filter.must, condition]))
                 client.delete(self._collection, points_selector=selector, wait=True)
 
     def rebuild(self, points: list[models.PointStruct], dimension: int | None) -> None:
@@ -292,9 +313,9 @@ class _QdrantIndex:
                     return
             actions = []
             if previous:
-                actions.append(models.DeleteAliasOperation(delete_alias=models.DeleteAlias(alias_name=self._collection)))
+                actions.append(_driver().models.DeleteAliasOperation(delete_alias=_driver().models.DeleteAlias(alias_name=self._collection)))
             if staged:
-                actions.append(models.CreateAliasOperation(create_alias=models.CreateAlias(
+                actions.append(_driver().models.CreateAliasOperation(create_alias=_driver().models.CreateAlias(
                     collection_name=staged, alias_name=self._collection,
                 )))
             if actions:
@@ -355,6 +376,7 @@ class QdrantVectorStore:
         self, path: Path | str = Path("data/qdrant"), *, url: str = "",
         api_key: str = "", collection: str = "memweave_memories",
     ):
+        _driver()  # Fail before creating directories or acquiring a lease.
         self._remote = bool(url)
         if url and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}", collection):
             raise ValueError("QDRANT_COLLECTION must be a collection alias of letters, digits, dashes or underscores")

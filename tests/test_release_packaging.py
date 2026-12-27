@@ -35,7 +35,7 @@ def test_ci_identity():
     assert project["scripts"] == {"memweave": "memweave.__main__:main",
                                   "memweave-ai": "memweave.__main__:main",
                                   "memweave-mcp": "memweave.api.mcp_server:main"}
-    assert any(d.startswith("qdrant-client>=") for d in project["dependencies"])
+    assert not any(d.startswith("qdrant-client") for d in project["dependencies"]) and project["optional-dependencies"]["qdrant"] == ["qdrant-client>=1.13,<2"]
 
 
 def test_manifest_and_landing_page():

@@ -1,6 +1,6 @@
 # MemWeave for Cursor
 
-Once available on PyPI, install with `uv tool install "memweave-ai[local-embed]"` or run `pip install "memweave-ai[local-embed]"` in a dedicated environment. Prepare E5 with `memweave model download e5` if desired. In your project preview `memweave setup --project . --clients cursor`, review `data_egress` and add `--apply` when ready.
+Install [MemWeave from PyPI](https://pypi.org/project/memweave-ai/) with `uv tool install "memweave-ai[local-embed]"` or run `pip install "memweave-ai[local-embed]"` in a dedicated environment. Prepare E5 with `memweave model download e5` if desired. In your project preview `memweave setup --project . --clients cursor`, review `data_egress` and add `--apply` when ready.
 
 For source and offline installation, follow the [setup guide](../../README_EN.md#option-1--do-it-yourself-three-commands-zero-clone) and choose **4** in the interactive wizard. Select the project you open in Cursor.
 
@@ -22,5 +22,7 @@ The manual commands above select BM25. The installer recommends local E5 search 
 ## Check recall
 
 Ask Cursor to save the demo build target as Coral, then correct it to Jade. In a new conversation in the same project, ask for the current target and its source. Expect Jade. Ask for an `as_of` lookup at the first decision's timestamp to see Coral.
+
+Record the actual `source_type` and project-relative `code_anchors` for each decision. If recall sets `needs_reverify`, check the source and the changed paths before reusing it.
 
 You can also run `memweave decisions --project . --verify` or review the optional [Cursor rule](.cursor/rules/memweave.mdc) before adding it to your workspace.
