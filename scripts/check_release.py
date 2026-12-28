@@ -24,6 +24,7 @@ GITHUB = "https://github.com/Zelos02/MemWeave/blob/main/"
 RAW = "https://raw.githubusercontent.com/Zelos02/MemWeave/main/"
 SEMVER = r"(?:0|[1-9][0-9]*)"
 RESOURCES = {
+    "py.typed",
     "web/console.html", "web/console.css", "web/console.js",
     "storage/schema.sql", "storage/schema_pg.sql", "web/index.html", "web/studio.js",
     "web/styles.css", "web/dashboard.js", "profiles/academic.json", "profiles/campus_service.json",
@@ -82,6 +83,11 @@ def project():
 def metadata(raw, p):
     Metadata.from_email(raw, validate=True)
     msg = BytesParser().parsebytes(raw)
+    if int(p["version"].split(".", 1)[0]) >= 1:
+        classifiers = set(msg.get_all("Classifier", []))
+        require("Development Status :: 5 - Production/Stable" in classifiers
+                and "Development Status :: 4 - Beta" not in classifiers,
+                "Stable classifier required for >=1.0.0")
     for key, value in {
         "Name": p["name"], "Version": p["version"], "Requires-Python": p["requires-python"],
         "License-Expression": "Apache-2.0", "License-File": "LICENSE",

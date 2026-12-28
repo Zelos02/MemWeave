@@ -341,6 +341,16 @@ def smoke(version, work, *, detailed=False):
 
         yield from postgres_examples(work, version)
 
+        marker = purelib / "memweave" / "py.typed"
+        yield check(marker.is_file() and not marker.is_symlink() and marker.stat().st_size == 0, "py.typed")
+        for command in ("memweave", "memweave-ai"):
+            before = inventory()
+            for flag in ("--version", "-V"):
+                output = run(command, flag)
+                check(output == f"memweave {version}{os.linesep}".encode() and inventory() == before,
+                      command + " " + flag)
+            yield command + " --version"
+
 
 def postgres_examples(work, version):
     import io

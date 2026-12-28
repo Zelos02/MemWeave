@@ -103,6 +103,7 @@ include src/memweave/profiles/general.json
 include src/memweave/profiles/project_collab.json
 include src/memweave/project_modes.py
 include src/memweave/project_runtime.py
+include src/memweave/py.typed
 include src/memweave/schemas.py
 include src/memweave/storage/__init__.py
 include src/memweave/storage/base.py

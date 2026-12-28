@@ -122,3 +122,7 @@ memweave pg redact --tenant team-a --match-file - --apply --vacuum --json
 ```
 
 `memweave pg backup` exports all 27 MemWeave tables in one `REPEATABLE READ READ ONLY` transaction (or 23 tables with `--exclude-vectors`) into a strict USTAR `.tar.gz` with per-table SHA-256 digests and optional `decisions.lock.json`. `memweave pg restore --apply --replace-schema` truncates only known MemWeave tables (`RESTRICT`) and leaves non-MemWeave application tables in the same schema untouched, resets all three `IDENTITY` sequences (`turns.turn_seq`, `memory_audit_logs.event_seq`, `tool_results.result_seq`), and re-verifies append-only triggers. For very large databases or point-in-time recovery, continue pairing logical drills with `pg_dump -Fc` / physical PITR backups above.
+
+## Stability Contract & Upgrading (`v1.0.0`)
+
+Starting with `v1.0.0`, MemWeave freezes its `1.x` public stability contract across the Python SDK (`py.typed`), REST `/api/v1/*`, MCP tools/resources/templates/prompts, CLI (`memweave --version` and all subcommands), and `v1` persistence/archive schemas. Upgrading from `v0.14`–`v0.19` requires zero breaking schema or archive changes—review [docs/API_STABILITY.md](../docs/API_STABILITY.md) and [docs/UPGRADING.md](../docs/UPGRADING.md) before rolling production upgrades.

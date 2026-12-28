@@ -53,9 +53,18 @@ def main():
 
         return hook(sys.argv[2:])
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    # An eager argparse version action must never swallow a maintenance command
+    # or accept a prefix such as --ver. Keep it out of mixed invocations.
+    if len(sys.argv) == 2 and sys.argv[1] in ("-V", "--version", "-h", "--help"):
+        from . import __version__
+
+        parser.add_argument("-V", "--version", action="version", version=f"memweave {__version__}")
+        if sys.argv[1] in ("-V", "--version"):
+            parser.parse_args()
+
     from . import cli_model, cli_studio, project_modes
 
-    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     commands = parser.add_subparsers(dest="command")

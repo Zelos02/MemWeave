@@ -16,7 +16,7 @@ get_requires_for_build_editable = build_meta.get_requires_for_build_editable
 prepare_metadata_for_build_editable = build_meta.prepare_metadata_for_build_editable
 
 _CONTROL = {"LICENSE", "pyproject.toml", "docs/PYPI_README.md", "MANIFEST.in", "build_backend.py"}
-_PAYLOAD = re.compile(r"src/memweave/(?:(?:\w+/)*\w+\.py|storage/schema(?:_pg)?\.sql|"
+_PAYLOAD = re.compile(r"src/memweave/(?:py\.typed|(?:\w+/)*\w+\.py|storage/schema(?:_pg)?\.sql|"
                       r"profiles/\w+\.json|web/\w+\.(?:html|css|js))", re.ASCII)
 
 

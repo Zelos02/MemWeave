@@ -1,5 +1,20 @@
 # 更新记录
 
+## [1.0.0] - 2026-12-28
+
+- **正式生产稳定版发布：稳定性契约与公共 API 冻结（Milestone 4 收官 · 方向 C）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/**`（全部 13 份）、`src/memweave/api/**`（全部 8 份）以及全部既有 154 份测试文件 100% 零字节改动（连续 **16 个版本** `v0.13.2`–`v1.0.0` 零核心检索漂移）的前提下，正式冻结 MemWeave `1.x` 公共稳定性契约并将 PyPI 成熟度升格为 **`Development Status :: 5 - Production/Stable`**：
+  - **两层稳定性契约与机器可校验冻结快照（`tests/fixtures/v1_public_contract.json`、`tests/test_v1_public_contract.py`、`docs/API_STABILITY.md`、`docs/API_STABILITY_ZH.md`）**：
+    - 冻结 **Stable 六大公开面**：① **Python Public SDK**（`memweave.__all__` 精确 20 个导出符号、同步/异步客户端各 33 个公开方法签名与对等性、PEP 561 `src/memweave/py.typed` 标记）；② **HTTP 探针与公共 REST API**（4 条探针/协议路由与 18 个 `/api/v1/*` 公开端点，确保 `/api/studio/*`、`/api/import/*` 与内部写入路由绝不泄漏至 OpenAPI）；③ **MCP 协议表面**（5 个协议版本、11 个 `memweave_*` Tools、4 个静态只读 Resources、6 个 URI Templates、3 个 Prompts）；④ **CLI 表面**（3 个 `console_scripts`、`-V`/`--version`、15 个顶层命令与 `memweave pg` 6 个一级子命令 + `pg backup verify` 嵌套命令及退出码契约）；⑤ **持久化与归档 Schema**（`.memweave/decisions.lock.json` 与全局 `projects.json` `schema_version=1`，SQLite/PostgreSQL 逻辑归档 `format_version=1`，双库向前迁移兼容）；⑥ **发行门禁契约**（`scripts/smoke_distribution.py` 默认 18 标签原字节不变）；
+    - 明确界定 **Internal 非契约边界**（`memweave.core.*`、`memweave.storage.*`、`memweave.api.*`、内部 `cli_*`/`*_ops` 模块、`/api/studio/*`、`/api/import/*`、前端静态资产与 `eval/**`），为 `1.x` 内部重构演进保留完整合法空间；确立 **SemVer 1.x 弃用政策**（废弃特性至少保留 1 个完整 minor 周期，仅允许在 `v2.0.0` 移除）。
+  - **`v1.0.0` 标配补齐与发布门禁强化（`src/memweave/__main__.py`、`src/memweave/py.typed`、`pyproject.toml`、`MANIFEST.in`、`build_backend.py`、`scripts/check_release.py`、`scripts/smoke_distribution.py`）**：
+    - 新增 `memweave --version` / `-V`（与 `memweave-ai` 共享，精确输出 `memweave {__version__}`、退出码 `0`、零写盘零外联，并严防 `--ver` 前缀缩写抢占或与维护子命令混用）；
+    - 新增 PEP 561 空标记文件 `src/memweave/py.typed` 并精确接入 `pyproject.toml`、`MANIFEST.in`（`135 → 136` 行，`sdist`/`wheel` 双构件精确 `137/137` 成员）与 `build_backend.py` 白名单；
+    - `scripts/check_release.py` 新增 `major >= 1` 强制 `Development Status :: 5 - Production/Stable` 且禁止 `4 - Beta` 的发布闸门；`scripts/smoke_distribution.py` 默认 18 标签原字节契约不变，`--details` 扩至 `62/62`（追加 `py.typed`、`memweave --version`、`memweave-ai --version`）。
+  - **离线与 PostgreSQL 16 跨版本升级兼容回归及双语升级指南（`tests/test_v1_upgrade_compat_offline.py`、`tests/test_v1_upgrade_compat_pg.py`、`docs/UPGRADING.md`、`docs/UPGRADING_ZH.md`、`.github/workflows/ci.yml`）**：
+    - 实测 SQLite `v8 → v9` 迁移与读写无损、`.memweave/decisions.lock.json` 与 `projects.json` `schema_version=1` 往返及 `schema_version=2` 拒绝、`v0.18.0`/`v0.19.0` 标记的 SQLite/PG16 `format_version=1` 归档离线验真与全表恢复（含 PG 27 表 67 行、干净/脏场景、4 类向量、3 条 `IDENTITY` 序列续写、重复 `pg migrate` 幂等、受限角色防 `public` 回落隔离及 `format_version=2` / 未知 `schema_version=3` 拒绝）；
+    - `test-windows`（`Windows offline contracts`）追加 `tests/test_v1_public_contract.py` 与 `tests/test_v1_upgrade_compat_offline.py`；`.github/workflows/sync-check.yml` 同步指向 `v1.0.0`；`.gitignore` 显式放行 4 份双语文档且绝不污染 `MANIFEST.in`。
+- **验收口径**：M1 `retry-2` 分支 A 全部四阶段离线验收一次全绿——Probe 1–3 `502/502`（`49`/`74`/`379`）+ 无可选依赖契约补验 `9/9` + Probe 4 `13/13`（Python 3.12.15 仓外离线实装、`pip check`、默认 18 标签原字节一致、`--details` `62/62`、`sdist`/`wheel` 各 `137/137` 成员）；独立 Docker PG16 + `pgvector` 全量回归 **`2,467/2,467`**（0 跳过），`local-embed` 扩展 `2,338/2,467`（129 项未设 PG DSN 预期跳过），基础环境 `2,319/2,467`（148 项均为既有可选依赖与未设 PG DSN 预期跳过，三套完整参数化节点多重集严格一致）；`961/961` 项保护资产（含 `core/**` 47 份、`storage/**` 13 份、`api/**` 8 份与既有测试 154 份）零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致，两轮四类安全扫描均为 `0/0/0/0`，24 处临时目录与容器残留 `0 / 0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [0.19.0] - 2026-12-27
 
 - **PostgreSQL 16 生产运维闭环（Milestone 4 第三站 · 方向 B）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/**`（全部 13 份，含 `sqlite_store.py`、`pg_store.py`、`pg_pool.py`、`schema*.sql`）、既有 SQLite 运维模块（`lifecycle_ops.py`、`backup_ops.py`、`cli_lifecycle.py`、`cli_backup.py`）、`doctor.py`（`doctor --probe-db` 7 字段契约）与全部 152 份既有测试 100% 零字节改动（连续 **15 个版本**零核心检索漂移）的前提下，补齐 PostgreSQL 16 + `pgvector` 原生生产运维 CLI：

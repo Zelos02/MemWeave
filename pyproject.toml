@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "memweave-ai"
-version = "0.19.0"
+version = "1.0.0"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 description = "Local-first memory for coding agent decisions and long conversations with source provenance on SQLite or PostgreSQL 16"
@@ -13,7 +13,7 @@ readme = {file = "docs/PYPI_README.md", content-type = "text/markdown"}
 authors = [{name = "Zelos02"}]
 keywords = ["ai", "agent", "memory", "mcp", "coding-agent", "sqlite", "pgvector", "local-first", "provenance", "rag"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
@@ -60,7 +60,7 @@ include = ["memweave", "memweave.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-memweave = ["storage/*.sql", "web/*.html", "web/*.css", "web/*.js", "profiles/*.json"]
+memweave = ["storage/*.sql", "web/*.html", "web/*.css", "web/*.js", "profiles/*.json", "py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

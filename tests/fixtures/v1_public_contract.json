@@ -1,0 +1,463 @@
+{
+  "cli": {
+    "console_scripts": [
+      "memweave",
+      "memweave-ai",
+      "memweave-mcp"
+    ],
+    "entry_points": {
+      "memweave": "memweave.__main__:main",
+      "memweave-ai": "memweave.__main__:main",
+      "memweave-mcp": "memweave.api.mcp_server:main"
+    },
+    "pg_subcommands": [
+      "backup",
+      "gc",
+      "migrate",
+      "redact",
+      "restore",
+      "status"
+    ],
+    "top_level_commands": [
+      "backup",
+      "decisions",
+      "doctor",
+      "gc",
+      "hook",
+      "import",
+      "init",
+      "model",
+      "pg",
+      "projects",
+      "redact",
+      "restore",
+      "setup",
+      "studio",
+      "sync"
+    ],
+    "version_flags": [
+      "-V",
+      "--version"
+    ]
+  },
+  "contract_series": "1.x",
+  "distribution": {
+    "default_labels": [
+      "installed distribution",
+      "storage/schema.sql",
+      "storage/schema_pg.sql",
+      "web/index.html",
+      "web/studio.js",
+      "web/styles.css",
+      "web/dashboard.js",
+      "profiles/general.json",
+      "profiles/coding.json",
+      "profiles/academic.json",
+      "profiles/project_collab.json",
+      "profiles/campus_service.json",
+      "memweave --help",
+      "memweave-ai --help",
+      "read-only doctor",
+      "MCP initialize",
+      "SDK write",
+      "SDK recall"
+    ],
+    "stable_classifier": "Development Status :: 5 - Production/Stable",
+    "stable_from_major": 1
+  },
+  "mcp": {
+    "project_bound_required": {
+      "memweave_analyze_context_relations": [],
+      "memweave_get_entity_dossiers": [],
+      "memweave_get_source_turn": [
+        "turn_id"
+      ],
+      "memweave_get_task_history": [],
+      "memweave_get_task_state": [],
+      "memweave_ingest_agent_event": [
+        "content",
+        "expected_version"
+      ],
+      "memweave_recall_context": [
+        "query"
+      ],
+      "memweave_search_memory": [],
+      "memweave_search_scenes": [],
+      "memweave_search_turns": [
+        "query"
+      ],
+      "memweave_update_task_state": [
+        "expected_version",
+        "slot_key",
+        "source_turn_id",
+        "source_turn_seq",
+        "value"
+      ]
+    },
+    "prompts": [
+      "decision-review",
+      "reverify-stale",
+      "session-handoff"
+    ],
+    "read_only": [
+      "memweave_analyze_context_relations",
+      "memweave_get_entity_dossiers",
+      "memweave_get_source_turn",
+      "memweave_get_task_history",
+      "memweave_get_task_state",
+      "memweave_recall_context",
+      "memweave_search_memory",
+      "memweave_search_scenes",
+      "memweave_search_turns"
+    ],
+    "resource_templates": [
+      "memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/decisions/current",
+      "memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/decisions/stale",
+      "memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/project/overview",
+      "memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/task/state",
+      "memweave://scopes/{tenant_id}/{user_id}/{project_id}/{task_id}/turns/{turn_id}",
+      "memweave://turns/{turn_id}"
+    ],
+    "static_resources": [
+      "memweave://decisions/current",
+      "memweave://decisions/stale",
+      "memweave://project/overview",
+      "memweave://task/state"
+    ],
+    "supported_protocol_versions": [
+      "2026-07-28",
+      "2025-11-25",
+      "2025-06-18",
+      "2025-03-26",
+      "2024-11-05"
+    ],
+    "tools": {
+      "memweave_analyze_context_relations": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_get_entity_dossiers": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_get_source_turn": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "turn_id",
+        "user_id"
+      ],
+      "memweave_get_task_history": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_get_task_state": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_ingest_agent_event": [
+        "agent_id",
+        "content",
+        "expected_version",
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_recall_context": [
+        "project_id",
+        "query",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_search_memory": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_search_scenes": [
+        "project_id",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_search_turns": [
+        "project_id",
+        "query",
+        "session_id",
+        "task_id",
+        "user_id"
+      ],
+      "memweave_update_task_state": [
+        "expected_version",
+        "project_id",
+        "session_id",
+        "slot_key",
+        "source_turn_id",
+        "source_turn_seq",
+        "task_id",
+        "user_id",
+        "value"
+      ]
+    }
+  },
+  "python_sdk": {
+    "all_exports": [
+      "AsyncMemWeaveClient",
+      "ChatReply",
+      "HealthStatus",
+      "IndexResult",
+      "IngestEventResult",
+      "MCPPromptList",
+      "MCPPromptResult",
+      "MCPResourceList",
+      "MCPResourceResult",
+      "MCPResourceTemplateList",
+      "MemWeaveAPIError",
+      "MemWeaveClient",
+      "ReadinessStatus",
+      "RecallContextResult",
+      "Scope",
+      "SessionSummaryResult",
+      "StrategyComparison",
+      "TaskStateResult",
+      "TurnList",
+      "__version__"
+    ],
+    "client_public_methods": {
+      "AsyncMemWeaveClient": [
+        "aclose",
+        "analyze_context_relations",
+        "chat",
+        "chat_stream",
+        "compact",
+        "compare_strategies",
+        "consolidate",
+        "consolidation_status",
+        "get_entity_dossiers",
+        "get_prompt",
+        "get_session_summary",
+        "get_source_turn",
+        "get_task_history",
+        "get_task_state",
+        "get_tool_result",
+        "health",
+        "ingest_agent_event",
+        "list_prompts",
+        "list_resource_templates",
+        "list_resources",
+        "list_turns",
+        "local",
+        "mcp_call",
+        "profiles",
+        "read_resource",
+        "ready",
+        "rebuild_vector_index",
+        "recall_context",
+        "search_memories",
+        "search_scenes",
+        "search_turns",
+        "update_task_state",
+        "write_memory"
+      ],
+      "MemWeaveClient": [
+        "analyze_context_relations",
+        "chat",
+        "chat_stream",
+        "close",
+        "compact",
+        "compare_strategies",
+        "consolidate",
+        "consolidation_status",
+        "get_entity_dossiers",
+        "get_prompt",
+        "get_session_summary",
+        "get_source_turn",
+        "get_task_history",
+        "get_task_state",
+        "get_tool_result",
+        "health",
+        "ingest_agent_event",
+        "list_prompts",
+        "list_resource_templates",
+        "list_resources",
+        "list_turns",
+        "local",
+        "mcp_call",
+        "profiles",
+        "read_resource",
+        "ready",
+        "rebuild_vector_index",
+        "recall_context",
+        "search_memories",
+        "search_scenes",
+        "search_turns",
+        "update_task_state",
+        "write_memory"
+      ]
+    },
+    "py_typed_required": true,
+    "signatures": {
+      "AsyncMemWeaveClient": {
+        "aclose": "(self) -> None",
+        "analyze_context_relations": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str = '', *, profile_id: str | None = None, enable_semantic_check: bool | None = None, include_dossiers: bool = True, include_scenes: bool = True, limit: int = 6) -> dict[str, typing.Any]",
+        "chat": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, strategy: Literal['memweave', 'recent_truncate'] = 'memweave', profile_id: str | None = None) -> memweave.client.ChatReply",
+        "chat_stream": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, strategy: Literal['memweave', 'recent_truncate'] = 'memweave', profile_id: str | None = None) -> collections.abc.AsyncGenerator[tuple[str, dict[str, typing.Any]], None]",
+        "compact": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.SessionSummaryResult",
+        "compare_strategies": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, profile_id: str | None = None, enable_semantic_check: bool | None = None) -> memweave.client.StrategyComparison",
+        "consolidate": "(self, *, profile_id: str | None = None) -> dict[str, typing.Any]",
+        "consolidation_status": "(self) -> dict[str, typing.Any]",
+        "get_entity_dossiers": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, entity_keys: list[str] | None = None, query: str = '', limit: int = 5) -> dict[str, typing.Any]",
+        "get_prompt": "(self, name: str, arguments: collections.abc.Mapping[str, typing.Any] | None = None) -> memweave.client.MCPPromptResult",
+        "get_session_summary": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.SessionSummaryResult",
+        "get_source_turn": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], turn_id: str) -> dict[str, typing.Any]",
+        "get_task_history": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, slot_key: str | None = None) -> dict[str, typing.Any]",
+        "get_task_state": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.TaskStateResult",
+        "get_tool_result": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], result_id: str) -> dict[str, typing.Any]",
+        "health": "(self) -> memweave.client.HealthStatus",
+        "ingest_agent_event": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], content: str, *, agent_id: str | None = None, memory_type: str = 'fact', slot_key: str | None = None, value: Any = None, expected_version: int = 0, profile_id: str | None = None, source_type: Optional[Literal['user_input', 'assistant_checkpoint', 'tool_output', 'human_confirmed', 'unknown']] = None, external_event_id: str | None = None, event_time: str | datetime.datetime | None = None, code_anchors: dict[str, typing.Any] | list[dict[str, typing.Any]] | None = None) -> memweave.client.IngestEventResult",
+        "list_prompts": "(self) -> memweave.client.MCPPromptList",
+        "list_resource_templates": "(self) -> memweave.client.MCPResourceTemplateList",
+        "list_resources": "(self) -> memweave.client.MCPResourceList",
+        "list_turns": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, limit: int = 100) -> memweave.client.TurnList",
+        "local": "(sqlite_path: str | pathlib._local.Path, *, local_preset: str = '', local_hybrid_tail_backfill: bool | None = None, default_scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any] | None = None) -> 'AsyncMemWeaveClient'",
+        "mcp_call": "(self, tool_name: str, arguments: collections.abc.Mapping[str, typing.Any], *, request_id: str | int = 1) -> dict[str, typing.Any]",
+        "profiles": "(self) -> dict[str, typing.Any]",
+        "read_resource": "(self, uri: str) -> memweave.client.MCPResourceResult",
+        "ready": "(self) -> memweave.client.ReadinessStatus",
+        "rebuild_vector_index": "(self) -> memweave.client.IndexResult",
+        "recall_context": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, query_mode: Optional[Literal['current', 'as_of', 'history']] = None, as_of: datetime.datetime | str | None = None, token_budget: int | None = None, limit: int | None = None, include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> memweave.client.RecallContextResult",
+        "search_memories": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, query_mode: Literal['current', 'as_of', 'history'] = 'current', as_of: datetime.datetime | str | None = None, slot_key: str | None = None, limit: int = 5, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> dict[str, typing.Any]",
+        "search_scenes": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str = '', *, limit: int = 3) -> dict[str, typing.Any]",
+        "search_turns": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, limit: int = 5, query_mode: Literal['current', 'as_of', 'history'] = 'current', as_of: datetime.datetime | str | None = None, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> memweave.client.TurnList",
+        "update_task_state": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], slot_key: str, value: Any, *, expected_version: int, source_turn_id: str, source_turn_seq: int, profile_id: str | None = None) -> dict[str, typing.Any]",
+        "write_memory": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], change: memweave.schemas.MemoryWrite | collections.abc.Mapping[str, typing.Any]) -> dict[str, typing.Any]"
+      },
+      "MemWeaveClient": {
+        "analyze_context_relations": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str = '', *, profile_id: str | None = None, enable_semantic_check: bool | None = None, include_dossiers: bool = True, include_scenes: bool = True, limit: int = 6) -> dict[str, typing.Any]",
+        "chat": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, strategy: Literal['memweave', 'recent_truncate'] = 'memweave', profile_id: str | None = None) -> memweave.client.ChatReply",
+        "chat_stream": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, strategy: Literal['memweave', 'recent_truncate'] = 'memweave', profile_id: str | None = None) -> collections.abc.Generator[tuple[str, dict[str, typing.Any]], None, None]",
+        "close": "(self) -> None",
+        "compact": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.SessionSummaryResult",
+        "compare_strategies": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], message: str, *, profile_id: str | None = None, enable_semantic_check: bool | None = None) -> memweave.client.StrategyComparison",
+        "consolidate": "(self, *, profile_id: str | None = None) -> dict[str, typing.Any]",
+        "consolidation_status": "(self) -> dict[str, typing.Any]",
+        "get_entity_dossiers": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, entity_keys: list[str] | None = None, query: str = '', limit: int = 5) -> dict[str, typing.Any]",
+        "get_prompt": "(self, name: str, arguments: collections.abc.Mapping[str, typing.Any] | None = None) -> memweave.client.MCPPromptResult",
+        "get_session_summary": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.SessionSummaryResult",
+        "get_source_turn": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], turn_id: str) -> dict[str, typing.Any]",
+        "get_task_history": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, slot_key: str | None = None) -> dict[str, typing.Any]",
+        "get_task_state": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any]) -> memweave.client.TaskStateResult",
+        "get_tool_result": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], result_id: str) -> dict[str, typing.Any]",
+        "health": "(self) -> memweave.client.HealthStatus",
+        "ingest_agent_event": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], content: str, *, agent_id: str | None = None, memory_type: str = 'fact', slot_key: str | None = None, value: Any = None, expected_version: int = 0, profile_id: str | None = None, source_type: Optional[Literal['user_input', 'assistant_checkpoint', 'tool_output', 'human_confirmed', 'unknown']] = None, external_event_id: str | None = None, event_time: str | datetime.datetime | None = None, code_anchors: dict[str, typing.Any] | list[dict[str, typing.Any]] | None = None) -> memweave.client.IngestEventResult",
+        "list_prompts": "(self) -> memweave.client.MCPPromptList",
+        "list_resource_templates": "(self) -> memweave.client.MCPResourceTemplateList",
+        "list_resources": "(self) -> memweave.client.MCPResourceList",
+        "list_turns": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], *, limit: int = 100) -> memweave.client.TurnList",
+        "local": "(sqlite_path: str | pathlib._local.Path, *, local_preset: str = '', local_hybrid_tail_backfill: bool | None = None, default_scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any] | None = None) -> 'MemWeaveClient'",
+        "mcp_call": "(self, tool_name: str, arguments: collections.abc.Mapping[str, typing.Any], *, request_id: str | int = 1) -> dict[str, typing.Any]",
+        "profiles": "(self) -> dict[str, typing.Any]",
+        "read_resource": "(self, uri: str) -> memweave.client.MCPResourceResult",
+        "ready": "(self) -> memweave.client.ReadinessStatus",
+        "rebuild_vector_index": "(self) -> memweave.client.IndexResult",
+        "recall_context": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, query_mode: Optional[Literal['current', 'as_of', 'history']] = None, as_of: datetime.datetime | str | None = None, token_budget: int | None = None, limit: int | None = None, include_task_state: bool = True, include_dossiers: bool = True, include_scenes: bool = True, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> memweave.client.RecallContextResult",
+        "search_memories": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, query_mode: Literal['current', 'as_of', 'history'] = 'current', as_of: datetime.datetime | str | None = None, slot_key: str | None = None, limit: int = 5, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> dict[str, typing.Any]",
+        "search_scenes": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str = '', *, limit: int = 3) -> dict[str, typing.Any]",
+        "search_turns": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], query: str, *, limit: int = 5, query_mode: Literal['current', 'as_of', 'history'] = 'current', as_of: datetime.datetime | str | None = None, current_commit: str | None = None, changed_paths: list[str] | None = None, file_hashes: dict[str, str | None] | None = None) -> memweave.client.TurnList",
+        "update_task_state": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], slot_key: str, value: Any, *, expected_version: int, source_turn_id: str, source_turn_seq: int, profile_id: str | None = None) -> dict[str, typing.Any]",
+        "write_memory": "(self, scope: memweave.schemas.Scope | collections.abc.Mapping[str, typing.Any], change: memweave.schemas.MemoryWrite | collections.abc.Mapping[str, typing.Any]) -> dict[str, typing.Any]"
+      }
+    }
+  },
+  "rest_api": {
+    "internal_hidden_prefixes": [
+      "/api/studio/",
+      "/api/import/"
+    ],
+    "public_probes_and_protocol": [
+      "GET /healthz",
+      "GET /metrics",
+      "GET /readyz",
+      "POST /mcp"
+    ],
+    "public_v1_endpoints": [
+      "GET /api/v1/admin/consolidation-status",
+      "GET /api/v1/eval/latest",
+      "GET /api/v1/profiles",
+      "GET /api/v1/sessions/summary",
+      "GET /api/v1/tasks/{task_id}/history",
+      "GET /api/v1/tool-results/{result_id}",
+      "GET /api/v1/turns",
+      "GET /api/v1/turns/{turn_id}",
+      "PATCH /api/v1/tasks/{task_id}/state",
+      "POST /api/v1/admin/compact",
+      "POST /api/v1/admin/consolidate",
+      "POST /api/v1/admin/demo",
+      "POST /api/v1/admin/rebuild-vector-index",
+      "POST /api/v1/chat/stream",
+      "POST /api/v1/context/compare",
+      "POST /api/v1/context/relations",
+      "POST /api/v1/memories",
+      "POST /api/v1/memories/search"
+    ]
+  },
+  "schemas": {
+    "decisions_lock": {
+      "path": ".memweave/decisions.lock.json",
+      "schema_version": 1,
+      "top_level_keys": [
+        "decisions",
+        "schema_version"
+      ]
+    },
+    "distribution_smoke_default_labels": 18,
+    "postgres_backup_manifest": {
+      "backend": "postgres",
+      "format_version": 1
+    },
+    "sqlite_backup_manifest": {
+      "backend": "sqlite",
+      "format_version": 1
+    },
+    "workspace_registry": {
+      "schema_version": 1,
+      "top_level_keys": [
+        "projects",
+        "schema_version"
+      ]
+    }
+  },
+  "semver_deprecation_min_minor_releases": 1,
+  "stability_tiers": {
+    "internal_non_contract_surfaces": [
+      "memweave.core.*",
+      "memweave.storage.*",
+      "memweave.api.*",
+      "cli_*",
+      "*_ops",
+      "/api/studio/*",
+      "/api/import/*",
+      "src/memweave/web/*",
+      "eval/**"
+    ],
+    "stable_surfaces": [
+      "python_sdk",
+      "rest_api",
+      "mcp",
+      "cli",
+      "schemas",
+      "distribution"
+    ]
+  }
+}
