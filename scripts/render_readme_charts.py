@@ -1,4 +1,4 @@
-"""Render 5 high-DPI bilingual (ZH & EN, 10 PNGs total) charts for MemWeave v0.10.0 README."""
+"""Render 5 high-DPI bilingual (ZH & EN, 10 PNGs total) charts for MemWeave v1.0.0 README."""
 
 from __future__ import annotations
 
@@ -150,7 +150,7 @@ def _save(fig, name: str, lang: str, font: str) -> Path:
     path = OUT_DIR / f"{name}_{lang}.png"
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        fig.savefig(path, dpi=DPI, facecolor=BG, metadata={"Software": "MemWeave v0.10.0 README charts"})
+        fig.savefig(path, dpi=DPI, facecolor=BG, metadata={"Software": "MemWeave v1.0.0 README charts"})
     plt.close(fig)
     print(f"[ok] {path.name:<34} font={font}  size={path.stat().st_size // 1024} KB")
     return path
@@ -203,7 +203,7 @@ def render_workflow_correction(lang: str) -> Path:
         "一条零密钥、断网可复验的 Coding Agent 记忆闭环（对应 scripts/smoke_local.py --summary 六步实测）"
         if zh
         else "A zero-key, offline-verifiable coding agent memory loop (verified live in scripts/smoke_local.py --summary)",
-        "v0.10.0 · 01",
+        "v1.0.0 · 01",
         y_title=0.950,
         y_sub=0.903,
     )
@@ -503,13 +503,13 @@ def render_architecture(lang: str) -> Path:
 
     _header(
         ax,
-        "MemWeave v0.10.0 · 本地优先双时态可审计记忆引擎架构"
+        "MemWeave v1.0.0 · 本地优先双时态可审计记忆引擎架构"
         if zh
-        else "MemWeave v0.10.0 · Local-First Bi-Temporal Auditable Architecture",
-        "单事务 SQLite（FTS5 + 可选 sqlite-vec）· 服务端支持 PG16 + pgvector · 原话 [turn:<uuid>] 直溯 · memweave doctor 只读诊断"
+        else "MemWeave v1.0.0 · Local-First Bi-Temporal Auditable Architecture",
+        "单事务 SQLite（FTS5 + sqlite-vec）· PG16 + pgvector 生产运维 CLI · 原话 [turn:<uuid>] 直溯 · v1.0 稳定性契约冻结"
         if zh
-        else "Single-Tx SQLite (FTS5 + optional sqlite-vec) · PG16 + pgvector server mode · Verbatim [turn:<uuid>] · Read-only memweave doctor",
-        "v0.10.0 · 02",
+        else "Single-Tx SQLite (FTS5 + sqlite-vec) · PG16 + pgvector ops CLI · Verbatim [turn:<uuid>] · Frozen v1.0 stability contract",
+        "v1.0.0 · 02",
         y_title=0.954,
         y_sub=0.913,
     )
@@ -519,9 +519,9 @@ def render_architecture(lang: str) -> Path:
     ax.text(
         0.040,
         0.869,
-        "CODING AGENT 与开发者接入层（三端预设同源展开）"
+        "CODING AGENT 与开发者接入层（v1.0 公开稳定性契约 · 三端预设同源展开）"
         if zh
-        else "CODING AGENT & DEVELOPER LAYER (UNIFIED PRESET CONTRACT)",
+        else "CODING AGENT & DEVELOPER LAYER (FROZEN v1.0 CONTRACT · UNIFIED PRESETS)",
         fontsize=10.5,
         fontweight="bold",
         color=TEXT_MUTED,
@@ -529,17 +529,17 @@ def render_architecture(lang: str) -> Path:
     )
     clients = (
         [
-            ("Codex · Claude Code · Cursor · Antigravity · Comate", BLUE_LIGHT, BLUE, 0.040, 0.352),
-            ("MCP · 11 Tools · HTTP & stdio", TEAL_LIGHT, TEAL, 0.408, 0.228),
-            ("Python 同步/异步 SDK · Studio", VIOLET_LIGHT, VIOLET, 0.652, 0.172),
-            ("memweave doctor", EMERALD_LIGHT, EMERALD, 0.840, 0.120),
+            ("Codex · Claude Code · Cursor · Antigravity · Comate", BLUE_LIGHT, BLUE, 0.036, 0.312),
+            ("MCP · 11 Tools · 4 Res · 3 Prompts", TEAL_LIGHT, TEAL, 0.360, 0.218),
+            ("SDK (py.typed) · 多仓 Studio", VIOLET_LIGHT, VIOLET, 0.590, 0.178),
+            ("hook · sync · pg · doctor", EMERALD_LIGHT, EMERALD, 0.780, 0.184),
         ]
         if zh
         else [
-            ("Codex · Claude Code · Cursor · Antigravity · Comate", BLUE_LIGHT, BLUE, 0.040, 0.352),
-            ("MCP · 11 Tools · HTTP & stdio", TEAL_LIGHT, TEAL, 0.408, 0.228),
-            ("Python Sync/Async SDK · Studio", VIOLET_LIGHT, VIOLET, 0.652, 0.172),
-            ("memweave doctor", EMERALD_LIGHT, EMERALD, 0.840, 0.120),
+            ("Codex · Claude Code · Cursor · Antigravity · Comate", BLUE_LIGHT, BLUE, 0.036, 0.312),
+            ("MCP · 11 Tools · 4 Res · 3 Prompts", TEAL_LIGHT, TEAL, 0.360, 0.218),
+            ("SDK (py.typed) · Studio", VIOLET_LIGHT, VIOLET, 0.590, 0.178),
+            ("hook · sync · pg · doctor", EMERALD_LIGHT, EMERALD, 0.780, 0.184),
         ]
     )
     for label, fc, ec, cx, cw in clients:
@@ -562,9 +562,9 @@ def render_architecture(lang: str) -> Path:
     ax.text(
         0.172,
         0.710,
-        "local 模式：SQLite（单事务）｜服务端：PG16 + pgvector"
+        "local：SQLite 单事务｜服务端：PG16 + HNSW / memweave pg"
         if zh
-        else "local mode: SQLite (single-tx) | server: PG16 + pgvector",
+        else "local: SQLite single-tx | server: PG16 + HNSW / memweave pg",
         ha="center",
         va="center",
         fontsize=9.3,
@@ -778,7 +778,7 @@ def render_presets_egress(lang: str) -> Path:
         "开启模型增强前一眼看清哪些数据留在本地、哪些可能外发；Server / Python SDK / Codex Hook 100% 同源展开"
         if zh
         else "See exactly what stays local vs. what leaves your host; Server, Python SDK and Codex Hook expand presets identically",
-        "v0.10.0 · 03",
+        "v1.0.0 · 03",
         y_title=0.954,
         y_sub=0.913,
     )
@@ -855,9 +855,9 @@ def render_presets_egress(lang: str) -> Path:
     ax.text(
         0.046,
         0.280,
-        "v0.10.0 三端预设契约统一（16/16 无网络桩矩阵通过）"
+        "v1.0.0 三端预设契约统一（公共 API 冻结 · 16/16 离线矩阵）"
         if zh
-        else "v0.10.0 Unified 3-Surface Contract (16/16 offline matrix passed)",
+        else "v1.0.0 Unified 3-Surface Contract (Frozen API · 16/16 Offline Matrix)",
         ha="left",
         va="center",
         fontsize=11.0,
@@ -916,14 +916,14 @@ def render_presets_egress(lang: str) -> Path:
             ("settings_sources", "逐项标明 15 项开关生效值与来源（env / env_file / preset / default）"),
             ("data_egress", "显式列出外发模块与数据范围，给出 offline_only 布尔结论"),
             ("dependencies", "只读检查本地依赖与 ONNX 权重 SHA-256 缓存，绝不触发下载"),
-            ("storage (?mode=ro)", "SQLite 以 immutable 只读统计计数不建 WAL 侧文件；PG 仅报是否配置"),
+            ("storage (?mode=ro)", "SQLite 只读不建 WAL；PG 支持显式 doctor --probe-db 只读探活"),
         ]
         if zh
         else [
             ("settings_sources", "Traces 15 effective settings to env / env_file / preset / default"),
             ("data_egress", "Lists every outbound module & payload scope + offline_only flag"),
             ("dependencies", "Checks local packages & ONNX SHA-256 caches; never downloads"),
-            ("storage (?mode=ro)", "Opens SQLite immutable read-only (no WAL sidecar); PG config flag only"),
+            ("storage (?mode=ro)", "SQLite immutable read-only; PG via opt-in doctor --probe-db"),
         ]
     )
     for idx, (dk, dv) in enumerate(doc_items):
@@ -952,10 +952,10 @@ def render_benchmarks(lang: str) -> Path:
         title="历史盲测精度、双集裁决与前缀缓存成本反转"
         if zh
         else "Historical Blind Accuracy, Joint Verdict & Prefix-Cache Cost Reversal",
-        subtitle="冻结自 v0.9 评测（v0.10.0 为纯工程回归，未重跑云端问答）· 所有分母严格拆清，阅读输入折减 ≠ 账单折扣"
+        subtitle="冻结自 v0.9 评测（v0.10–v1.0.0 连续 16 版核心零漂移，未重跑云端问答）· 所有分母严格拆清，阅读输入折减 ≠ 账单折扣"
         if zh
-        else "Frozen v0.9 evaluations (v0.10.0 ran local engineering regression only) · Strict denominators; input savings ≠ automatic bill cut",
-        tag="v0.10.0 · 04",
+        else "Frozen v0.9 evaluations (16 releases v0.10–v1.0.0 zero core drift; cloud QA not rerun) · Strict denominators; input drop ≠ bill cut",
+        tag="v0.9 · 04",
         y_title=0.954,
         y_sub=0.913,
     )
@@ -1258,7 +1258,7 @@ def render_performance(lang: str) -> Path:
         subtitle="所有计时均为单机本地实测（非高并发 QPS SLA）· 明确区分 SQLite local 模式与 PostgreSQL 16 + pgvector 服务端模式"
         if zh
         else "Single-host local measurements (not a concurrent QPS SLA) · Clear split between SQLite local mode and PG16 + pgvector server mode",
-        tag="v0.10.0 · 05",
+        tag="v1.0.0 · 05",
         y_title=0.952,
         y_sub=0.909,
     )
@@ -1495,9 +1495,9 @@ def render_performance(lang: str) -> Path:
     bg_ax.text(
         0.042,
         0.048,
-        "• MEMWEAVE_MODE=local 与七档预设限定 SQLite 单库，以上为单机热查而非并发 QPS SLA；PostgreSQL 16 + pgvector 走 fake/openai 服务端模式（公开 CI 覆盖 57 项显式 postgres 用例，local-embed 扩展在本地隔离验证）。"
+        "• MEMWEAVE_MODE=local 与七档预设限定 SQLite 单库，以上为单机热查而非并发 QPS SLA；PG16 + pgvector 走服务端模式（v1.0.0：9 节点跨平台 CI 覆盖 Py3.11–3.13 / Windows / 离线 local-embed / PG16 2,467 项与 Docker 安全冒烟，16 连发核心零漂移）。"
         if zh
-        else "• MEMWEAVE_MODE=local and all 7 presets require SQLite (single-host warm latency, not a QPS SLA); PostgreSQL 16 + pgvector runs in fake/openai server mode (public CI runs 57 explicit postgres cases; local-embed runs in local isolation).",
+        else "• MEMWEAVE_MODE=local & 7 presets use SQLite (single-host warm latency, not a QPS SLA); PG16 + pgvector runs in server mode (v1.0.0: 9-job CI across Py3.11–3.13, Windows, offline local-embed, PG16 2,467 tests & Docker smoke; 16 releases zero core drift).",
         ha="left",
         va="center",
         fontsize=9.0,
