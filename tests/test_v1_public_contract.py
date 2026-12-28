@@ -66,7 +66,10 @@ def _sdk():
     return {
         "all_exports": exports,
         "client_public_methods": {cls: sorted(items) for cls, items in methods.items()},
-        "signatures": {cls: {name: str(sig) for name, sig in items.items()} for cls, items in methods.items()},
+        "signatures": {
+            cls: {name: str(sig).replace("pathlib._local.Path", "pathlib.Path") for name, sig in items.items()}
+            for cls, items in methods.items()
+        },
         "py_typed_required": True,
     }
 
