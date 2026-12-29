@@ -57,8 +57,8 @@ def render(data, lang, regular, bold, out, checksum):
         draw.line((112, y, W - 112, y), fill=LINE, width=3)
 
     def heading(y, text):
-        draw.rectangle((114, y - 25, 126, y + 25), fill=TEAL)
-        label(155, y, text, 46, weight=True, align="left")
+        draw.rectangle((114, y - 28, 128, y + 28), fill=TEAL)
+        label(158, y, text, 54, weight=True, align="left")
 
     def cell(x, y, width, arm, key, bad=False):
         rate = data[arm]["metrics"][key]
@@ -68,58 +68,58 @@ def render(data, lang, regular, bold, out, checksum):
         scale = (["#F0F4F7", "#FBE5D8", "#F7C69B", "#E47D46", "#BA5127", ORANGE] if bad else
                  ["#F0F4F7", "#DCF3EE", "#B1E4D9", "#78CCBB", "#198476", TEAL])
         index = round(p * 5)
-        draw.rounded_rectangle((x - width // 2, y - 47, x + width // 2, y + 47), 12, fill=scale[index])
-        label(x, y, f"{rate['yes']}/{rate['n']}", 43, weight=True, color="#FFFFFF" if index >= 4 else INK,
+        draw.rounded_rectangle((x - width // 2, y - 48, x + width // 2, y + 48), 14, fill=scale[index])
+        label(x, y, f"{rate['yes']}/{rate['n']}", 52, weight=True, color="#FFFFFF" if index >= 4 else INK,
               key=arm + "." + key)
 
-    label(112, 98, "MEMWEAVE    /    EXT-2A     +     v0.12.0", 38, color=TEAL, weight=True, align="left")
-    label(W - 112, 98, "5 个项目     64 道题     384 份回执" if zh else "5 projects     64 questions     384 receipts",
-          37, color=SECONDARY, align="right")
-    label(110, 225, "跨会话代码决策与工程背景检索" if zh else "Retrieving decisions and engineering context",
-          77, weight=True, align="left")
-    label(115, 330, "每格为命中次数 / 题数。绿色列越高越好，橙色列和延迟越低越好。"
-          if zh else "Counts show hits / questions. Higher is better in green. Lower is better for orange outcomes and latency.",
-          38, color=SECONDARY, align="left")
-    line(405)
-    heading(490, "A    同一原话流和 1,800 Token 上限" if zh else "A    Same event stream and 1,800-token limit")
+    label(112, 92, "MEMWEAVE   /   EXT-2A   +   v0.12.0", 44, color=TEAL, weight=True, align="left")
+    label(W - 112, 92, "5 个项目    64 道题    384 份回执" if zh else "5 projects   64 questions   384 receipts",
+          44, color=SECONDARY, align="right")
+    label(110, 215, "跨会话代码决策与工程背景检索" if zh else "Retrieving decisions and engineering context",
+          86, weight=True, align="left")
+    label(115, 326, "每格为命中次数 / 题数。绿色列越高越好，橙色列和延迟越低越好。"
+          if zh else "Counts show hits / questions. Higher is better in green. Lower is better for orange and latency.",
+          44, color=SECONDARY, align="left")
+    line(398)
+    heading(480, "A   同一原话流和 1,800 Token 上限" if zh else "A   Same event stream and 1,800-token limit")
     columns = [("active", "现值", "Current"), ("invariant", "老约束", "Invariant"),
                ("paraphrase", "入槽换词", "Reworded"), ("prose", "自由文本", "Free text"),
-               ("exact_history", "历史精确", "As-of exact"), ("obsolete", "旧值污染", "Obsolete"),
-               ("future", "未来泄露", "Future leak")]
-    label(116, 605, "基线" if zh else "Method", 38, color=SECONDARY, align="left")
+               ("exact_history", "历史精确", "As-of"), ("obsolete", "旧值污染", "Obsolete"),
+               ("future", "未来泄露", "Future")]
+    label(116, 595, "基线" if zh else "Method", 44, color=SECONDARY, align="left")
     for j, (_, cn, en) in enumerate(columns):
-        label(810 + 267 * j, 605, cn if zh else en, 36, color=TEAL if j < 5 else ORANGE, weight=True)
-    label(2630, 605, "P95 延迟 (ms)" if zh else "P95 latency (ms)", 37, color=BLUE, weight=True, align="left")
+        label(830 + 264 * j, 595, cn if zh else en, 42, color=TEAL if j < 5 else ORANGE, weight=True)
+    label(2640, 595, "P95 延迟 (ms)" if zh else "P95 (ms)", 42, color=BLUE, weight=True, align="left")
     max_ms = max(a["p95_ms"] for a in data.values())
     for i, (arm, title) in enumerate(ARMS.items()):
-        y = 710 + i * 119
-        label(116, y, title, 40, weight=True, align="left")
+        y = 702 + i * 119
+        label(116, y, title, 45, weight=True, align="left")
         for j, (key, _, _) in enumerate(columns):
-            cell(810 + 267 * j, y, 243, arm, key, j >= 5)
+            cell(830 + 264 * j, y, 240, arm, key, j >= 5)
         ms = data[arm]["p95_ms"]
-        draw.rectangle((2630, y - 11, 3050, y + 11), fill="#E7EEF7")
-        draw.rectangle((2630, y - 11, 2630 + round(420 * ms / max_ms), y + 11), fill=BLUE)
-        label(3245, y, f"{ms:.2f}", 40, color=BLUE, weight=True, align="right", key=arm + ".p95_ms")
-    line(1415)
-    heading(1500, "B    代码锚点与写入原语" if zh else "B    Code anchors and write guarantees")
+        draw.rectangle((2640, y - 12, 3020, y + 12), fill="#E7EEF7")
+        draw.rectangle((2640, y - 12, 2640 + round(380 * ms / max_ms), y + 12), fill=BLUE)
+        label(3245, y, f"{ms:.2f}", 46, color=BLUE, weight=True, align="right", key=arm + ".p95_ms")
+    line(1408)
+    heading(1490, "B   代码锚点与写入原语" if zh else "B   Code anchors and write guarantees")
     detail = [("detected", "失鲜检出", "Detected"), ("reason", "精确原因", "Reasons"),
               ("unknown", "严格未知", "Unknown"), ("stale", "过期写拦截", "Stale write"),
               ("idempotent", "重放幂等", "Idempotent"), ("verbatim", "逐字溯源", "Verbatim"),
               ("false_alarm", "兄弟误报", "False alarm")]
     for j, (_, cn, en) in enumerate(detail):
-        label(860 + 365 * j, 1610, cn if zh else en, 36, color=TEAL if j != 6 else ORANGE, weight=True)
+        label(870 + 362 * j, 1602, cn if zh else en, 43, color=TEAL if j != 6 else ORANGE, weight=True)
     for i, arm in enumerate(list(ARMS)[-2:]):
-        y = 1715 + i * 116
-        label(116, y, ARMS[arm], 40, weight=True, align="left")
+        y = 1712 + i * 118
+        label(116, y, ARMS[arm], 45, weight=True, align="left")
         for j, (key, _, _) in enumerate(detail):
-            cell(860 + 365 * j, y, 334, arm, key, j == 6)
+            cell(870 + 362 * j, y, 330, arm, key, j == 6)
     line(1920)
-    label(115, 2000, "四条原文基线不支持 B 中的原语。两个预设在浅历史中均返回 commit_moved，严格 UNKNOWN 各失 5 题。"
-          if zh else "The four raw-text controls lack the APIs in B. Both presets returned commit_moved on all five shallow histories.",
-          36, color=SECONDARY, align="left")
+    label(115, 2002, "四条原文基线不支持 B 中的原语。两个预设在浅历史中均返回 commit_moved，严格 UNKNOWN 各失 5 题。"
+          if zh else "Four raw controls lack APIs in B. Both presets returned commit_moved on 5 shallow histories.",
+          42, color=SECONDARY, align="left")
     label(115, 2100, "每组 29 次文本检索计时。离线合成项目，指标衡量交付证据，不代表代码任务通过率。"
-          if zh else "Timing covers 29 reads per method. Synthetic offline projects measure delivered evidence, not coding success.",
-          36, color=SECONDARY, align="left")
+          if zh else "Timing covers 29 reads per method. Synthetic offline projects measure evidence, not coding pass rate.",
+          42, color=SECONDARY, align="left")
     metadata = PngImagePlugin.PngInfo()
     metadata.add_text("summary_sha256", checksum)
     metadata.add_text("measurements", json.dumps(values, separators=(",", ":")), zip=True)

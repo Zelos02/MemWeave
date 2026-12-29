@@ -1,4 +1,4 @@
-"""Render 5 high-DPI bilingual (ZH & EN, 10 PNGs total) charts for MemWeave v1.0.0 README."""
+"""Render 5 high-DPI bilingual (ZH & EN, 10 PNGs total) charts for MemWeave v1.0.1 README."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ import numpy as np
 
 OUT_DIR = Path(__file__).resolve().parents[1] / "docs/assets"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-DPI = 240
+DPI = 280
+CANVAS_SCALE = 0.80  # Tighter logical inches + 280 DPI => +25% visual font size at ~3760px 4K width
+FONT_BOOST = 0.55    # Additional mild lift for small labels (auto-fitted against box bounds)
 
 # Executive light palette
 BG = "#FFFFFF"
@@ -70,6 +72,14 @@ def _set_fonts(lang: str) -> str:
     return selected
 
 
+def _make_fig(w_in: float, h_in: float):
+    """Create a scaled high-DPI figure with automatic box-fit text tracking."""
+    fig = plt.figure(figsize=(w_in * CANVAS_SCALE, h_in * CANVAS_SCALE), dpi=DPI, facecolor=BG)
+    fig._mw_fit_specs = []
+    fig._mw_boxes = []
+    return fig
+
+
 def _box(
     ax,
     x: float,
@@ -94,6 +104,8 @@ def _box(
         zorder=zorder,
     )
     ax.add_patch(patch)
+    if hasattr(ax.figure, "_mw_boxes"):
+        ax.figure._mw_boxes.append((ax, x, y, w, h, zorder))
     return patch
 
 
@@ -113,17 +125,19 @@ def _pill(
     zorder: int = 4,
 ) -> None:
     _box(ax, x, y, w, h, fc=fc, ec=ec, lw=1.1, rad=min(h * 0.42, 0.012), zorder=zorder)
-    ax.text(
+    t = ax.text(
         x + w / 2,
         y + h / 2,
         text,
         ha="center",
         va="center",
-        fontsize=fontsize,
+        fontsize=fontsize + FONT_BOOST,
         fontweight="bold" if bold else "normal",
         color=tc,
         zorder=zorder + 1,
     )
+    if hasattr(ax.figure, "_mw_fit_specs"):
+        ax.figure._mw_fit_specs.append((ax, t, x, y, w, h, 0.004, 0.002))
 
 
 def _arrow(
@@ -146,13 +160,88 @@ def _arrow(
     )
 
 
+def _auto_fit_all_text(fig) -> tuple[int, int]:
+    """Ensure every text stays cleanly inside its containing box & figure canvas (0 overflow)."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    fig_bbox = fig.bbox
+    fitted = 0
+    checked = 0
+
+    # 1) Mild global boost for small non-pill texts on layout axes (0..1 coords)
+    pill_texts = {spec[1] for spec in getattr(fig, "_mw_fit_specs", [])}
+    for ax in fig.axes:
+        is_layout = ax.get_xlim() == (0.0, 1.0) and ax.get_ylim() == (0.0, 1.0)
+        for t in ax.texts:
+            if t in pill_texts or not t.get_text().strip():
+                continue
+            fs = t.get_fontsize()
+            if is_layout and fs <= 11.5:
+                t.set_fontsize(fs + FONT_BOOST)
+            elif not is_layout and fs <= 11.0:
+                t.set_fontsize(fs + 0.5)
+
+    # 2) Fit every explicit pill text strictly inside its pill bounds
+    for ax, t, x, y, w, h, pad_x, pad_y in getattr(fig, "_mw_fit_specs", []):
+        checked += 1
+        p0 = ax.transData.transform((x + pad_x, y + pad_y))
+        p1 = ax.transData.transform((x + w - pad_x, y + h - pad_y))
+        max_w = max(p1[0] - p0[0], 10.0)
+        max_h = max(p1[1] - p0[1], 8.0)
+        while t.get_fontsize() > 6.5:
+            bb = t.get_window_extent(renderer=renderer)
+            if bb.width <= max_w and bb.height <= max_h:
+                break
+            t.set_fontsize(t.get_fontsize() - 0.25)
+            fitted += 1
+
+    # 3) Fit every layout text inside its smallest enclosing box & figure margins
+    boxes_by_ax: dict = {}
+    for ax, x, y, w, h, z in getattr(fig, "_mw_boxes", []):
+        boxes_by_ax.setdefault(ax, []).append((x, y, w, h, w * h))
+
+    for ax in fig.axes:
+        if not (ax.get_xlim() == (0.0, 1.0) and ax.get_ylim() == (0.0, 1.0)):
+            continue
+        ax_boxes = boxes_by_ax.get(ax, [])
+        for t in ax.texts:
+            if t in pill_texts or not t.get_text().strip():
+                continue
+            checked += 1
+            tx, ty = t.get_position()
+            # Find smallest enclosing box whose bounds contain anchor point
+            enclosing = [b for b in ax_boxes if b[0] <= tx <= b[0] + b[2] and b[1] <= ty <= b[1] + b[3]]
+            if enclosing:
+                bx, by, bw, bh, _ = min(enclosing, key=lambda b: b[4])
+                # Skip tiny decorative accent strips
+                if bh >= 0.030 and bw >= 0.08:
+                    p0 = ax.transData.transform((bx + 0.005, by + 0.003))
+                    p1 = ax.transData.transform((bx + bw - 0.005, by + bh - 0.003))
+                    while t.get_fontsize() > 6.8:
+                        bb = t.get_window_extent(renderer=renderer)
+                        if bb.x0 >= p0[0] and bb.x1 <= p1[0] and bb.y0 >= p0[1] and bb.y1 <= p1[1]:
+                            break
+                        t.set_fontsize(t.get_fontsize() - 0.25)
+                        fitted += 1
+            # Always enforce canvas boundary margin (>= 12px)
+            while t.get_fontsize() > 6.8:
+                bb = t.get_window_extent(renderer=renderer)
+                if bb.x0 >= 12 and bb.x1 <= fig_bbox.width - 12 and bb.y0 >= 10 and bb.y1 <= fig_bbox.height - 10:
+                    break
+                t.set_fontsize(t.get_fontsize() - 0.25)
+                fitted += 1
+
+    return checked, fitted
+
+
 def _save(fig, name: str, lang: str, font: str) -> Path:
     path = OUT_DIR / f"{name}_{lang}.png"
+    checked, fitted = _auto_fit_all_text(fig)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        fig.savefig(path, dpi=DPI, facecolor=BG, metadata={"Software": "MemWeave v1.0.0 README charts"})
+        fig.savefig(path, dpi=DPI, facecolor=BG, metadata={"Software": "MemWeave v1.0.1 README charts"})
     plt.close(fig)
-    print(f"[ok] {path.name:<34} font={font}  size={path.stat().st_size // 1024} KB")
+    print(f"[ok] {path.name:<34} font={font}  size={path.stat().st_size // 1024} KB  checked={checked} auto_fit={fitted}")
     return path
 
 
@@ -189,7 +278,7 @@ def render_workflow_correction(lang: str) -> Path:
     font = _set_fonts(lang)
     zh = lang == "zh"
 
-    fig = plt.figure(figsize=(16.8, 9.4), dpi=DPI, facecolor=BG)
+    fig = _make_fig(16.8, 9.4)
     ax = fig.add_axes([0.010, 0.014, 0.980, 0.972], facecolor=BG)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -203,7 +292,7 @@ def render_workflow_correction(lang: str) -> Path:
         "一条零密钥、断网可复验的 Coding Agent 记忆闭环（对应 scripts/smoke_local.py --summary 六步实测）"
         if zh
         else "A zero-key, offline-verifiable coding agent memory loop (verified live in scripts/smoke_local.py --summary)",
-        "v1.0.0 · 01",
+        "v1.0.1 · 01",
         y_title=0.950,
         y_sub=0.903,
     )
@@ -495,7 +584,7 @@ def render_architecture(lang: str) -> Path:
     font = _set_fonts(lang)
     zh = lang == "zh"
 
-    fig = plt.figure(figsize=(16.8, 10.6), dpi=DPI, facecolor=BG)
+    fig = _make_fig(16.8, 10.6)
     ax = fig.add_axes([0.010, 0.014, 0.980, 0.972], facecolor=BG)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -503,13 +592,13 @@ def render_architecture(lang: str) -> Path:
 
     _header(
         ax,
-        "MemWeave v1.0.0 · 本地优先双时态可审计记忆引擎架构"
+        "MemWeave v1.0.1 · 本地优先双时态可审计记忆引擎架构"
         if zh
-        else "MemWeave v1.0.0 · Local-First Bi-Temporal Auditable Architecture",
+        else "MemWeave v1.0.1 · Local-First Bi-Temporal Auditable Architecture",
         "单事务 SQLite（FTS5 + sqlite-vec）· PG16 + pgvector 生产运维 CLI · 原话 [turn:<uuid>] 直溯 · v1.0 稳定性契约冻结"
         if zh
         else "Single-Tx SQLite (FTS5 + sqlite-vec) · PG16 + pgvector ops CLI · Verbatim [turn:<uuid>] · Frozen v1.0 stability contract",
-        "v1.0.0 · 02",
+        "v1.0.1 · 02",
         y_title=0.954,
         y_sub=0.913,
     )
@@ -764,7 +853,7 @@ def render_presets_egress(lang: str) -> Path:
     font = _set_fonts(lang)
     zh = lang == "zh"
 
-    fig = plt.figure(figsize=(16.8, 10.4), dpi=DPI, facecolor=BG)
+    fig = _make_fig(16.8, 10.4)
     ax = fig.add_axes([0.010, 0.014, 0.980, 0.972], facecolor=BG)
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -778,7 +867,7 @@ def render_presets_egress(lang: str) -> Path:
         "开启模型增强前一眼看清哪些数据留在本地、哪些可能外发；Server / Python SDK / Codex Hook 100% 同源展开"
         if zh
         else "See exactly what stays local vs. what leaves your host; Server, Python SDK and Codex Hook expand presets identically",
-        "v1.0.0 · 03",
+        "v1.0.1 · 03",
         y_title=0.954,
         y_sub=0.913,
     )
@@ -855,9 +944,9 @@ def render_presets_egress(lang: str) -> Path:
     ax.text(
         0.046,
         0.280,
-        "v1.0.0 三端预设契约统一（公共 API 冻结 · 16/16 离线矩阵）"
+        "v1.0.1 三端预设契约统一（公共 API 冻结 · 16/16 离线矩阵）"
         if zh
-        else "v1.0.0 Unified 3-Surface Contract (Frozen API · 16/16 Offline Matrix)",
+        else "v1.0.1 Unified 3-Surface Contract (Frozen API · 16/16 Offline Matrix)",
         ha="left",
         va="center",
         fontsize=11.0,
@@ -941,7 +1030,7 @@ def render_benchmarks(lang: str) -> Path:
     font = _set_fonts(lang)
     zh = lang == "zh"
 
-    fig = plt.figure(figsize=(16.8, 10.6), dpi=DPI, facecolor=BG)
+    fig = _make_fig(16.8, 10.6)
     bg_ax = fig.add_axes([0.010, 0.014, 0.980, 0.972], facecolor=BG)
     bg_ax.set_xlim(0, 1)
     bg_ax.set_ylim(0, 1)
@@ -952,9 +1041,9 @@ def render_benchmarks(lang: str) -> Path:
         title="历史盲测精度、双集裁决与前缀缓存成本反转"
         if zh
         else "Historical Blind Accuracy, Joint Verdict & Prefix-Cache Cost Reversal",
-        subtitle="冻结自 v0.9 评测（v0.10–v1.0.0 连续 16 版核心零漂移，未重跑云端问答）· 所有分母严格拆清，阅读输入折减 ≠ 账单折扣"
+        subtitle="冻结自 v0.9 评测（v0.10–v1.0.1 连续 18 版核心零漂移，未重跑云端问答）· 所有分母严格拆清，阅读输入折减 ≠ 账单折扣"
         if zh
-        else "Frozen v0.9 evaluations (16 releases v0.10–v1.0.0 zero core drift; cloud QA not rerun) · Strict denominators; input drop ≠ bill cut",
+        else "Frozen v0.9 evaluations (18 releases v0.10–v1.0.1 zero core drift; cloud QA not rerun) · Strict denominators; input drop ≠ bill cut",
         tag="v0.9 · 04",
         y_title=0.954,
         y_sub=0.913,
@@ -1133,14 +1222,14 @@ def render_benchmarks(lang: str) -> Path:
     )
     _pill(bg_ax, 0.354, 0.335, 0.122, 0.030, "T5 = 3.80× T0", fc=ROSE_LIGHT, ec=ROSE, tc=ROSE_DARK, fontsize=9.6, zorder=4)
 
-    ax_c1 = fig.add_axes([0.115, 0.198, 0.340, 0.116], facecolor=BG)
+    ax_c1 = fig.add_axes([0.115, 0.214, 0.340, 0.106], facecolor=BG)
     y_c = np.arange(2)
     c1_vals = [0.233, 0.885]
     ax_c1.barh(y_c, c1_vals, height=0.52, color=[EMERALD, ROSE], zorder=3)
     ax_c1.set_yticks(y_c)
     ax_c1.set_yticklabels(["T0 全文" if zh else "T0 Full", "T5 BGE"], fontsize=10.2, fontweight="bold", color=TEXT_DARK)
     ax_c1.set_xlim(0, 1.18)
-    ax_c1.set_xlabel("百题估费 (¥)" if zh else "Est. cost / 100q (¥)", fontsize=8.8, fontweight="bold", color=TEXT_MUTED)
+    ax_c1.set_xlabel("百题估费 (¥)" if zh else "Est. cost / 100q (¥)", fontsize=8.8, fontweight="bold", color=TEXT_MUTED, labelpad=2)
     ax_c1.invert_yaxis()
     ax_c1.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     for spine in ("top", "right"):
@@ -1151,13 +1240,13 @@ def render_benchmarks(lang: str) -> Path:
     ax_c1.text(0.885 + 0.03, 1, "¥0.885 (3.80×)", va="center", fontsize=10.4, fontweight="bold", color=ROSE_DARK)
     bg_ax.text(
         0.052,
-        0.130,
-        "主因：Listwise Selector 占三条检索轨 LLM 费 94.2%，且精选缓存命中为 0"
+        0.124,
+        "主因：Listwise Selector 占检索轨 LLM 费 94.2%，且精选缓存命中为 0"
         if zh
         else "Driver: Listwise Selector took 94.2% of retrieval LLM spend with 0 cache hits",
         ha="left",
         va="center",
-        fontsize=9.1,
+        fontsize=8.9,
         color=TEXT_BODY,
         zorder=4,
     )
@@ -1167,37 +1256,37 @@ def render_benchmarks(lang: str) -> Path:
     bg_ax.text(
         0.528,
         0.350,
-        "情景 2 · 假设输入全部未命中缓存（低复用 / 频繁改前缀）"
+        "情景 2 · 输入未命中缓存（低复用 / 频繁改前缀）"
         if zh
-        else "Scenario 2 · All Inputs Miss Cache (Low Reuse / Shifting Prefix)",
+        else "Scenario 2 · All-Miss Cache (Low Reuse)",
         ha="left",
         va="center",
-        fontsize=10.8,
+        fontsize=10.6,
         fontweight="bold",
         color=EMERALD_DARK,
         zorder=4,
     )
     _pill(
         bg_ax,
-        0.822,
+        0.830,
         0.335,
-        0.130,
+        0.124,
         0.030,
         "方向反转 · 更省费" if zh else "Ranking Reverses",
         fc=EMERALD_LIGHT,
         ec=EMERALD,
         tc=EMERALD_DARK,
-        fontsize=9.3,
+        fontsize=9.1,
         zorder=4,
     )
 
-    ax_c2 = fig.add_axes([0.592, 0.198, 0.340, 0.116], facecolor=BG)
+    ax_c2 = fig.add_axes([0.592, 0.214, 0.340, 0.106], facecolor=BG)
     c2_vals = [2.358, 1.398]
     ax_c2.barh(y_c, c2_vals, height=0.52, color=[SLATE, EMERALD], zorder=3)
     ax_c2.set_yticks(y_c)
     ax_c2.set_yticklabels(["T0 仅输入" if zh else "T0 Input", "T5 上界" if zh else "T5 Upper"], fontsize=10.0, fontweight="bold", color=TEXT_DARK)
     ax_c2.set_xlim(0, 3.15)
-    ax_c2.set_xlabel("百题估费边界 (¥)" if zh else "Cost bound / 100q (¥)", fontsize=8.8, fontweight="bold", color=TEXT_MUTED)
+    ax_c2.set_xlabel("百题估费边界 (¥)" if zh else "Cost bound / 100q (¥)", fontsize=8.8, fontweight="bold", color=TEXT_MUTED, labelpad=2)
     ax_c2.invert_yaxis()
     ax_c2.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
     for spine in ("top", "right"):
@@ -1208,13 +1297,13 @@ def render_benchmarks(lang: str) -> Path:
     ax_c2.text(1.398 + 0.06, 1, "≤ ¥1.398", va="center", fontsize=10.4, fontweight="bold", color=EMERALD_DARK)
     bg_ax.text(
         0.528,
-        0.130,
-        "固定已生成输出复算：T5 估费上界低于全文仅输入下界；资料能稳定缓存时先测全文"
+        0.124,
+        "固定已生成输出复算：T5 估费上界低于全文仅输入下界；可稳定缓存时先测全文"
         if zh
-        else "Fixed-output bounds: T5 upper bound < T0 input-only floor; benchmark full text when cacheable",
+        else "Fixed-output bounds: T5 upper < T0 input floor; test full text when cacheable",
         ha="left",
         va="center",
-        fontsize=9.0,
+        fontsize=8.9,
         color=TEXT_BODY,
         zorder=4,
     )
@@ -1244,7 +1333,7 @@ def render_performance(lang: str) -> Path:
     font = _set_fonts(lang)
     zh = lang == "zh"
 
-    fig = plt.figure(figsize=(16.8, 10.2), dpi=DPI, facecolor=BG)
+    fig = _make_fig(16.8, 10.2)
     bg_ax = fig.add_axes([0.010, 0.014, 0.980, 0.972], facecolor=BG)
     bg_ax.set_xlim(0, 1)
     bg_ax.set_ylim(0, 1)
@@ -1258,7 +1347,7 @@ def render_performance(lang: str) -> Path:
         subtitle="所有计时均为单机本地实测（非高并发 QPS SLA）· 明确区分 SQLite local 模式与 PostgreSQL 16 + pgvector 服务端模式"
         if zh
         else "Single-host local measurements (not a concurrent QPS SLA) · Clear split between SQLite local mode and PG16 + pgvector server mode",
-        tag="v1.0.0 · 05",
+        tag="v1.0.1 · 05",
         y_title=0.952,
         y_sub=0.909,
     )
@@ -1356,18 +1445,18 @@ def render_performance(lang: str) -> Path:
         color=TEXT_MUTED,
     )
 
-    ax_b = fig.add_axes([0.635, 0.556, 0.315, 0.228], facecolor=PANEL_BG)
+    ax_b = fig.add_axes([0.662, 0.556, 0.288, 0.228], facecolor=PANEL_BG)
     p_labels = (
         [
             "10k 混合检索 · Auto\n（预热 10 / 测 80）",
             "10k 混合检索 · MCP\n（预热 10 / 测 80）",
-            "3,600 活跃槽旧槽筛选\n（独立库 · 预热 8 / 测 60）",
+            "3,600 活跃槽旧槽筛选\n（预热 8 / 测 60）",
         ]
         if zh
         else [
             "10k Hybrid · Auto\n(10 warm / 80 runs)",
             "10k Hybrid · MCP\n(10 warm / 80 runs)",
-            "3,600-Slot Selection\n(synth · 8 warm / 60 runs)",
+            "3,600-Slot Selection\n(8 warm / 60 runs)",
         ]
     )
     p_vals = [52.2, 84.6, 43.8]
@@ -1391,9 +1480,9 @@ def render_performance(lang: str) -> Path:
     bg_ax.text(
         0.745,
         0.458,
-        "双环境全量验证：扩展 1,189 通过 (0 失败/0 跳过) · 默认 BM25 648/648 逐字节一致"
+        "双环境全量验证：PG16 2,500/2,500 (0 跳过) · BM25 Ext-2a 200/200 逐字节一致"
         if zh
-        else "Verified suites: 1,189 passed (0 failed/0 skipped) · BM25 648/648 byte-identical",
+        else "Verified suites: PG16 2,500/2,500 (0 skipped) · BM25 Ext-2a 200/200 byte-identical",
         ha="center",
         va="center",
         fontsize=9.0,
@@ -1494,14 +1583,17 @@ def render_performance(lang: str) -> Path:
     )
     bg_ax.text(
         0.042,
-        0.048,
-        "• MEMWEAVE_MODE=local 与七档预设限定 SQLite 单库，以上为单机热查而非并发 QPS SLA；PG16 + pgvector 走服务端模式（v1.0.0：9 节点跨平台 CI 覆盖 Py3.11–3.13 / Windows / 离线 local-embed / PG16 2,467 项与 Docker 安全冒烟，16 连发核心零漂移）。"
+        0.052,
+        "• MEMWEAVE_MODE=local 与七档预设限定 SQLite 单库（以上为单机热查而非并发 QPS SLA）；\n"
+        "• PG16 + pgvector 走服务端模式（v1.0.1：9 节点跨平台 CI 覆盖 Py3.11–3.13 / Windows / local-embed / PG16 2,500 项与 Docker 冒烟，18 连发零漂移）。"
         if zh
-        else "• MEMWEAVE_MODE=local & 7 presets use SQLite (single-host warm latency, not a QPS SLA); PG16 + pgvector runs in server mode (v1.0.0: 9-job CI across Py3.11–3.13, Windows, offline local-embed, PG16 2,467 tests & Docker smoke; 16 releases zero core drift).",
+        else "• MEMWEAVE_MODE=local & 7 presets use SQLite (single-host warm latency, not a QPS SLA);\n"
+        "• PG16 + pgvector runs in server mode (v1.0.1: 9-job CI across Py3.11–3.13, Windows, local-embed, PG16 2,500 tests & Docker smoke; 18 releases zero drift).",
         ha="left",
         va="center",
-        fontsize=9.0,
+        fontsize=8.9,
         color="#E2E8F0",
+        linespacing=1.35,
         zorder=4,
     )
 
