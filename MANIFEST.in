@@ -118,8 +118,14 @@ include src/memweave/storage/base.py
 include src/memweave/storage/lexical.py
 include src/memweave/storage/memory_vector_store.py
 include src/memweave/storage/observer.py
+include src/memweave/storage/pg_entities.py
+include src/memweave/storage/pg_helpers.py
+include src/memweave/storage/pg_memories.py
 include src/memweave/storage/pg_pool.py
 include src/memweave/storage/pg_store.py
+include src/memweave/storage/pg_temporal_jobs.py
+include src/memweave/storage/pg_turns.py
+include src/memweave/storage/pg_vector.py
 include src/memweave/storage/provenance.py
 include src/memweave/storage/qdrant_store.py
 include src/memweave/storage/schema.sql
