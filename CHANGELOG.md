@@ -1,5 +1,19 @@
 # 更新记录
 
+## [1.0.1] - 2026-12-29
+
+- **契约护航下的 API/MCP 与 PostgreSQL 16 存储层模块化重构（方向 A · Wave 1 + Wave 2）**：依托 `v1.0.0` 已冻结的 `tests/fixtures/v1_public_contract.json` 公共契约快照（Tier 1 全部六大公开面 100% 零改动），在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/sqlite_store.py` 与其余 11 份既有存储资产及全部既有测试 100% 零字节改动的前提下，将入口层与 PostgreSQL 16 存储层两大单体文件拆分为高内聚、无环单向依赖的同级模块：
+  - **Wave 1 · API 与 MCP 层模块化（`src/memweave/api/`、`MANIFEST.in`、`tests/test_api_modularization.py`）**：
+    - 将 `mcp_server.py`（`1,652 → 75` 行）拆分为 `mcp_schemas.py`（182 行）、`mcp_recall.py`（457 行）、`mcp_tools.py`（519 行）、`mcp_protocol.py`（228 行）、`mcp_transport.py`（304 行）与精简门面 `mcp_server.py`（完整保留 `memweave-mcp` 入口、`python -m memweave.api.mcp_server` 单实例 `ToolError` 异常明细与全部既有重导出对象身份）；
+    - 将 `app.py`（`913 → 270` 行）拆分为 `app_access.py`（135 行）、`app_schemas.py`（208 行）、`app_routes.py`（366 行）与精简组合根 `app.py`（完整保留 `lifespan` 对 11 个 Provider/Worker 的顶层绑定、`self_bounded_routes` 闭包与 4+18 OpenAPI 路由契约）；
+    - 新增 `tests/test_api_modularization.py`（16 项结构契约测试：对象身份、单文件 `<= 550` 行守卫、AST 顶层无环图、10 模块独立冷导入、`runpy` 入口 `ToolError` 明细及 `MANIFEST.in` 16 项对齐）。
+  - **Wave 2 · PostgreSQL 16 存储层模块化（`src/memweave/storage/`、`MANIFEST.in`、`tests/test_pg_modularization.py`）**：
+    - 沿用 `ObserverStorage`/`ProvenanceStorage` 原生 Mixin 范式，将 `pg_store.py`（`2,669 → 292` 行）拆分为三层无环架构：`pg_helpers.py`（236 行，Layer 0）、`pg_turns.py`（436 行）、`pg_memories.py`（511 行）、`pg_entities.py`（552 行）、`pg_temporal_jobs.py`（496 行）、`pg_vector.py`（412 行，`PgVectorStore`）（Layer 1）与组合根门面 `pg_store.py`（Layer 2）；
+    - 通过定义在 `PostgresRepository` 类上的动态转发方法（`_now`、`_uuid4`、`_load_memory_row`、`_load_turn_row`）与过滤器可选 `now` 参数，100% 穿透兼容运行时 `pg_store.*` monkeypatch、`object.__new__` 离线构造与延迟投影；
+    - 新增 `tests/test_pg_modularization.py`（17 项结构契约测试：33 项辅助与 138 项方法归属、子类 MRO、`<= 600` 行守卫、三层无环依赖、7 模块无 `psycopg` 驱动冷导入及 4 项运行时 monkeypatch 穿透）；`MANIFEST.in` 同步至 150 行（`sdist`/`wheel` 双构件精确 `151/151` 成员，不改动 `build_backend.py` 与 `scripts/check_release.py`）。
+  - **M2 版本与发布同步**：同步 6 处版本面（`pyproject.toml`、`src/memweave/__init__.py`、`integrations/antigravity-plugin/plugin.json`、`src/memweave/web/index.html`、`src/memweave/web/studio.js`、`tests/test_readme_examples_contract.py`）与 `.github/workflows/sync-check.yml` 至 `1.0.1` / `v1.0.1`。
+- **验收口径**：Wave 1（`V101-A1-M1 retry-3`）与 Wave 2（`V101-A2-M1` 首轮 17/17 一次通过）均完成四阶段离线验收——最终合并态 Probe 1–3 `292/292`（`123`/`98`/`71`）+ Probe 4（Python 3.12.15 仓外离线实装、`pip check`、默认 18 标签原字节一致、`--details` `62/62`、`sdist`/`wheel` 各 `151/151` 成员）；独立 Docker PG16 + `pgvector` 全量回归 **`2,500/2,500`**（0 跳过），`local-embed` 扩展 `2,371/2,500`（129 项未设 PG DSN 预期跳过），基础环境 `2,352/2,500`（148 项均为既有可选依赖与未设 PG DSN 预期跳过，三套完整参数化节点多重集严格一致）；`1,183/1,183` 项保护资产零漂移，同次种子公开确定性夹具 BM25 双路径 `200/200`（单侧实测 `2,590,860` 字节）逐字节一致，两轮四类安全扫描均为 `0/0/0/0`，临时目录与容器残留 `0 / 0`。`v0.9` 云端盲测与 `v0.10.0` 计时保留原版本归属。
+
 ## [1.0.0] - 2026-12-28
 
 - **正式生产稳定版发布：稳定性契约与公共 API 冻结（Milestone 4 收官 · 方向 C）**：在保持 `src/memweave/core/**`（全部 47 份）、`src/memweave/storage/**`（全部 13 份）、`src/memweave/api/**`（全部 8 份）以及全部既有 154 份测试文件 100% 零字节改动（连续 **16 个版本** `v0.13.2`–`v1.0.0` 零核心检索漂移）的前提下，正式冻结 MemWeave `1.x` 公共稳定性契约并将 PyPI 成熟度升格为 **`Development Status :: 5 - Production/Stable`**：

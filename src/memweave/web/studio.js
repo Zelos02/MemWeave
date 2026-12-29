@@ -1,4 +1,4 @@
-import { createDashboard, providerUsageLabel } from "./dashboard.js?v=1.0.0";
+import { createDashboard, providerUsageLabel } from "./dashboard.js?v=1.0.1";
 
 let authToken = "";
 const API = "/api/v1";
